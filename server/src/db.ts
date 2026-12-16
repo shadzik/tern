@@ -1,0 +1,275 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+
+const MIGRATIONS: string[] = [
+  // v1
+  `
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE workspaces (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    auto_approve INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE memberships (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, user_id)
+  );
+
+  CREATE TABLE web_sessions (
+    id_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    csrf_token TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE oauth_clients (
+    client_id TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE oauth_pending (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    redirect_uri TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    state TEXT,
+    scopes TEXT NOT NULL,
+    resource TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE oauth_codes (
+    code_hash TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    redirect_uri TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    scopes TEXT NOT NULL,
+    resource TEXT NOT NULL,
+    family_id TEXT NOT NULL,
+    used_at INTEGER,
+    expires_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE oauth_tokens (
+    token_hash TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('access', 'refresh')),
+    client_id TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    scopes TEXT NOT NULL,
+    resource TEXT NOT NULL,
+    family_id TEXT NOT NULL,
+    revoked_at INTEGER,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX oauth_tokens_family ON oauth_tokens(family_id);
+
+  CREATE TABLE meta_oauth_states (
+    state_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE meta_connections (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    fb_user_id TEXT NOT NULL,
+    fb_user_name TEXT NOT NULL DEFAULT '',
+    user_token_enc TEXT NOT NULL,
+    user_token_expires_at INTEGER,
+    data_access_expires_at INTEGER,
+    scopes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'connected' CHECK (status IN ('connected', 'needs_reconnect')),
+    status_detail TEXT,
+    connected_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (workspace_id, fb_user_id)
+  );
+
+  CREATE TABLE ig_accounts (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    ig_user_id TEXT NOT NULL,
+    connection_id TEXT NOT NULL REFERENCES meta_connections(id) ON DELETE CASCADE,
+    page_id TEXT NOT NULL,
+    page_name TEXT NOT NULL DEFAULT '',
+    page_token_enc TEXT,
+    username TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    profile_picture_url TEXT,
+    followers_count INTEGER,
+    media_count INTEGER,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, ig_user_id)
+  );
+
+  CREATE TABLE media (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    declared_mime TEXT NOT NULL,
+    mime_type TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('image', 'video')),
+    declared_size INTEGER NOT NULL,
+    byte_size INTEGER,
+    sha256 TEXT,
+    width INTEGER,
+    height INTEGER,
+    converted_from TEXT,
+    purposes TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL CHECK (status IN ('uploading', 'ready', 'failed')),
+    error TEXT,
+    part_size INTEGER NOT NULL,
+    part_count INTEGER NOT NULL,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    completed_at INTEGER
+  );
+  CREATE INDEX media_ws_created ON media(workspace_id, created_at DESC);
+
+  CREATE TABLE plans (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    steps TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    publish_at INTEGER NOT NULL,
+    time_zone TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN (
+      'pending_approval', 'approved', 'publishing', 'published', 'failed',
+      'rejected', 'canceled', 'superseded')),
+    source TEXT NOT NULL CHECK (source IN ('plan', 'direct')),
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    client_id TEXT,
+    approved_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    approved_at INTEGER,
+    decided_note TEXT,
+    result TEXT,
+    error TEXT,
+    started_at INTEGER,
+    finished_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX plans_due ON plans(status, publish_at);
+  CREATE INDEX plans_ws ON plans(workspace_id, publish_at);
+
+  CREATE TABLE plan_changes (
+    id TEXT PRIMARY KEY,
+    plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('cancel', 'move')),
+    new_publish_at INTEGER,
+    new_time_zone TEXT,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'rejected', 'obsolete')),
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    decided_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    decided_at INTEGER
+  );
+
+  CREATE TABLE audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id TEXT,
+    user_id TEXT,
+    action TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL
+  );
+  `,
+];
+
+export type Row = Record<string, unknown>;
+type Param = SQLInputValue | boolean | undefined;
+
+function bind(params: Param[]): SQLInputValue[] {
+  return params.map((p) => (p === undefined ? null : typeof p === 'boolean' ? (p ? 1 : 0) : p));
+}
+
+export class Db {
+  readonly raw: DatabaseSync;
+  private txDepth = 0;
+
+  constructor(file: string) {
+    if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+    this.raw = new DatabaseSync(file);
+    this.raw.exec('PRAGMA journal_mode = WAL;');
+    this.raw.exec('PRAGMA foreign_keys = ON;');
+    this.raw.exec('PRAGMA busy_timeout = 5000;');
+    this.migrate();
+  }
+
+  private migrate(): void {
+    const current = Number((this.raw.prepare('PRAGMA user_version').get() as Row)['user_version'] ?? 0);
+    for (let v = current; v < MIGRATIONS.length; v++) {
+      this.transaction(() => {
+        this.raw.exec(MIGRATIONS[v]!);
+        this.raw.exec(`PRAGMA user_version = ${v + 1}`);
+      });
+    }
+  }
+
+  get<T = Row>(sql: string, ...params: Param[]): T | undefined {
+    return this.raw.prepare(sql).get(...bind(params)) as T | undefined;
+  }
+
+  all<T = Row>(sql: string, ...params: Param[]): T[] {
+    return this.raw.prepare(sql).all(...bind(params)) as T[];
+  }
+
+  run(sql: string, ...params: Param[]): { changes: number } {
+    const r = this.raw.prepare(sql).run(...bind(params));
+    return { changes: Number(r.changes) };
+  }
+
+  /** Synchronous transaction; nested calls join the outer transaction. */
+  transaction<T>(fn: () => T): T {
+    if (this.txDepth > 0) return fn();
+    this.raw.exec('BEGIN IMMEDIATE');
+    this.txDepth++;
+    try {
+      const out = fn();
+      this.raw.exec('COMMIT');
+      return out;
+    } catch (err) {
+      this.raw.exec('ROLLBACK');
+      throw err;
+    } finally {
+      this.txDepth--;
+    }
+  }
+
+  audit(workspaceId: string | null, userId: string | null, action: string, detail: Record<string, unknown> = {}): void {
+    this.run(
+      'INSERT INTO audit_log (workspace_id, user_id, action, detail, created_at) VALUES (?, ?, ?, ?, ?)',
+      workspaceId,
+      userId,
+      action,
+      JSON.stringify(detail),
+      Date.now(),
+    );
+  }
+
+  close(): void {
+    this.raw.close();
+  }
+}

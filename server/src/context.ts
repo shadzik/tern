@@ -1,0 +1,74 @@
+import path from 'node:path';
+import type { Config } from './config.js';
+import { Keyring } from './crypto.js';
+import { Db } from './db.js';
+import { createLogger, type Logger } from './log.js';
+import { MediaStore } from './media/store.js';
+import { GraphClient, MetaApiError } from './meta/graph.js';
+import { ProductTypeCache } from './meta/instagram.js';
+import { MetaOAuth } from './meta/oauth.js';
+import { getConnection, markConnectionStatus, type IgAccount } from './repo.js';
+
+export interface AppContext {
+  cfg: Config;
+  db: Db;
+  keys: Keyring;
+  log: Logger;
+  graph: GraphClient;
+  metaOAuth: MetaOAuth;
+  media: MediaStore;
+  productTypes: ProductTypeCache;
+}
+
+export function createContext(cfg: Config, opts: { fetchImpl?: typeof fetch; log?: Logger } = {}): AppContext {
+  const log = opts.log ?? createLogger(cfg.logLevel);
+  const db = new Db(path.join(cfg.dataDir, 'tern.db'));
+  const keys = new Keyring(cfg.encryptionKey);
+  const graph = new GraphClient({
+    baseUrl: cfg.meta.graphBaseUrl,
+    version: cfg.meta.graphVersion,
+    appSecret: cfg.meta.appSecret,
+    fetchImpl: opts.fetchImpl,
+  });
+  return {
+    cfg,
+    db,
+    keys,
+    log,
+    graph,
+    metaOAuth: new MetaOAuth(cfg, graph),
+    media: new MediaStore(cfg, db, keys, log),
+    productTypes: new ProductTypeCache(),
+  };
+}
+
+export class ConnectionError extends Error {
+  constructor(
+    readonly code: 'reconnect_required' | 'not_connected',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ConnectionError';
+  }
+}
+
+/** The token used for Instagram calls: the Page token (does not expire) or, failing that, the user token. */
+export function tokenForAccount(ctx: AppContext, account: IgAccount): string {
+  const conn = getConnection(ctx.db, account.connectionId);
+  if (!conn) throw new ConnectionError('not_connected', 'This Instagram account is no longer connected.');
+  if (conn.status === 'needs_reconnect') {
+    throw new ConnectionError(
+      'reconnect_required',
+      `The Meta connection for @${account.username} needs to be reconnected (${conn.statusDetail ?? 'token no longer valid'}).`,
+    );
+  }
+  return ctx.keys.decrypt(account.pageTokenEnc ?? conn.userTokenEnc);
+}
+
+/** Records that a connection's token stopped working, so tools and the web app can say "reconnect". */
+export function noteMetaError(ctx: AppContext, account: IgAccount, err: unknown): void {
+  if (err instanceof MetaApiError && err.isAuthError) {
+    markConnectionStatus(ctx.db, account.connectionId, 'needs_reconnect', err.message.slice(0, 300));
+    ctx.log.warn('meta connection needs reconnect', { workspaceId: account.workspaceId, igUserId: account.igUserId });
+  }
+}

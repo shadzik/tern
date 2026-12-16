@@ -1,0 +1,40 @@
+import fs from 'node:fs';
+import { createApp } from './app.js';
+import { loadConfig } from './config.js';
+import { createContext } from './context.js';
+import { isPrivateUrl } from './media/store.js';
+
+if (fs.existsSync('.env')) process.loadEnvFile('.env');
+const cfg = loadConfig();
+const ctx = createContext(cfg);
+const { app, scheduler } = createApp(ctx);
+
+if (!cfg.meta.appId || !cfg.meta.appSecret) {
+  ctx.log.warn('META_APP_ID / META_APP_SECRET are not set: Instagram cannot be connected until they are.');
+}
+if (isPrivateUrl(cfg.mediaPublicBaseUrl)) {
+  ctx.log.warn(
+    `MEDIA_PUBLIC_BASE_URL (${cfg.mediaPublicBaseUrl}) is not reachable from the internet: reading works, publishing will be refused. Use a public HTTPS URL to publish.`,
+  );
+}
+
+const server = app.listen(cfg.port, cfg.host, () => {
+  ctx.log.info('tern listening', { host: cfg.host, port: cfg.port, publicBaseUrl: cfg.publicBaseUrl, mcpUrl: cfg.mcpUrl });
+  scheduler.start();
+});
+// Large uploads can take a while; keep sockets open for slow links.
+server.requestTimeout = 30 * 60_000;
+server.headersTimeout = 65_000;
+
+let stopping = false;
+const shutdown = async (signal: string) => {
+  if (stopping) return;
+  stopping = true;
+  ctx.log.info('shutting down', { signal });
+  server.close();
+  await scheduler.stop();
+  ctx.db.close();
+  process.exit(0);
+};
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));

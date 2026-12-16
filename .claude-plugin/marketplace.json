@@ -1,0 +1,13 @@
+{
+  "name": "tern",
+  "owner": {
+    "name": "Tern (self-hosted)"
+  },
+  "plugins": [
+    {
+      "name": "tern",
+      "source": "./plugin",
+      "description": "Instagram marketing skills plus the Tern MCP server connection (self-hosted)."
+    }
+  ]
+}

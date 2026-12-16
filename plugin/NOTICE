@@ -1,0 +1,25 @@
+Tern skills
+
+The skills in skills/ are adapted from the Otto Content Skills pack
+(https://github.com/ottowebmaster/otto, commit ba9b287, v0.1.1),
+Copyright (c) 2026 IslaIntel LLC (Otto Webmaster), used under the MIT License
+(see LICENSE).
+
+Changes made for Tern:
+- Rebranded for the self-hosted Tern MCP server. The Otto name, logo, wordmark
+  and mascot are not covered by the MIT License and were removed: the embedded
+  logo images, the "otto" wordmark, the "Made with Otto Content Skills" mark and
+  the links to ottowebmaster.com are gone. Tern is not affiliated with or
+  endorsed by IslaIntel LLC or Otto Webmaster.
+- Tool names otto_* became tern_* (tern_list_workspaces, tern_list_connections,
+  tern_connect_link, tern_schedule_list, tern_schedule_move, tern_schedule_cancel,
+  tern_health). Instagram tool names (meta_ig_*), media_* and channel_submit_plan
+  are unchanged.
+- The shared otto-rules.md was rewritten as rules.md to describe Tern's tools,
+  which cover Instagram only; other platforms are left to other connectors.
+- Statements that would be false for Tern were edited (see porting/fixups.py).
+- Two skills were left out because they need platforms Tern does not connect:
+  linkedin-post (LinkedIn) and search-and-social (Search Console / GA4).
+
+porting/ holds the scripts that produce skills/ from an upstream checkout, so
+upstream updates can be re-applied.
