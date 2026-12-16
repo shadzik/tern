@@ -1,5 +1,7 @@
 # Tern: a self-hosted Instagram marketing MCP server
 
+**English** | [Deutsch](README.de.md)
+
 Tern is a self-hosted replacement for the hosted Otto MCP connector, scoped to Instagram. It has two parts:
 
 - **`server/`**: an MCP server and small web app (TypeScript, Node 22.13+). It reads your Instagram posts, insights and comments, replies to and hides comments, publishes images, carousels and reels, keeps a media library, and schedules posts that a workspace owner approves in the browser. It talks to the Instagram Graph API through Facebook Login.
