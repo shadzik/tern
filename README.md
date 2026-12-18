@@ -45,7 +45,7 @@ cp .env.example .env
 npm run cli -- gen-key        # paste the output into ENCRYPTION_KEY in .env
 ```
 
-Fill in `PUBLIC_BASE_URL`, `META_APP_ID` and `META_APP_SECRET` in `.env`. Behind a reverse proxy, also set `TRUST_PROXY=loopback` (or the proxy's address). Then create your login and a workspace:
+Fill in `PUBLIC_BASE_URL`, `META_APP_ID` and `META_APP_SECRET` in `.env`. Behind a reverse proxy, also set `TRUST_PROXY=loopback` (or the proxy's address); for Apache, see [Running behind Apache](#running-behind-apache). Then create your login and a workspace:
 
 ```bash
 npm run cli -- user:add --email you@example.com --name "Your Name"     # prints a generated password once
@@ -84,13 +84,113 @@ export TERN_MCP_URL=https://YOUR-HOST/mcp     # before starting Claude Code; def
 In Claude Code:
 
 ```
-/plugin marketplace add /path/to/instagram-otto
+/plugin marketplace add /path/to/tern
 /plugin install tern@tern
 ```
 
 **claude.ai**: Settings → Connectors → Add custom connector → `https://YOUR-HOST/mcp`.
 
 You can revoke a connected app at any time on the workspace page under **Connect an AI client**.
+
+## Running behind Apache
+
+This runs Tern on the same server as Apache. Apache handles HTTPS and passes requests on to Tern, which listens only on `127.0.0.1:8787`.
+
+Tern needs a host name of its own, such as `tern.example.com`. It can't share a site under a path like `example.com/tern`, because its OAuth and MCP addresses (`/.well-known/...`, `/authorize`, `/token`, `/mcp`) must be at the root of the host. Point the name at your server in DNS and make sure your certificate covers it: a wildcard certificate does, otherwise get a certificate for the new name.
+
+**1. Configure Tern.** In `server/.env`:
+
+```bash
+PUBLIC_BASE_URL=https://tern.example.com   # the address people open, without a path
+HOST=127.0.0.1                             # listen on loopback only, so Apache is the only way in
+PORT=8787
+TRUST_PROXY=loopback                       # trust the X-Forwarded-For header that Apache adds
+```
+
+Don't skip `TRUST_PROXY`. Without it every request seems to come from Apache's address, so everyone shares the rate limits Tern keeps per address: 10 sign-in attempts per 15 minutes, 50 OAuth token requests per 15 minutes and 20 client registrations per hour. A few wrong passwords would lock out the whole team. If Apache runs on another machine, set `HOST` to an address Apache can reach, firewall that port so only Apache can connect, and set `TRUST_PROXY` to Apache's IP address.
+
+**2. Enable Apache's proxy modules.** On Debian and Ubuntu:
+
+```bash
+sudo a2enmod proxy proxy_http headers ssl
+```
+
+On RHEL, Fedora and related systems these modules are loaded by default (`mod_ssl` comes in its own package, which you already have if Apache serves HTTPS). If SELinux is enforcing, as it is there by default, allow Apache to connect to Tern:
+
+```bash
+sudo setsebool -P httpd_can_network_connect 1
+```
+
+**3. Add a virtual host.** Save this as `/etc/apache2/sites-available/tern.conf` and run `sudo a2ensite tern` (Debian, Ubuntu), or save it as `/etc/httpd/conf.d/tern.conf` (RHEL, Fedora). Use your host name and certificate paths, and add any other lines your HTTPS sites share, such as certbot's `Include /etc/letsencrypt/options-ssl-apache.conf`.
+
+```apache
+<VirtualHost *:80>
+    ServerName tern.example.com
+    Redirect permanent / https://tern.example.com/
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName tern.example.com
+
+    SSLEngine on
+    SSLCertificateFile    /etc/letsencrypt/live/tern.example.com/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/tern.example.com/privkey.pem
+
+    # Pass everything to Tern. Don't put a password prompt or an IP allowlist in front of it:
+    # Meta downloads media from /m/..., and AI clients sign in through /.well-known/..., /authorize and /token.
+    ProxyPass        / http://127.0.0.1:8787/
+    ProxyPassReverse / http://127.0.0.1:8787/
+    ProxyPreserveHost On
+    RequestHeader set X-Forwarded-Proto "https"
+
+    # "Publish now" tool calls wait up to PUBLISH_WAIT_SECONDS (default 50) before answering.
+    ProxyTimeout 120
+</VirtualHost>
+```
+
+**4. Check the config and reload Apache.**
+
+```bash
+sudo apachectl configtest
+sudo systemctl reload apache2      # the service is called httpd on RHEL and Fedora
+curl https://tern.example.com/healthz
+```
+
+The last command should print `{"ok":true}`.
+
+**5. Keep Tern running** with systemd. Save this as `/etc/systemd/system/tern.service`:
+
+```ini
+[Unit]
+Description=Tern MCP server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tern
+WorkingDirectory=/opt/tern/server
+ExecStart=/usr/bin/node dist/src/index.js
+Environment=NODE_ENV=production
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Set `User` to the account that owns the `server` folder, `WorkingDirectory` to that folder (Tern reads `.env` from it and keeps `data/` in it), and `ExecStart` to your Node binary (`command -v node` shows it; Node 22.13 or later). Then:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now tern
+sudo journalctl -u tern -f         # follow the log
+```
+
+**If something goes wrong**
+
+- **503 Service Unavailable:** Apache can't reach Tern. On the server, check `systemctl status tern` and `curl http://127.0.0.1:8787/healthz`. On RHEL and Fedora, check the SELinux setting from step 2.
+- **"Cross-site sign-in blocked" or "Cross-site request blocked":** `PUBLIC_BASE_URL` doesn't match the address in the browser. Check the `https://`, the host name, and that there's no port in it.
+- **413 Request Entity Too Large on uploads:** something in front of Tern limits request size, usually ModSecurity (its `SecRequestBodyLimit` and `SecRequestBodyNoFilesLimit` settings). Tern sends up to 32 MB in one upload request and splits bigger files into 16 MB parts, so allow at least 32 MB for the Tern host.
+- **502 Proxy Error on a slow tool call**, with `The timeout specified has expired` in Apache's error log: Tern took longer than `ProxyTimeout`. Raise it, and keep it above `PUBLISH_WAIT_SECONDS`.
 
 ## Tools
 

@@ -47,7 +47,7 @@ cp .env.example .env
 npm run cli -- gen-key        # die Ausgabe in .env bei ENCRYPTION_KEY eintragen
 ```
 
-Trag in `.env` die Werte für `PUBLIC_BASE_URL`, `META_APP_ID` und `META_APP_SECRET` ein. Hinter einem Reverse Proxy setzt du zusätzlich `TRUST_PROXY=loopback` (oder die Adresse des Proxys). Lege dann deinen Login und einen Workspace an:
+Trag in `.env` die Werte für `PUBLIC_BASE_URL`, `META_APP_ID` und `META_APP_SECRET` ein. Hinter einem Reverse Proxy setzt du zusätzlich `TRUST_PROXY=loopback` (oder die Adresse des Proxys); für Apache siehe [Betrieb hinter Apache](#betrieb-hinter-apache). Lege dann deinen Login und einen Workspace an:
 
 ```bash
 npm run cli -- user:add --email you@example.com --name "Dein Name"     # gibt einmalig ein generiertes Passwort aus
@@ -86,13 +86,113 @@ export TERN_MCP_URL=https://DEIN-HOST/mcp     # vor dem Start von Claude Code; S
 In Claude Code:
 
 ```
-/plugin marketplace add /pfad/zu/instagram-otto
+/plugin marketplace add /pfad/zu/tern
 /plugin install tern@tern
 ```
 
 **claude.ai**: Settings → Connectors → Add custom connector → `https://DEIN-HOST/mcp`.
 
 Eine verbundene App kannst du jederzeit auf der Workspace-Seite unter **Connect an AI client** widerrufen.
+
+## Betrieb hinter Apache
+
+So läuft Tern auf demselben Server wie Apache. Apache übernimmt HTTPS und reicht die Anfragen an Tern weiter, das nur auf `127.0.0.1:8787` lauscht.
+
+Tern braucht einen eigenen Hostnamen, zum Beispiel `tern.example.com`. Unter einem Pfad wie `example.com/tern` neben einer anderen Website lässt es sich nicht betreiben, weil seine OAuth- und MCP-Adressen (`/.well-known/...`, `/authorize`, `/token`, `/mcp`) direkt auf oberster Ebene des Hosts liegen müssen. Richte den Namen im DNS auf deinen Server und stelle sicher, dass dein Zertifikat ihn abdeckt: Ein Wildcard-Zertifikat tut das, andernfalls brauchst du ein Zertifikat für den neuen Namen.
+
+**1. Tern konfigurieren.** In `server/.env`:
+
+```bash
+PUBLIC_BASE_URL=https://tern.example.com   # die Adresse, die man im Browser öffnet, ohne Pfad
+HOST=127.0.0.1                             # nur auf Loopback lauschen, damit Apache der einzige Zugang ist
+PORT=8787
+TRUST_PROXY=loopback                       # dem X-Forwarded-For-Header vertrauen, den Apache hinzufügt
+```
+
+Lass `TRUST_PROXY` nicht weg. Ohne diese Einstellung scheint jede Anfrage von der Adresse von Apache zu kommen, und alle teilen sich die Ratenlimits, die Tern pro Adresse führt: 10 Anmeldeversuche pro 15 Minuten, 50 OAuth-Token-Anfragen pro 15 Minuten und 20 Client-Registrierungen pro Stunde. Ein paar falsche Passwörter würden dann das ganze Team aussperren. Läuft Apache auf einem anderen Rechner, setze `HOST` auf eine Adresse, die Apache erreichen kann, beschränke den Port per Firewall so, dass sich nur Apache verbinden kann, und setze `TRUST_PROXY` auf die IP-Adresse von Apache.
+
+**2. Die Proxy-Module von Apache aktivieren.** Unter Debian und Ubuntu:
+
+```bash
+sudo a2enmod proxy proxy_http headers ssl
+```
+
+Unter RHEL, Fedora und verwandten Systemen sind diese Module standardmäßig geladen (`mod_ssl` kommt als eigenes Paket, das du schon hast, wenn Apache HTTPS ausliefert). Ist SELinux aktiv (enforcing), wie dort standardmäßig, erlaube Apache die Verbindung zu Tern:
+
+```bash
+sudo setsebool -P httpd_can_network_connect 1
+```
+
+**3. Einen virtuellen Host anlegen.** Speichere das Folgende als `/etc/apache2/sites-available/tern.conf` und führe `sudo a2ensite tern` aus (Debian, Ubuntu), oder speichere es als `/etc/httpd/conf.d/tern.conf` (RHEL, Fedora). Setze deinen Hostnamen und deine Zertifikatspfade ein und ergänze, was deine anderen HTTPS-Sites gemeinsam haben, etwa das `Include /etc/letsencrypt/options-ssl-apache.conf` von certbot.
+
+```apache
+<VirtualHost *:80>
+    ServerName tern.example.com
+    Redirect permanent / https://tern.example.com/
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName tern.example.com
+
+    SSLEngine on
+    SSLCertificateFile    /etc/letsencrypt/live/tern.example.com/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/tern.example.com/privkey.pem
+
+    # Alles an Tern weiterreichen. Keine Passwortabfrage und keine IP-Allowlist davorschalten:
+    # Meta lädt Medien von /m/... herunter, und KI-Clients melden sich über /.well-known/..., /authorize und /token an.
+    ProxyPass        / http://127.0.0.1:8787/
+    ProxyPassReverse / http://127.0.0.1:8787/
+    ProxyPreserveHost On
+    RequestHeader set X-Forwarded-Proto "https"
+
+    # Tool-Aufrufe, die sofort veröffentlichen, warten bis zu PUBLISH_WAIT_SECONDS (Standard 50), bevor sie antworten.
+    ProxyTimeout 120
+</VirtualHost>
+```
+
+**4. Konfiguration prüfen und Apache neu laden.**
+
+```bash
+sudo apachectl configtest
+sudo systemctl reload apache2      # unter RHEL und Fedora heißt der Dienst httpd
+curl https://tern.example.com/healthz
+```
+
+Der letzte Befehl sollte `{"ok":true}` ausgeben.
+
+**5. Tern dauerhaft laufen lassen**, mit systemd. Speichere das Folgende als `/etc/systemd/system/tern.service`:
+
+```ini
+[Unit]
+Description=Tern MCP server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tern
+WorkingDirectory=/opt/tern/server
+ExecStart=/usr/bin/node dist/src/index.js
+Environment=NODE_ENV=production
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Setze `User` auf das Konto, dem der Ordner `server` gehört, `WorkingDirectory` auf diesen Ordner (Tern liest dort `.env` und legt dort `data/` ab) und `ExecStart` auf dein Node-Programm (`command -v node` zeigt den Pfad; Node 22.13 oder neuer). Danach:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now tern
+sudo journalctl -u tern -f         # Log mitverfolgen
+```
+
+**Wenn etwas nicht funktioniert**
+
+- **503 Service Unavailable:** Apache erreicht Tern nicht. Prüfe auf dem Server `systemctl status tern` und `curl http://127.0.0.1:8787/healthz`. Unter RHEL und Fedora prüfe die SELinux-Einstellung aus Schritt 2.
+- **„Cross-site sign-in blocked“ oder „Cross-site request blocked“:** `PUBLIC_BASE_URL` stimmt nicht mit der Adresse im Browser überein. Prüfe das `https://`, den Hostnamen und dass kein Port darin steht.
+- **413 Request Entity Too Large beim Hochladen:** Etwas vor Tern begrenzt die Größe von Anfragen, meist ModSecurity (die Einstellungen `SecRequestBodyLimit` und `SecRequestBodyNoFilesLimit`). Tern sendet bis zu 32 MB in einer Upload-Anfrage und teilt größere Dateien in Teile zu 16 MB auf; erlaube für den Tern-Host also mindestens 32 MB.
+- **502 Proxy Error bei einem langsamen Tool-Aufruf**, mit `The timeout specified has expired` im Fehlerlog von Apache: Tern hat länger gebraucht als `ProxyTimeout`. Erhöhe den Wert und halte ihn über `PUBLISH_WAIT_SECONDS`.
 
 ## Tools
 
