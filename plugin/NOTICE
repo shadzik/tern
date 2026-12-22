@@ -1,6 +1,6 @@
 Tern skills
 
-The skills in skills/ are adapted from the Otto Content Skills pack
+The skills in skills/, except reel-editor, are adapted from the Otto Content Skills pack
 (https://github.com/ottowebmaster/otto, commit ba9b287, v0.1.1),
 Copyright (c) 2026 IslaIntel LLC (Otto Webmaster), used under the MIT License
 (see LICENSE).
@@ -20,6 +20,9 @@ Changes made for Tern:
 - Statements that would be false for Tern were edited (see porting/fixups.py).
 - Two skills were left out because they need platforms Tern does not connect:
   linkedin-post (LinkedIn) and search-and-social (Search Console / GA4).
+
+skills/reel-editor and tests/ were written for Tern and are not part of the Otto
+pack. They are under the same MIT License.
 
 porting/ holds the scripts that produce skills/ from an upstream checkout, so
 upstream updates can be re-applied.

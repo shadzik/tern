@@ -8,7 +8,8 @@ python3 -I porting/port_skills.py /tmp/otto-upstream/skills skills porting/rules
 python3 -I porting/fixups.py skills
 ```
 
-Run from the `plugin/` folder. `port_skills.py` replaces `skills/` entirely: edit `porting/rules.md`
+Run from the `plugin/` folder. `port_skills.py` replaces everything in `skills/` except Tern's own skills (`OWN` in the script,
+currently `reel-editor`): edit `porting/rules.md`
 (copied into every skill as `rules.md`) and `porting/fixups.py` rather than the generated files.
 `fixups.py` stops with an error when an expected sentence is no longer in upstream, so wording
 changes upstream are noticed instead of silently skipped. Afterwards check for leftover branding:

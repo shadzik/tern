@@ -35,7 +35,7 @@ Skill-specific:
 - Good frame: subject large and sharp, face visible or the product clear, not mid-blink or motion-blurred.
 
 **Critical: the frame must be clean.** Use a frame of the actual footage with no burned-in captions, title text or on-screen graphics. Text baked into the frame will clash with the cover text and can't be removed cleanly.
-- Video made in code or in a project folder: first look in the project's output folder for a caption-free render or a saved cover frame (e.g. `out/cover-frame.png`, `out/clean.mp4`); many pipelines keep one. Otherwise re-render that exact frame from the project (HyperFrames / Remotion / HTML / three.js) with the caption and title layers turned off.
+- Video made in code or in a project folder: first look in the project's output folder for a caption-free render or a saved cover frame (e.g. `out/cover-frame.png`, `out/clean.mp4`, or `out/clean.mov` from `reel-editor`); many pipelines keep one. Otherwise re-render that exact frame from the project (HyperFrames / Remotion / HTML / three.js) with the caption and title layers turned off.
 - Otherwise: pick a frame where no text is on screen.
 - No clean frame exists: ask the user for a clean frame or the raw footage. Don't paint over burned-in text.
 

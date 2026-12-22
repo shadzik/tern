@@ -8,7 +8,7 @@ license: MIT
 
 Produces a script you can film from: every beat has what you say, what's written on screen, what the camera sees, and how long it lasts. Its length is set from your own viewers' average watch time, not a generic "30 to 45 seconds".
 
-Read-only on every platform. Next steps: `shot-list` (what to film), `cover-designer`, `caption-writer`, `sound-human` (final voice pass).
+Read-only on every platform. Next steps: `shot-list` (what to film), `reel-editor` (cuts your clips to this script), `cover-designer`, `caption-writer`, `sound-human` (final voice pass).
 
 ## 1. Setup
 Follow the settings, scope and capability rules in `rules.md` (in this skill's folder) ("How every skill talks to the user"). In short: read `brand/settings.md` (or memory) for workspace, Instagram / YouTube accounts and output mode; ask only what's missing in one multiple-choice message and save it. Output is visual by default (artifact / HTML file / canvas) unless settings say chat.

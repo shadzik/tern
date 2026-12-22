@@ -6,7 +6,7 @@ license: MIT
 
 # Content engine
 
-Every other skill in the pack handles a single step. This is the conductor: it calls them in order, hands each result to the next step, and pauses wherever you need to decide. It needs nothing beyond Claude and the Tern MCP. If you automate DMs, it hands you the DM flow to load into a DM tool yourself; it never sets one up. Filming and editing are done by you (or your editor); everything around them is prepared here.
+Every other skill in the pack handles a single step. This is the conductor: it calls them in order, hands each result to the next step, and pauses wherever you need to decide. It needs nothing beyond Claude and the Tern MCP. If you automate DMs, it hands you the DM flow to load into a DM tool yourself; it never sets one up. You do the filming; `reel-editor` can cut your clips on a Mac (or you edit yourself), and everything around that is prepared here.
 
 Every write (publishing, scheduling, replying) happens only after an explicit yes on the exact content, in this conversation, and only through tools this connection actually has.
 
@@ -35,7 +35,8 @@ Skill questions: how many pieces this run (default 1 reel), the comment keyword 
 | 9 | Human pass | `sound-human` | Script and caption cleaned of AI tells | No |
 | 10 | Cover | `cover-designer` | Cover built in code from your frame and text | No |
 | 11 | Review pack | (this skill) | Everything above on one page | **STOP C**: you approve or edit |
-| (you) | *You film and edit* | | The video goes into the Tern media library | Wait for the user |
+| (you) | *You film* | | A folder of clips, named by shot number | Wait for the user |
+| (edit) | Edit | `reel-editor` (Claude Code on a Mac), or you edit yourself | The finished reel, in the Tern media library after your yes | **STOP**: you watch it and approve |
 | 12 | Post | `posting-plan`, then Tern scheduling, `post-queue` or by hand | A time slot from `best-time-to-post` data, then the post going out by the path this connection allows | **STOP D**: yes to publish, schedule or queue |
 | 13 | Leads | `comment-to-lead` | Comments sorted, replies drafted (sent via Tern if reply tools exist), DM flow ready for a DM tool | **STOP E**: yes to send replies |
 | 14 | Measure | `daily-pulse` (day 1-2), `reel-diagnosis` (day 3+) | Verdict vs baseline, one change for next time | No |

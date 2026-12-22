@@ -78,6 +78,25 @@ FIXES: list[tuple[str, str, str]] = [
     ("content-scorecard",
      "(watch % needs the reel's length: decode it from `mediaUrl` as `rules.md` explains, else use average watch seconds)",
      "(watch % needs the reel's length: use `durationSec`, else average watch seconds)"),
+    # --- reel-editor is Tern's own skill: point the others to it ---
+    ("content-engine",
+     "Filming and editing are done by you (or your editor); everything around them is prepared here.",
+     "You do the filming; `reel-editor` can cut your clips on a Mac (or you edit yourself), and everything around that is prepared here."),
+    ("content-engine",
+     "| (you) | *You film and edit* | | The video goes into the Tern media library | Wait for the user |",
+     "| (you) | *You film* | | A folder of clips, named by shot number | Wait for the user |\n| (edit) | Edit | `reel-editor` (Claude Code on a Mac), or you edit yourself | The finished reel, in the Tern media library after your yes | **STOP**: you watch it and approve |"),
+    ("shot-list",
+     "Kit: phone, <only what this list needs>\n```\n",
+     "Kit: phone, <only what this list needs>\nFile names: <shot number><take>, e.g. 1a.mov, 1b.mov, 2a.mov, all in one folder\n```\n\nNext step after filming: `reel-editor` cuts the clips into the finished reel (Claude Code on a Mac).\n"),
+    ("shot-list",
+     "| Settings | 1080p or 4K, 30fps; 60fps only for slow motion. Lens clean. Airplane mode |",
+     "| Settings | 1080p or 4K, 30fps. Slow motion: the phone's slow-motion mode (120 or 240fps). Lens clean. Airplane mode |"),
+    ("reel-script",
+     "Next steps: `shot-list` (what to film), `cover-designer`,",
+     "Next steps: `shot-list` (what to film), `reel-editor` (cuts your clips to this script), `cover-designer`,"),
+    ("cover-designer",
+     "(e.g. `out/cover-frame.png`, `out/clean.mp4`); many pipelines keep one.",
+     "(e.g. `out/cover-frame.png`, `out/clean.mp4`, or `out/clean.mov` from `reel-editor`); many pipelines keep one."),
 ]
 
 for skill, old, new in FIXES:

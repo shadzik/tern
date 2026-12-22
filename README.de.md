@@ -5,7 +5,7 @@
 Tern ist ein selbst gehosteter Ersatz für den gehosteten MCP-Connector von Otto, beschränkt auf Instagram. Es besteht aus zwei Teilen:
 
 - **`server/`**: ein MCP-Server mit einer kleinen Web-App (TypeScript, Node 22.13+). Er liest deine Instagram-Beiträge, Insights und Kommentare, beantwortet und verbirgt Kommentare, veröffentlicht Bilder, Karussells und Reels, verwaltet eine Medienbibliothek und plant Beiträge, die ein Workspace-Inhaber im Browser freigibt. Mit der Instagram Graph API spricht er über Facebook Login.
-- **`plugin/`**: ein Claude-Code-Plugin mit 36 Marketing-Skills (Wochenrückblick, Reel-Diagnose, Caption-Texter, Karussell-Designer, Posting-Plan und mehr). Sie stammen aus den MIT-lizenzierten Otto Content Skills und sind auf die Tools von Tern umgestellt.
+- **`plugin/`**: ein Claude-Code-Plugin mit 37 Marketing-Skills (Wochenrückblick, Reel-Diagnose, Caption-Texter, Karussell-Designer, Posting-Plan und mehr). 36 davon stammen aus den MIT-lizenzierten Otto Content Skills und sind auf die Tools von Tern umgestellt. `reel-editor` ist eine Eigenentwicklung von Tern: Der Skill schneidet deine gefilmten Clips zu einem fertigen Reel.
 
 Ottos Server ist nicht quelloffen, daher ist Tern eine eigenständige Neuimplementierung und keine Kopie. Die Namen und Argumente der Tools folgen dem, was Ottos Skills erwarten. Die `otto_*`-Tools heißen hier `tern_*`, und Name und Logo von Otto werden nicht verwendet (siehe `plugin/NOTICE`).
 
@@ -89,6 +89,8 @@ In Claude Code:
 /plugin marketplace add /pfad/zu/tern
 /plugin install tern@tern
 ```
+
+Der Skill `reel-editor` funktioniert nur auf einem Mac, weil der Schnitt auf deinem Computer stattfindet. Er braucht Node 20+, [ffmpeg](https://ffmpeg.org) (`brew install ffmpeg`, für HDR-Clips ab Version 8) und die Befehlszeilentools von Apple (`xcode-select --install`). Für automatische Untertitel ist macOS 26 oder neuer nötig. Lege deine Clips in einen Ordner und bitte Claude Code: „Mach aus den Clips in reels/aufschlag/clips ein Reel.“
 
 **claude.ai**: Settings → Connectors → Add custom connector → `https://DEIN-HOST/mcp`.
 
@@ -229,7 +231,8 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 ## Tests
 
 ```bash
-cd server && npm test
+(cd server && npm test)
+node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
 Es gibt 85 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler und eine End-to-End-Suite, die den echten Server gegen eine nachgebildete Graph API laufen lässt. Die Nachbildung erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suite deckt den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden von Instagram, jedes Lese-Tool, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in allen drei Formaten, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.

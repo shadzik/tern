@@ -44,7 +44,7 @@ Framing words to use: wide (whole scene), medium (waist up or the full counter),
 | Screens | Record the screen with the phone's built-in recorder instead of filming the monitor |
 | Product | A white sheet of paper as a bounce under the product; turn off overhead lights that cast hard shadows |
 | Exposure | Tap and hold to lock focus and exposure before rolling |
-| Settings | 1080p or 4K, 30fps; 60fps only for slow motion. Lens clean. Airplane mode |
+| Settings | 1080p or 4K, 30fps. Slow motion: the phone's slow-motion mode (120 or 240fps). Lens clean. Airplane mode |
 | Safe zone | Keep faces and text out of the top 14% and bottom 35% of the frame (Reels; the common guideline from Meta's ad specs, on the safe side) |
 
 ## 5. Output
@@ -67,7 +67,10 @@ LOCATION 2: ...
 If time runs out, drop: #<n>, #<n> (nice-to-have)
 Can't film it? Use a still or screen recording instead: <shot and alternative>
 Kit: phone, <only what this list needs>
+File names: <shot number><take>, e.g. 1a.mov, 1b.mov, 2a.mov, all in one folder
 ```
+
+Next step after filming: `reel-editor` cuts the clips into the finished reel (Claude Code on a Mac).
 
 ## Never
 - Add shots that don't cover a line.

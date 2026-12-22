@@ -8,10 +8,17 @@ SRC = pathlib.Path(sys.argv[1])
 DST = pathlib.Path(sys.argv[2])
 RULES = pathlib.Path(sys.argv[3]).read_text()
 DROP = {"linkedin-post", "search-and-social"}
+# Written for Tern, not taken from upstream: kept, only their copy of the rules is renewed.
+OWN = {"reel-editor"}
 
-if DST.exists():
-    shutil.rmtree(DST)
-DST.mkdir(parents=True)
+DST.mkdir(parents=True, exist_ok=True)
+for old in DST.iterdir():
+    if old.name in OWN:
+        (old / "rules.md").write_text(RULES)
+    elif old.is_dir():
+        shutil.rmtree(old)
+    else:
+        old.unlink()
 
 HEADER_RE = re.compile(
     r'<a class="brand" href="https://ottowebmaster\.com"[^>]*>\s*<img class="mk"[^>]*>\s*<svg class="wm".*?</svg>(?P<rest>.*?)\s*</a>',
@@ -45,6 +52,8 @@ stats = {"files": 0, "skills": 0}
 for skill in sorted(p for p in SRC.iterdir() if p.is_dir()):
     if skill.name in DROP:
         continue
+    if skill.name in OWN:
+        raise SystemExit(f"{skill.name}: upstream now has a skill with the name of one of ours")
     out = DST / skill.name
     out.mkdir()
     stats["skills"] += 1

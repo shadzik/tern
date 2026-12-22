@@ -5,7 +5,7 @@
 Tern is a self-hosted replacement for the hosted Otto MCP connector, scoped to Instagram. It has two parts:
 
 - **`server/`**: an MCP server and small web app (TypeScript, Node 22.13+). It reads your Instagram posts, insights and comments, replies to and hides comments, publishes images, carousels and reels, keeps a media library, and schedules posts that a workspace owner approves in the browser. It talks to the Instagram Graph API through Facebook Login.
-- **`plugin/`**: a Claude Code plugin with 36 marketing skills (weekly review, reel diagnosis, caption writer, carousel designer, posting plan and more). They are adapted from the MIT-licensed Otto Content Skills and pointed at Tern's tools.
+- **`plugin/`**: a Claude Code plugin with 37 marketing skills (weekly review, reel diagnosis, caption writer, carousel designer, posting plan and more). 36 of them are adapted from the MIT-licensed Otto Content Skills and pointed at Tern's tools. `reel-editor` is Tern's own: it cuts your filmed clips into a finished reel.
 
 Otto's server is closed source, so Tern is a clean implementation, not a copy. Its tool names and arguments follow what Otto's skills expect. The `otto_*` tools are renamed `tern_*`, and the Otto name and logo are not used (see `plugin/NOTICE`).
 
@@ -87,6 +87,8 @@ In Claude Code:
 /plugin marketplace add /path/to/tern
 /plugin install tern@tern
 ```
+
+The `reel-editor` skill works on a Mac only, because the editing happens on your computer. It needs Node 20+, [ffmpeg](https://ffmpeg.org) (`brew install ffmpeg`, version 8 or later for HDR clips) and Apple's command line tools (`xcode-select --install`). Automatic captions need macOS 26 or later. Put your clips in a folder and ask Claude Code: "Make a reel from the clips in reels/serve-tip/clips."
 
 **claude.ai**: Settings → Connectors → Add custom connector → `https://YOUR-HOST/mcp`.
 
@@ -227,7 +229,8 @@ sudo journalctl -u tern -f         # follow the log
 ## Tests
 
 ```bash
-cd server && npm test
+(cd server && npm test)
+node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
 There are 85 tests: unit tests, a regression test for every bug fixed after a code review, and an end-to-end suite that runs the real server against a fake Graph API. The fake enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suite covers the OAuth flow (including code replay and refresh-token reuse), connecting Instagram, every read tool, uploads (including multipart and PNG→JPEG), publishing all three formats, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
