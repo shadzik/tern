@@ -57,7 +57,8 @@ export class PlanExecutor {
   }
 
   async waitAll(): Promise<void> {
-    await Promise.allSettled([...this.running.values()]);
+    // A chat request still being answered can start another run meanwhile, so look again until none is left.
+    while (this.running.size > 0) await Promise.allSettled([...this.running.values()]);
   }
 
   private save(planId: string, results: StepResult[]): void {
@@ -189,10 +190,21 @@ export class PlanExecutor {
   }
 }
 
+/** Scheduled posts that run side by side, so one waiting for Instagram to process a video doesn't hold up the others. */
+const MAX_PARALLEL_PLANS = 5;
+/** A post that could not start within this time goes back to an owner instead of going out late. */
+export const MAX_LATE_MS = 3600_000;
+const MISSED_MESSAGE =
+  'This post was not published: Tern could not start it within an hour of its publish time, for example because the server was off. ' +
+  'Approve it to publish it right away, or move it to a new time and approve it then.';
+
 export class Scheduler {
   private timer: NodeJS.Timeout | undefined;
-  private ticking = false;
+  private stopping = false;
   private lastCleanup = 0;
+  /** Plans this scheduler is running, with the Instagram accounts they post to. */
+  private readonly active = new Map<string, string[]>();
+  private readonly ticks = new Set<Promise<void>>();
 
   constructor(
     private readonly ctx: AppContext,
@@ -210,6 +222,7 @@ export class Scheduler {
   }
 
   start(): void {
+    this.stopping = false;
     const n = this.recoverInterrupted();
     if (n > 0) this.ctx.log.warn('marked interrupted plans as failed', { count: n });
     this.timer = setInterval(() => void this.tick(), this.ctx.cfg.schedulerIntervalMs);
@@ -217,33 +230,79 @@ export class Scheduler {
     void this.tick();
   }
 
+  /** Starts nothing new and waits for the posts already being published. */
   async stop(): Promise<void> {
+    this.stopping = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     await this.executor.waitAll();
+    await Promise.allSettled([...this.ticks]);
   }
 
+  /** Publishes what is due. Resolves when everything it started is finished; ticks may overlap. */
   async tick(): Promise<void> {
-    if (this.ticking) return;
-    this.ticking = true;
-    try {
-      const due = this.ctx.db.all<{ id: string }>(
-        "SELECT id FROM plans WHERE status = 'approved' AND publish_at <= ? ORDER BY publish_at LIMIT 20",
-        Date.now(),
-      );
-      for (const { id } of due) {
-        const run = this.executor.run(id);
-        if (run) await run.catch((err) => this.ctx.log.error('plan run crashed', { planId: id, err: String(err) }));
-      }
-      if (Date.now() - this.lastCleanup > 3600_000) {
-        this.lastCleanup = Date.now();
-        await this.cleanup();
-      }
-    } catch (err) {
-      this.ctx.log.error('scheduler tick failed', { err: String(err) });
-    } finally {
-      this.ticking = false;
+    if (this.stopping) return;
+    const work = this.work().catch((err) => this.ctx.log.error('scheduler tick failed', { err: String(err) }));
+    this.ticks.add(work);
+    await work;
+    this.ticks.delete(work);
+  }
+
+  private async work(): Promise<void> {
+    this.returnMissed();
+    const runs = this.startDue();
+    if (Date.now() - this.lastCleanup > 3600_000) {
+      this.lastCleanup = Date.now();
+      await this.cleanup();
     }
+    await Promise.all(runs);
+  }
+
+  /** Lateness counts from the approval when that came after the publish time: the owner then chose "publish right away". */
+  private returnMissed(): void {
+    const now = Date.now();
+    const missed = this.ctx.db.all<{ id: string; workspace_id: string }>(
+      `UPDATE plans SET status = 'pending_approval', approved_by = NULL, approved_at = NULL, error = ?, updated_at = ?
+       WHERE status = 'approved' AND MAX(publish_at, COALESCE(approved_at, 0)) < ? RETURNING id, workspace_id`,
+      MISSED_MESSAGE,
+      now,
+      now - MAX_LATE_MS,
+    );
+    for (const p of missed) {
+      this.ctx.db.audit(p.workspace_id, null, 'plan.missed', { planId: p.id });
+      this.ctx.log.warn('post missed its time and needs approval again', { planId: p.id });
+    }
+  }
+
+  /** Starts due plans up to the parallel limit. Posts for the same Instagram account go out one after another, in order. */
+  private startDue(): Array<Promise<void>> {
+    if (this.stopping) return [];
+    const due = this.ctx.db.all<{ id: string; steps: string }>(
+      "SELECT id, steps FROM plans WHERE status = 'approved' AND publish_at <= ? ORDER BY publish_at, created_at",
+      Date.now(),
+    );
+    const taken = new Set([...this.active.values()].flat());
+    const runs: Array<Promise<void>> = [];
+    for (const { id, steps } of due) {
+      if (this.active.size >= MAX_PARALLEL_PLANS) break;
+      const accounts = (JSON.parse(steps) as Step[]).map((s) => s.args.igAccountId);
+      const free = accounts.every((a) => !taken.has(a));
+      // Reserved even when this plan has to wait, so that a later one for the same account can't overtake it.
+      for (const a of accounts) taken.add(a);
+      if (!free) continue;
+      const run = this.executor.run(id);
+      if (!run) continue;
+      this.active.set(id, accounts);
+      runs.push(this.finish(id, run));
+    }
+    return runs;
+  }
+
+  private async finish(planId: string, run: Promise<Plan>): Promise<void> {
+    await run.catch((err) => this.ctx.log.error('plan run crashed', { planId, err: String(err) }));
+    this.active.delete(planId);
+    // Its place and its account are free now: start whatever was waiting for them.
+    await Promise.all(this.startDue());
   }
 
   private async cleanup(): Promise<void> {

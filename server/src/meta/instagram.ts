@@ -379,6 +379,8 @@ export interface CommentRow {
   hidden: boolean | null;
   parentId?: string | null;
   replies?: CommentRow[];
+  /** Present when the comment has more replies than are listed. */
+  repliesTruncated?: true;
 }
 
 function toComment(c: any): CommentRow {
@@ -392,6 +394,12 @@ function toComment(c: any): CommentRow {
   };
 }
 
+/** Graph API's usual page size. A full page may be followed by another even when Meta sends no `next` link for nested lists. */
+const REPLY_PAGE = 25;
+const MAX_REPLIES = 200;
+/** Long threads read in full per call; each costs extra requests against Meta's rate limit. */
+const MAX_LONG_THREADS = 20;
+
 export async function listComments(
   graph: GraphClient,
   token: string,
@@ -402,11 +410,31 @@ export async function listComments(
   const base = 'id,text,username,timestamp,like_count,hidden';
   const fields = includeReplies ? `${base},replies{${base}}` : base;
   const items = await graph.paginate<any>(`${mediaId}/comments`, { fields, limit: Math.min(limit, 50) }, token, limit);
-  return items.map((c) => {
+  const rows: CommentRow[] = [];
+  let longThreads = 0;
+  for (const c of items) {
     const row = toComment(c);
-    if (includeReplies) row.replies = Array.isArray(c.replies?.data) ? c.replies.data.map(toComment) : [];
-    return row;
-  });
+    if (includeReplies) {
+      let replies: any[] = Array.isArray(c.replies?.data) ? c.replies.data : [];
+      const more = c.replies?.paging?.next !== undefined || replies.length >= REPLY_PAGE;
+      if (more && ++longThreads <= MAX_LONG_THREADS) {
+        // The nested list holds only the first page, so read the thread itself from the start.
+        try {
+          replies = await graph.paginate<any>(`${row.id}/replies`, { fields: base, limit: 50 }, token, MAX_REPLIES + 1);
+          if (replies.length > MAX_REPLIES) row.repliesTruncated = true;
+        } catch (err) {
+          // One thread that can't be read in full must not cost the whole list: keep its first page and say so.
+          if (!(err instanceof MetaApiError) || err.isAuthError || err.isRateLimit) throw err;
+          row.repliesTruncated = true;
+        }
+      } else if (more) {
+        row.repliesTruncated = true;
+      }
+      row.replies = replies.slice(0, MAX_REPLIES).map(toComment);
+    }
+    rows.push(row);
+  }
+  return rows;
 }
 
 export async function replyToComment(graph: GraphClient, token: string, commentId: string, message: string): Promise<string> {

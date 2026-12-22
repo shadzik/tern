@@ -134,7 +134,7 @@ export class TernOAuthProvider implements OAuthServerProvider {
   }
 
   /** Called by the consent page after the signed-in user approves. Returns the redirect back to the client. */
-  approvePending(pendingId: string, userId: string, workspaceId: string): string {
+  approvePending(pendingId: string, userId: string, workspaceId: string, allWorkspaces = false): string {
     return this.ctx.db.transaction(() => {
       const p = this.getPending(pendingId);
       if (!p) throw new Error('This authorization request has expired. Start the connection again from your app.');
@@ -142,8 +142,8 @@ export class TernOAuthProvider implements OAuthServerProvider {
       this.ctx.db.run('DELETE FROM oauth_pending WHERE id = ?', pendingId);
       const code = randomToken(32);
       this.ctx.db.run(
-        `INSERT INTO oauth_codes (code_hash, client_id, user_id, workspace_id, redirect_uri, code_challenge, scopes, resource, family_id, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO oauth_codes (code_hash, client_id, user_id, workspace_id, redirect_uri, code_challenge, scopes, resource, family_id, all_workspaces, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         sha256Hex(code),
         p.clientId,
         userId,
@@ -153,9 +153,10 @@ export class TernOAuthProvider implements OAuthServerProvider {
         JSON.stringify([MCP_SCOPE]),
         p.resource,
         newId('fam'),
+        allWorkspaces,
         Date.now() + CODE_TTL_MS,
       );
-      this.ctx.db.audit(workspaceId, userId, 'oauth.authorize', { clientId: p.clientId });
+      this.ctx.db.audit(workspaceId, userId, 'oauth.authorize', { clientId: p.clientId, allWorkspaces });
       const u = new URL(p.redirectUri);
       u.searchParams.set('code', code);
       if (p.state !== null) u.searchParams.set('state', p.state);
@@ -217,6 +218,7 @@ export class TernOAuthProvider implements OAuthServerProvider {
           scopes: JSON.parse(r.scopes),
           resource: r.resource,
           familyId: r.family_id,
+          allWorkspaces: r.all_workspaces === 1,
         }),
       };
     });
@@ -259,6 +261,7 @@ export class TernOAuthProvider implements OAuthServerProvider {
           scopes: scopes && scopes.length > 0 ? scopes : granted,
           resource: r.resource,
           familyId: r.family_id,
+          allWorkspaces: r.all_workspaces === 1,
         }),
       };
     });
@@ -273,6 +276,7 @@ export class TernOAuthProvider implements OAuthServerProvider {
     scopes: string[];
     resource: string;
     familyId: string;
+    allWorkspaces: boolean;
   }): OAuthTokens {
     const now = Date.now();
     const access = `tern_at_${randomToken(32)}`;
@@ -280,8 +284,8 @@ export class TernOAuthProvider implements OAuthServerProvider {
     const accessTtl = this.ctx.cfg.accessTokenTtlSeconds;
     const insert = (token: string, kind: 'access' | 'refresh', ttl: number) =>
       this.ctx.db.run(
-        `INSERT INTO oauth_tokens (token_hash, kind, client_id, user_id, workspace_id, scopes, resource, family_id, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO oauth_tokens (token_hash, kind, client_id, user_id, workspace_id, scopes, resource, family_id, all_workspaces, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         sha256Hex(token),
         kind,
         g.clientId,
@@ -290,6 +294,7 @@ export class TernOAuthProvider implements OAuthServerProvider {
         JSON.stringify(g.scopes),
         g.resource,
         g.familyId,
+        g.allWorkspaces,
         now,
         now + ttl * 1000,
       );
@@ -319,7 +324,7 @@ export class TernOAuthProvider implements OAuthServerProvider {
       scopes: JSON.parse(r.scopes),
       expiresAt: Math.floor(r.expires_at / 1000),
       resource: new URL(r.resource),
-      extra: { userId: r.user_id, workspaceId: r.workspace_id },
+      extra: { userId: r.user_id, workspaceId: r.workspace_id, allWorkspaces: r.all_workspaces === 1 },
     };
   }
 

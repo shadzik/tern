@@ -18,7 +18,14 @@ if (isPrivateUrl(cfg.mediaPublicBaseUrl)) {
   );
 }
 
-const server = app.listen(cfg.port, cfg.host, () => {
+const server = app.listen(cfg.port, cfg.host, (err?: Error) => {
+  if (err) {
+    // Express also calls back when listening fails. Stop before the scheduler starts: if the port is taken because Tern
+    // is already running, starting it here would mark that instance's publish jobs as interrupted.
+    ctx.log.error('cannot listen', { host: cfg.host, port: cfg.port, err: err.message });
+    ctx.db.close();
+    process.exit(1);
+  }
   ctx.log.info('tern listening', { host: cfg.host, port: cfg.port, publicBaseUrl: cfg.publicBaseUrl, mcpUrl: cfg.mcpUrl });
   scheduler.start();
 });

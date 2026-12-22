@@ -11,6 +11,7 @@ import type { Config } from '../config.js';
 import { newId, type Keyring } from '../crypto.js';
 import type { Db } from '../db.js';
 import type { Logger } from '../log.js';
+import { downloadPublicFile } from './download.js';
 
 export const MEDIA_LIMITS = {
   /** Largest image accepted before conversion. Instagram itself takes JPEGs up to 8 MB. */
@@ -160,12 +161,15 @@ export interface UploadInstructions {
 
 export class MediaStore {
   private readonly root: string;
+  /** Completions in progress by media id, so that a repeated call joins the first instead of racing it. */
+  private readonly completing = new Map<string, Promise<{ record: MediaRecord; warnings: string[] }>>();
 
   constructor(
     private readonly cfg: Config,
     private readonly db: Db,
     private readonly keys: Keyring,
     private readonly log: Logger,
+    private readonly download: typeof downloadPublicFile = downloadPublicFile,
   ) {
     this.root = path.join(cfg.dataDir, 'media');
     fs.mkdirSync(this.root, { recursive: true });
@@ -341,6 +345,19 @@ export class MediaStore {
   ): Promise<{ record: MediaRecord; warnings: string[] }> {
     const rec = this.get(workspaceId, mediaId);
     if (!rec) throw new MediaError('not_found', `No media ${mediaId} in this workspace.`);
+    let running = this.completing.get(mediaId);
+    if (!running) {
+      running = this.finishUpload(rec, parts).finally(() => this.completing.delete(mediaId));
+      this.completing.set(mediaId, running);
+    }
+    return running;
+  }
+
+  private async finishUpload(
+    rec: MediaRecord,
+    parts: Array<{ partNumber: number; etag: string }> | undefined,
+  ): Promise<{ record: MediaRecord; warnings: string[] }> {
+    const mediaId = rec.id;
     if (rec.status === 'ready') return { record: rec, warnings: [] };
     if (rec.status === 'failed') throw new MediaError('failed', `Media ${mediaId} failed earlier: ${rec.error}. Upload it again.`);
 
@@ -466,7 +483,7 @@ export class MediaStore {
       );
       await fsp.rm(partsDir, { recursive: true, force: true });
       await fsp.rm(original, { force: true });
-      return { record: this.get(workspaceId, mediaId)!, warnings };
+      return { record: this.get(rec.workspaceId, mediaId)!, warnings };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.db.run("UPDATE media SET status = 'failed', error = ? WHERE id = ?", message, mediaId);
@@ -476,6 +493,32 @@ export class MediaStore {
     }
   }
 
+  /** Copies an image from a public https address into the library, converted like an upload. */
+  async importImage(workspaceId: string, userId: string, url: string): Promise<MediaRecord> {
+    // Meta will download the copy from this server, so say now, not at publish time, if it can't.
+    this.requirePublicBaseUrl();
+    let bytes: Buffer;
+    try {
+      bytes = await this.download(url, { maxBytes: MEDIA_LIMITS.imageMaxBytes });
+    } catch (err) {
+      throw new MediaError('download_failed', `Could not copy the image at ${url}: ${err instanceof Error ? err.message : String(err)}.`);
+    }
+    const mimeType = sniffMime(bytes.subarray(0, 16));
+    if (!mimeType || ALLOWED_TYPES[mimeType] !== 'image') {
+      throw new MediaError('unsupported_type', `The file at ${url} is not a JPEG, PNG or WebP image.`);
+    }
+    const filename = path.posix.basename(new URL(url).pathname) || 'image';
+    const { mediaId } = this.createUpload({ workspaceId, userId, filename, mimeType, byteSize: bytes.length, purposes: ['publish'] });
+    await fsp.writeFile(path.join(this.dirFor(mediaId), 'parts', '1'), bytes);
+    return (await this.complete(workspaceId, mediaId, undefined)).record;
+  }
+
+  /** Deletes a library item. Only for files that no plan refers to. */
+  async discard(mediaId: string): Promise<void> {
+    this.db.run('DELETE FROM media WHERE id = ?', mediaId);
+    await fsp.rm(this.dirFor(mediaId), { recursive: true, force: true });
+  }
+
   signedUrl(rec: MediaRecord, ttlSeconds: number, base: string = this.cfg.publicBaseUrl): string {
     const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
     const sig = this.keys.sign(this.keys.mediaSigningKey, `${rec.id}.${exp}`);
@@ -483,8 +526,7 @@ export class MediaStore {
     return `${base}/m/${rec.id}/${exp}/${sig}/${encodeURIComponent(name)}`;
   }
 
-  /** A URL Meta's servers can download, valid long enough for container processing. */
-  publishUrl(rec: MediaRecord): string {
+  private requirePublicBaseUrl(): void {
     if (!this.cfg.allowPrivateMediaUrls && isPrivateUrl(this.cfg.mediaPublicBaseUrl)) {
       throw new MediaError(
         'public_url_required',
@@ -492,6 +534,11 @@ export class MediaStore {
           'Set MEDIA_PUBLIC_BASE_URL (or PUBLIC_BASE_URL) to a public HTTPS address, for example a tunnel or your deployed domain.',
       );
     }
+  }
+
+  /** A URL Meta's servers can download, valid long enough for container processing. */
+  publishUrl(rec: MediaRecord): string {
+    this.requirePublicBaseUrl();
     return this.signedUrl(rec, MEDIA_LIMITS.publishUrlTtlSeconds, this.cfg.mediaPublicBaseUrl);
   }
 
@@ -509,7 +556,9 @@ export class MediaStore {
       res.status(404).type('text/plain').send('Not found.');
       return;
     }
-    res.sendFile(this.filePath(rec), {
+    // Relative to the media folder: with a full path, `dotfiles` would also refuse a data folder such as ~/.tern.
+    res.sendFile(path.relative(this.root, this.filePath(rec)), {
+      root: this.root,
       headers: {
         'Content-Type': rec.mimeType ?? 'application/octet-stream',
         'Cache-Control': 'private, max-age=300',

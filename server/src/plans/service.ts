@@ -4,7 +4,7 @@ import { newId } from '../crypto.js';
 import { MEDIA_LIMITS, type MediaRecord } from '../media/store.js';
 import { captionProblems } from '../meta/publish.js';
 import { getIgAccount, getRole, getWorkspace, listIgAccounts, type IgAccount } from '../repo.js';
-import { formatInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
+import { formatInZone, humanInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
 
 export class PlanError extends Error {
   constructor(
@@ -254,7 +254,7 @@ export class PlanService {
     return r ? toPlan(r) : undefined;
   }
 
-  submit(input: {
+  async submit(input: {
     workspaceId: string;
     userId: string;
     clientId: string | null;
@@ -264,7 +264,7 @@ export class PlanService {
     publishAt: string;
     timeZone: string;
     additional: boolean;
-  }): { plan: Plan; replacedPlanId: string | null } {
+  }): Promise<{ plan: Plan; replacedPlanId: string | null }> {
     if (!(SUPPORTED_PROVIDERS as readonly string[]).includes(input.provider)) {
       throw new PlanError(
         'provider_not_supported',
@@ -283,18 +283,20 @@ export class PlanService {
     if (publishAt > now + 366 * 86_400_000) throw new PlanError('publish_at_too_far', 'publishAt must be within a year.');
     if (input.steps.length === 0) throw new PlanError('no_steps', 'A plan needs at least one step.');
     if (input.steps.length > 10) throw new PlanError('too_many_steps', 'A plan can have at most 10 steps.');
-    const steps = input.steps.map((s, i) => validateStep(this.ctx, input.workspaceId, s, i));
-    const ids = new Set(steps.map((s) => s.id));
-    if (ids.size !== steps.length) throw new PlanError('duplicate_step_id', 'Step ids must be unique within a plan.');
+    const checked = input.steps.map((s, i) => validateStep(this.ctx, input.workspaceId, s, i));
+    const ids = new Set(checked.map((s) => s.id));
+    if (ids.size !== checked.length) throw new PlanError('duplicate_step_id', 'Step ids must be unique within a plan.');
+    const steps = await this.importExternalImages(input.workspaceId, input.userId, checked);
 
     const ws = getWorkspace(this.ctx.db, input.workspaceId)!;
     const id = newId('plan');
     let replacedPlanId: string | null = null;
     this.ctx.db.transaction(() => {
       if (!input.additional) {
-        // Without `additional: true`, a new plan replaces this user's plan still waiting for approval.
+        // Without `additional: true`, a new plan replaces this user's plan still waiting for approval. A post that missed its
+        // time (it has an error) was approved before, so it is not a draft to replace.
         const prev = this.ctx.db.get<{ id: string }>(
-          `SELECT id FROM plans WHERE workspace_id = ? AND created_by = ? AND status = 'pending_approval' AND source = 'plan'
+          `SELECT id FROM plans WHERE workspace_id = ? AND created_by = ? AND status = 'pending_approval' AND source = 'plan' AND error IS NULL
            ORDER BY created_at DESC LIMIT 1`,
           input.workspaceId,
           input.userId,
@@ -334,6 +336,47 @@ export class PlanService {
     return { plan: this.get(id)!, replacedPlanId };
   }
 
+  /**
+   * Copies images given by URL into the media library. The address could serve another picture by the time the post goes
+   * out, and an owner must be able to see, and rely on, exactly what they approve.
+   */
+  private async importExternalImages(workspaceId: string, userId: string, steps: Step[]): Promise<Step[]> {
+    const imported: string[] = [];
+    const copy = async (url: string): Promise<string> => {
+      const rec = await this.ctx.media.importImage(workspaceId, userId, url);
+      imported.push(rec.id);
+      return rec.id;
+    };
+    try {
+      const out: Step[] = [];
+      for (const [i, step] of steps.entries()) {
+        if (step.op === 'ig_publish_image' && step.args.imageUrl) {
+          const { imageUrl, ...rest } = step.args;
+          out.push(validateStep(this.ctx, workspaceId, { ...step, args: { ...rest, mediaId: await copy(imageUrl) } }, i));
+        } else if (step.op === 'ig_publish_carousel' && step.args.imageUrls) {
+          const { imageUrls, ...rest } = step.args;
+          const mediaIds: string[] = [];
+          // A few at a time: each image is held in memory while it is copied.
+          for (let n = 0; n < imageUrls.length; n += 4) {
+            const copies = await Promise.allSettled(imageUrls.slice(n, n + 4).map(copy));
+            for (const c of copies) {
+              if (c.status === 'rejected') throw c.reason;
+              mediaIds.push(c.value);
+            }
+          }
+          out.push(validateStep(this.ctx, workspaceId, { ...step, args: { ...rest, mediaIds } }, i));
+        } else {
+          out.push(step);
+        }
+      }
+      return out;
+    } catch (err) {
+      // No plan uses these copies: leave nothing behind in the library.
+      for (const id of imported) await this.ctx.media.discard(id);
+      throw err;
+    }
+  }
+
   /** A pre-approved plan for an immediate publish (the tool call carried `confirm: true`). */
   createDirect(input: { workspaceId: string; userId: string; clientId: string | null; step: Step; summary: string }): Plan {
     const id = newId('plan');
@@ -358,23 +401,28 @@ export class PlanService {
     return this.get(id)!;
   }
 
-  decide(planId: string, userId: string, decision: 'approve' | 'reject'): Plan {
+  /** `seenUpdatedAt` is the plan's `updatedAt` on the page the owner decided from: they must have seen the current version. */
+  decide(planId: string, userId: string, decision: 'approve' | 'reject', seenUpdatedAt: number): Plan {
     const plan = this.get(planId);
     if (!plan) throw new PlanError('not_found', 'Plan not found.');
     if (getRole(this.ctx.db, plan.workspaceId, userId) !== 'owner') {
       throw new PlanError('forbidden', 'Only a workspace owner can approve or reject posts.');
     }
     if (plan.status !== 'pending_approval') throw new PlanError('not_pending', `This plan is already ${plan.status}.`);
+    const changedMessage = 'This post was changed after you opened the page, so nothing was saved. Check it again and decide then.';
+    if (plan.updatedAt !== seenUpdatedAt) throw new PlanError('plan_changed', changedMessage);
     const now = Date.now();
     const changed = this.ctx.db.run(
-      `UPDATE plans SET status = ?, approved_by = ?, approved_at = ?, updated_at = ? WHERE id = ? AND status = 'pending_approval'`,
+      `UPDATE plans SET status = ?, approved_by = ?, approved_at = ?, error = NULL, updated_at = ?
+       WHERE id = ? AND status = 'pending_approval' AND updated_at = ?`,
       decision === 'approve' ? 'approved' : 'rejected',
       userId,
       now,
       now,
       planId,
+      seenUpdatedAt,
     );
-    if (changed.changes !== 1) throw new PlanError('not_pending', 'This plan changed while you were looking at it. Reload.');
+    if (changed.changes !== 1) throw new PlanError('plan_changed', changedMessage);
     this.ctx.db.audit(plan.workspaceId, userId, `plan.${decision}`, { planId });
     return this.get(planId)!;
   }
@@ -400,7 +448,8 @@ export class PlanService {
       where.push('publish_at < ?');
       params.push(o.to);
     }
-    const order = o.status === 'past' ? 'DESC' : 'ASC';
+    // Upcoming posts start with the next one. Everything else starts with the newest, so a limit cuts off old posts.
+    const order = o.status === 'upcoming' ? 'ASC' : 'DESC';
     return this.ctx.db
       .all(`SELECT * FROM plans WHERE ${where.join(' AND ')} ORDER BY publish_at ${order} LIMIT ?`, ...params, o.limit)
       .map(toPlan);
@@ -436,7 +485,9 @@ export class PlanService {
         this.ctx.db.run("UPDATE plans SET status = 'canceled', updated_at = ? WHERE id = ? AND status = 'pending_approval'", now, plan.id);
       } else {
         this.ctx.db.run(
-          "UPDATE plans SET publish_at = ?, time_zone = ?, updated_at = ? WHERE id = ? AND status = 'pending_approval'",
+          // updated_at must grow even within one millisecond: approvals use it to notice this change.
+          `UPDATE plans SET publish_at = ?, time_zone = ?, error = NULL, updated_at = MAX(?, updated_at + 1)
+           WHERE id = ? AND status = 'pending_approval'`,
           newAt!,
           newTz!,
           now,
@@ -480,10 +531,24 @@ export class PlanService {
     }
     if (change.status !== 'pending') throw new PlanError('not_pending', `This change is already ${change.status}.`);
     const now = Date.now();
-    return this.ctx.db.transaction(() => {
+    // Marking the request obsolete must commit even though the call fails, so that error is returned from the transaction
+    // and thrown after it.
+    const outcome = this.ctx.db.transaction((): { plan: Plan } | { error: PlanError } => {
+      const obsolete = (error: PlanError) => {
+        this.ctx.db.run("UPDATE plan_changes SET status = 'obsolete', decided_by = ?, decided_at = ? WHERE id = ?", userId, now, changeId);
+        return { error };
+      };
       if (decision === 'reject') {
         this.ctx.db.run("UPDATE plan_changes SET status = 'rejected', decided_by = ?, decided_at = ? WHERE id = ?", userId, now, changeId);
-        return this.get(plan.id)!;
+        return { plan: this.get(plan.id)! };
+      }
+      if (plan.status === 'approved' && change.kind === 'move' && change.new_publish_at <= now) {
+        return obsolete(
+          new PlanError(
+            'publish_at_in_past',
+            `The proposed time has already passed, so the post was not moved. It is still scheduled for ${humanInZone(plan.publishAt, plan.timeZone)}. Ask for a new time.`,
+          ),
+        );
       }
       const res =
         change.kind === 'cancel'
@@ -496,13 +561,14 @@ export class PlanService {
               plan.id,
             );
       if (res.changes !== 1) {
-        this.ctx.db.run("UPDATE plan_changes SET status = 'obsolete', decided_by = ?, decided_at = ? WHERE id = ?", userId, now, changeId);
-        throw new PlanError('not_changeable', `The post is already ${this.get(plan.id)!.status}; the change was not applied.`);
+        return obsolete(new PlanError('not_changeable', `The post is already ${this.get(plan.id)!.status}; the change was not applied.`));
       }
       this.ctx.db.run("UPDATE plan_changes SET status = 'confirmed', decided_by = ?, decided_at = ? WHERE id = ?", userId, now, changeId);
       this.ctx.db.audit(plan.workspaceId, userId, `plan.${change.kind}`, { planId: plan.id, changeId });
-      return this.get(plan.id)!;
+      return { plan: this.get(plan.id)! };
     });
+    if ('error' in outcome) throw outcome.error;
+    return outcome.plan;
   }
 }
 

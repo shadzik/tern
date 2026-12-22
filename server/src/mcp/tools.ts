@@ -32,7 +32,7 @@ import {
   updateIgProfile,
   type IgAccount,
 } from '../repo.js';
-import { formatInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
+import { endOfDayInZone, formatInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
 import { ToolError, connectLink, ok, run, type Caller } from './util.js';
 
 export interface ToolDeps {
@@ -68,14 +68,34 @@ const LOCAL_WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHin
 export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller): void {
   const { ctx, plans, executor } = deps;
 
+  /** The workspaces this connection may use: the one picked at sign-in, or all of the user's if they allowed that. */
+  const workspaces = () =>
+    listMemberships(ctx.db, caller.userId)
+      .filter((w) => caller.allWorkspaces || w.id === caller.workspaceId)
+      .map((w) => ({ id: w.id, name: w.name, role: w.role }));
+
   const workspaceFor = (requested: string | undefined): string => {
     const wsId = requested?.trim() || caller.workspaceId;
     if (!getRole(ctx.db, wsId, caller.userId)) {
-      throw new ToolError('workspace_forbidden', `You are not a member of workspace ${wsId}.`, {
-        workspaces: listMemberships(ctx.db, caller.userId).map((w) => ({ id: w.id, name: w.name, role: w.role })),
-      });
+      throw new ToolError('workspace_forbidden', `You are not a member of workspace ${wsId}.`, { workspaces: workspaces() });
+    }
+    if (!caller.allWorkspaces && wsId !== caller.workspaceId) {
+      throw new ToolError(
+        'workspace_not_allowed',
+        `This connection was not given access to workspace ${wsId}. To use it, the user has to connect Tern again and pick it, or allow all their workspaces.`,
+        { workspaces: workspaces() },
+      );
     }
     return wsId;
+  };
+
+  /** Publishing directly skips the owner's approval, so it takes an owner, or a workspace that doesn't ask for approval. */
+  const requirePublisher = (wsId: string) => {
+    if (getRole(ctx.db, wsId, caller.userId) === 'owner' || getWorkspace(ctx.db, wsId)?.autoApprove) return;
+    throw new ToolError(
+      'owner_required',
+      'Only a workspace owner can publish directly in this workspace. Use channel_submit_plan instead: the post goes out after an owner approves it.',
+    );
   };
 
   const accountFor = (wsId: string, igAccountId: string | undefined): IgAccount => {
@@ -114,7 +134,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     config: { title: string; description: string; inputSchema: S; annotations: Record<string, boolean> },
     fn: (args: z.infer<z.ZodObject<S>>) => Promise<CallToolResult>,
   ) => {
-    server.registerTool(name, config as any, ((args: any) => run(ctx, name, caller, () => fn(args))) as any);
+    server.registerTool(name, config as any, ((args: any) => run(ctx, name, () => fn(args))) as any);
   };
 
   // ---------------- Workspace & connections ----------------
@@ -164,14 +184,11 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     'tern_list_workspaces',
     {
       title: 'List workspaces',
-      description: 'Lists the workspaces you belong to. Call first; pass the chosen id as workspaceId to every other tool.',
+      description: 'Lists the workspaces this connection may use. Call first; pass the chosen id as workspaceId to every other tool.',
       inputSchema: {},
       annotations: READ,
     },
-    async () => {
-      const ws = listMemberships(ctx.db, caller.userId);
-      return ok({ defaultWorkspaceId: caller.workspaceId, workspaces: ws.map((w) => ({ id: w.id, name: w.name, role: w.role })) });
-    },
+    async () => ok({ defaultWorkspaceId: caller.workspaceId, workspaces: workspaces() }),
   );
 
   tool(
@@ -397,7 +414,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'List comments',
       description:
-        'Comments on one post, newest first, with replies: id, text (can be null: skip those), username, timestamp, likeCount, hidden. Only call for posts with commentsCount > 0.',
+        'Comments on one post, newest first, with replies: id, text (can be null: skip those), username, timestamp, likeCount, hidden. repliesTruncated: true marks a comment with more replies than listed. Only call for posts with commentsCount > 0.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         igAccountId: igAccountIdArg,
@@ -538,7 +555,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'Publish an image post now',
       description:
-        'Publishes a single-image feed post immediately. Give a media library mediaId (JPEG, aspect 4:5 to 1.91:1) or a public https imageUrl. Requires confirm: true after the user approved the exact image and caption. Returns permalink.',
+        'Publishes a single-image feed post immediately. Owners only, unless the workspace auto-approves (others: channel_submit_plan). Give a media library mediaId (JPEG, aspect 4:5 to 1.91:1) or a public https imageUrl. Requires confirm: true after the user approved the exact image and caption. Returns permalink.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         igAccountId: igAccountIdArg,
@@ -552,6 +569,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     },
     async (a) => {
       const wsId = workspaceFor(a.workspaceId);
+      requirePublisher(wsId);
       requireConfirm(a.confirm, 'Publishing a post');
       const args: Record<string, unknown> = { igAccountId: a.igAccountId, mediaId: a.mediaId, imageUrl: a.imageUrl, caption: a.caption, altText: a.altText };
       for (const k of Object.keys(args)) if (args[k] === undefined) delete args[k];
@@ -564,7 +582,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'Publish a carousel now',
       description:
-        'Publishes a carousel (2-20 items) immediately. Give mediaIds from the media library (images and videos, in slide order) or public https imageUrls. The first image sets the crop for all slides. Requires confirm: true after the user approved the exact slides and caption.',
+        'Publishes a carousel (2-20 items) immediately. Owners only, unless the workspace auto-approves (others: channel_submit_plan). Give mediaIds from the media library (images and videos, in slide order) or public https imageUrls. The first image sets the crop for all slides. Requires confirm: true after the user approved the exact slides and caption.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         igAccountId: igAccountIdArg,
@@ -577,6 +595,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     },
     async (a) => {
       const wsId = workspaceFor(a.workspaceId);
+      requirePublisher(wsId);
       requireConfirm(a.confirm, 'Publishing a carousel');
       const args: Record<string, unknown> = { igAccountId: a.igAccountId, mediaIds: a.mediaIds, imageUrls: a.imageUrls, caption: a.caption };
       for (const k of Object.keys(args)) if (args[k] === undefined) delete args[k];
@@ -589,7 +608,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'Publish a reel now',
       description:
-        'Publishes a Reel immediately from a media library video (MP4/MOV, 3 s to 15 min, up to 300 MB). Optional cover: coverMediaId (image, 9:16) or thumbOffsetMs (a frame), not both; the cover can only be set now. shareToFeed defaults to true. Requires confirm: true. Video processing can take minutes: if the result says status "publishing", poll tern_publish_status.',
+        'Publishes a Reel immediately. Owners only, unless the workspace auto-approves (others: channel_submit_plan). Made from a media library video (MP4/MOV, 3 s to 15 min, up to 300 MB). Optional cover: coverMediaId (image, 9:16) or thumbOffsetMs (a frame), not both; the cover can only be set now. shareToFeed defaults to true. Requires confirm: true. Video processing can take minutes: if the result says status "publishing", poll tern_publish_status.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         igAccountId: igAccountIdArg,
@@ -604,6 +623,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     },
     async (a) => {
       const wsId = workspaceFor(a.workspaceId);
+      requirePublisher(wsId);
       requireConfirm(a.confirm, 'Publishing a reel');
       const args: Record<string, unknown> = {
         igAccountId: a.igAccountId,
@@ -730,7 +750,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'Schedule a post',
       description:
-        'Schedules Instagram posts for publishAt. provider must be "meta_ig". Each step: {id, op, args} with op ig_publish_image (args: igAccountId, mediaId or imageUrl, caption, altText), ig_publish_carousel (igAccountId, mediaIds or imageUrls 2-20, caption) or ig_publish_reel (igAccountId, mediaId, caption, coverMediaId or thumbOffsetMs, shareToFeed). publishAt: ISO 8601 with offset, or local time read in timeZone (IANA). Returns approveUrl: the post publishes only after a workspace owner approves there, unless the workspace auto-approves (then scheduled: true and no approveUrl). Say "scheduled" only when scheduled is true. Pass additional: true for every extra plan; otherwise the new plan REPLACES your previous plan that is still awaiting approval.',
+        'Schedules Instagram posts for publishAt. provider must be "meta_ig". Each step: {id, op, args} with op ig_publish_image (args: igAccountId, mediaId or imageUrl, caption, altText), ig_publish_carousel (igAccountId, mediaIds or imageUrls 2-20, caption) or ig_publish_reel (igAccountId, mediaId, caption, coverMediaId or thumbOffsetMs, shareToFeed). Images given by URL are copied into the media library now, so the owner approves exactly what goes out. publishAt: ISO 8601 with offset, or local time read in timeZone (IANA). Returns approveUrl: the post publishes only after a workspace owner approves there, unless the workspace auto-approves (then scheduled: true and no approveUrl). Say "scheduled" only when scheduled is true. Pass additional: true for every extra plan; otherwise the new plan REPLACES your previous plan that is still awaiting approval.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         provider: z.string(),
@@ -747,7 +767,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     },
     async (a) => {
       const wsId = workspaceFor(a.workspaceId);
-      const { plan, replacedPlanId } = plans.submit({
+      const { plan, replacedPlanId } = await plans.submit({
         workspaceId: wsId,
         userId: caller.userId,
         clientId: caller.clientId,
@@ -774,7 +794,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'List scheduled posts',
       description:
-        'Lists plans: status "upcoming" (awaiting approval, scheduled, publishing), "past" (published, failed, rejected, canceled, superseded) or "all". Includes posts published directly from chat. from/to filter by publish time (YYYY-MM-DD or ISO), read in timeZone.',
+        'Lists plans: status "upcoming" (awaiting approval, scheduled, publishing), "past" (published, failed, rejected, canceled, superseded) or "all". Upcoming starts with the next post; past and all start with the newest. Includes posts published directly from chat. from/to filter by publish time (YYYY-MM-DD or ISO), read in timeZone; a date in "to" includes that whole day. hasMore: true means the limit cut the list: narrow from/to or raise limit. An error on a plan awaiting approval says why it needs approval again.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         status: z.enum(['upcoming', 'past', 'all']).optional().describe('Default "upcoming".'),
@@ -789,11 +809,15 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       const wsId = workspaceFor(a.workspaceId);
       const tz = a.timeZone ?? 'UTC';
       if (!isValidTimeZone(tz)) throw new ToolError('invalid_time_zone', `Unknown IANA time zone: ${tz}`);
-      const parse = (v: string | undefined) =>
-        v === undefined ? undefined : parseDateTimeInZone(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v, tz);
-      const list = plans.list(wsId, { status: a.status ?? 'upcoming', from: parse(a.from), to: parse(a.to), limit: a.limit ?? 50 });
+      const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+      const from = a.from === undefined ? undefined : parseDateTimeInZone(isDate(a.from) ? `${a.from}T00:00` : a.from, tz);
+      const to = a.to === undefined ? undefined : isDate(a.to) ? endOfDayInZone(a.to, tz) : parseDateTimeInZone(a.to, tz);
+      const limit = a.limit ?? 50;
+      const found = plans.list(wsId, { status: a.status ?? 'upcoming', from, to, limit: limit + 1 });
+      const list = found.slice(0, limit);
       return ok({
         count: list.length,
+        hasMore: found.length > limit,
         plans: list.map((p) => {
           const v = planView(ctx, p);
           if (a.timeZone) v['publishAtLocal'] = formatInZone(p.publishAt, a.timeZone);

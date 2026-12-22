@@ -9,7 +9,9 @@ export class MetaApiError extends Error {
   readonly type: string | undefined;
   readonly fbtraceId: string | undefined;
   readonly userMessage: string | undefined;
-  /** True when the request may or may not have reached Meta (network error, timeout, 5xx without a Graph error body). */
+  /** A passing problem (network error, timeout, 5xx, Meta's codes 1 and 2) rather than a refusal: asking again may work. */
+  readonly transient: boolean;
+  /** True when a write may have taken effect although no usable reply arrived. Never set for reads. */
   readonly uncertain: boolean;
 
   constructor(opts: {
@@ -20,6 +22,7 @@ export class MetaApiError extends Error {
     type?: string;
     fbtraceId?: string;
     userMessage?: string;
+    transient?: boolean;
     uncertain?: boolean;
   }) {
     super(opts.message);
@@ -30,6 +33,7 @@ export class MetaApiError extends Error {
     this.type = opts.type;
     this.fbtraceId = opts.fbtraceId;
     this.userMessage = opts.userMessage;
+    this.transient = opts.transient ?? false;
     this.uncertain = opts.uncertain ?? false;
   }
 
@@ -39,7 +43,7 @@ export class MetaApiError extends Error {
   }
 
   get isRateLimit(): boolean {
-    return [4, 17, 32, 613, 80001, 80002].includes(this.code ?? -1) || this.httpStatus === 429;
+    return RATE_LIMIT_CODES.has(this.code ?? -1) || this.httpStatus === 429;
   }
 
   get isPermissionError(): boolean {
@@ -68,6 +72,7 @@ export interface GraphClientOptions {
 }
 
 const TRANSIENT_CODES = new Set([1, 2]);
+const RATE_LIMIT_CODES = new Set([4, 17, 32, 613, 80001, 80002]);
 
 export class GraphClient {
   readonly baseUrl: string;
@@ -110,8 +115,9 @@ export class GraphClient {
     return this.request<T>('GET', path, params, token, true);
   }
 
-  async post<T = any>(path: string, params: GraphParams = {}, token?: string): Promise<T> {
-    return this.request<T>('POST', path, params, token, false);
+  /** `retry` repeats the call once after a passing error: only for calls that are harmless when they run twice. */
+  async post<T = any>(path: string, params: GraphParams = {}, token?: string, opts: { retry?: boolean } = {}): Promise<T> {
+    return this.request<T>('POST', path, params, token, opts.retry ?? false);
   }
 
   async delete<T = any>(path: string, params: GraphParams = {}, token?: string): Promise<T> {
@@ -125,6 +131,7 @@ export class GraphClient {
     token: string | undefined,
     retry: boolean,
   ): Promise<T> {
+    const isWrite = method !== 'GET';
     const attempt = async (): Promise<T> => {
       const sp = this.buildParams(params, token);
       let url = this.url(path);
@@ -136,13 +143,15 @@ export class GraphClient {
         url += `?${sp.toString()}`;
       }
       let res: Response;
+      let text: string;
       try {
         res = await this.fetchImpl(url, init);
+        // Reading the body can fail too (dropped connection, timeout) after Meta has already acted on the request.
+        text = await res.text();
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        throw new MetaApiError({ message: `Network error calling Meta: ${msg}`, httpStatus: 0, uncertain: true });
+        throw new MetaApiError({ message: `Network error calling Meta: ${msg}`, httpStatus: 0, transient: true, uncertain: isWrite });
       }
-      const text = await res.text();
       let body: any = undefined;
       try {
         body = text ? JSON.parse(text) : {};
@@ -151,6 +160,8 @@ export class GraphClient {
       }
       if (body && typeof body === 'object' && body.error) {
         const e = body.error;
+        // Meta calls rate limits transient as well, but those are refusals: nothing happened, and asking again at once is wrong.
+        const transient = !RATE_LIMIT_CODES.has(e.code) && (e.is_transient === true || res.status >= 500 || TRANSIENT_CODES.has(e.code));
         throw new MetaApiError({
           message: String(e.message ?? 'Meta API error'),
           httpStatus: res.status,
@@ -159,14 +170,17 @@ export class GraphClient {
           type: typeof e.type === 'string' ? e.type : undefined,
           fbtraceId: typeof e.fbtrace_id === 'string' ? e.fbtrace_id : undefined,
           userMessage: typeof e.error_user_msg === 'string' ? e.error_user_msg : undefined,
-          uncertain: e.is_transient === true,
+          transient,
+          uncertain: transient && isWrite,
         });
       }
       if (!res.ok || body === undefined) {
+        const transient = res.status >= 500 || body === undefined;
         throw new MetaApiError({
           message: `Meta returned HTTP ${res.status}${body === undefined ? ' with a non-JSON body' : ''}`,
           httpStatus: res.status,
-          uncertain: res.status >= 500 || body === undefined,
+          transient,
+          uncertain: transient && isWrite,
         });
       }
       return body as T;
@@ -175,11 +189,7 @@ export class GraphClient {
     try {
       return await attempt();
     } catch (err) {
-      if (
-        retry &&
-        err instanceof MetaApiError &&
-        (err.httpStatus === 0 || err.httpStatus >= 500 || TRANSIENT_CODES.has(err.code ?? -1))
-      ) {
+      if (retry && err instanceof MetaApiError && err.transient) {
         await new Promise((r) => setTimeout(r, 750));
         return attempt();
       }

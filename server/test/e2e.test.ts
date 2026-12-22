@@ -60,6 +60,9 @@ async function csrfFrom(pathname: string, cookie: string): Promise<{ html: strin
   return { html, csrf: m ? m[1]! : '' };
 }
 
+/** The version of the post that a review page was rendered from. */
+const versionIn = (html: string) => /name="version" value="(\d+)"/.exec(html)![1]!;
+
 function pkce() {
   const verifier = crypto.randomBytes(32).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
@@ -621,7 +624,7 @@ describe('media library and publishing', () => {
     expect(noCsrf.status).toBe(403);
     const crossSite = await req(`/app/plans/${planId}/approve`, { method: 'POST', cookie: ownerCookie, headers: { origin: 'https://evil.example' }, form: { _csrf: ownerView.csrf } });
     expect(crossSite.status).toBe(403);
-    const approve = await req(`/app/plans/${planId}/approve`, { method: 'POST', cookie: ownerCookie, headers: { origin: base }, form: { _csrf: ownerView.csrf } });
+    const approve = await req(`/app/plans/${planId}/approve`, { method: 'POST', cookie: ownerCookie, headers: { origin: base }, form: { _csrf: ownerView.csrf, version: versionIn(ownerView.html) } });
     expect(approve.status).toBe(303);
 
     const listed = await call('tern_schedule_list', { status: 'upcoming' });
@@ -690,7 +693,8 @@ describe('media library and publishing', () => {
       timeZone: 'UTC',
       additional: true,
     });
-    tern.plans.decide(s.data.planId, ctx.db.get<{ id: string }>("SELECT id FROM users WHERE email = 'owner@example.test'")!.id, 'approve');
+    const ownerId = ctx.db.get<{ id: string }>("SELECT id FROM users WHERE email = 'owner@example.test'")!.id;
+    tern.plans.decide(s.data.planId, ownerId, 'approve', tern.plans.get(s.data.planId)!.updatedAt);
     const move = await call('tern_schedule_move', { planId: s.data.planId, publishAt: '2027-02-02T11:30', timeZone: 'UTC' });
     expect(move.data.applied).toBe(false);
     expect(move.data.confirmUrl).toMatch(/\/app\/changes\/chg_/);

@@ -196,7 +196,29 @@ const MIGRATIONS: string[] = [
     created_at INTEGER NOT NULL
   );
   `,
+  // v2: a grant covers the workspace picked on the consent page, or all of the user's workspaces if they said so.
+  // Grants made before this keep only the picked one.
+  `
+  ALTER TABLE oauth_codes ADD COLUMN all_workspaces INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE oauth_tokens ADD COLUMN all_workspaces INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
+
+/**
+ * Takes the group's and other users' access to a folder away: it holds password hashes, tokens and unpublished media.
+ * Returns false when that isn't possible, for example because the folder belongs to somebody else.
+ */
+export function makePrivate(dir: string): boolean {
+  if (process.platform === 'win32') return true; // Windows has no such permission bits
+  const mode = fs.statSync(dir).mode & 0o777;
+  if ((mode & 0o077) === 0) return true;
+  try {
+    fs.chmodSync(dir, mode & 0o700);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type Row = Record<string, unknown>;
 type Param = SQLInputValue | boolean | undefined;
@@ -210,7 +232,7 @@ export class Db {
   private txDepth = 0;
 
   constructor(file: string) {
-    if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     this.raw = new DatabaseSync(file);
     this.raw.exec('PRAGMA journal_mode = WAL;');
     this.raw.exec('PRAGMA foreign_keys = ON;');

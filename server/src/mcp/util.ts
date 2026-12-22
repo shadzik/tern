@@ -20,6 +20,8 @@ export interface Caller {
   userId: string;
   /** Workspace chosen on the consent screen; tools default to it. */
   workspaceId: string;
+  /** False: only that workspace may be used. True: the user also allowed all their other workspaces. */
+  allWorkspaces: boolean;
   clientId: string;
 }
 
@@ -35,6 +37,9 @@ function metaHint(err: MetaApiError): string | undefined {
   if (err.isAuthError) return 'The Meta token stopped working. Ask the workspace owner to reconnect with tern_connect_link.';
   if (err.isRateLimit) return 'Meta rate limit reached. Wait before calling again; do not retry in a loop.';
   if (err.isPermissionError) return 'The connection lacks a permission for this call. Reconnect and keep every permission switched on.';
+  if (err.uncertain) {
+    return 'The request may have gone through although no usable reply arrived. Check first (for a comment reply, look at its replies with meta_ig_list_comments) and repeat it only if it did not, so nothing is posted twice.';
+  }
   if (err.code === 100) return 'Meta rejected a parameter (unsupported metric, field or id for this account or media type).';
   return undefined;
 }
@@ -47,7 +52,6 @@ export function connectLink(ctx: AppContext, workspaceId: string): string {
 export async function run(
   ctx: AppContext,
   toolName: string,
-  caller: Caller,
   fn: () => Promise<CallToolResult>,
 ): Promise<CallToolResult> {
   try {
@@ -58,11 +62,12 @@ export async function run(
     if (err instanceof MediaError) return fail(err.code, err.message);
     if (err instanceof PublishError) return fail(err.code, err.message, err.detail);
     if (err instanceof ConnectionError) {
-      return fail(err.code, err.message, { connectLink: connectLink(ctx, caller.workspaceId) });
+      return fail(err.code, err.message, { connectLink: connectLink(ctx, err.workspaceId) });
     }
     if (err instanceof MetaApiError) {
       const hint = metaHint(err);
       return fail('meta_api_error', err.userMessage ?? err.message, {
+        ...(err.uncertain ? { uncertain: true } : {}),
         meta: { code: err.code, subcode: err.subcode, type: err.type, fbtraceId: err.fbtraceId },
         ...(hint ? { hint } : {}),
       });

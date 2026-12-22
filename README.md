@@ -73,7 +73,7 @@ Open `https://YOUR-HOST`, sign in, and click **Connect Instagram** on the worksp
 claude mcp add --transport http tern https://YOUR-HOST/mcp
 ```
 
-Then run `/mcp` in Claude Code and choose **Authenticate**. A browser window opens: sign in to Tern, pick the workspace, click **Allow**.
+Then run `/mcp` in Claude Code and choose **Authenticate**. A browser window opens: sign in to Tern, pick the workspace, click **Allow**. The app can then use only that workspace. If you belong to several, you can tick a box to allow all of them.
 
 **Claude Code: with the skills (plugin)**
 
@@ -107,7 +107,7 @@ PORT=8787
 TRUST_PROXY=loopback                       # trust the X-Forwarded-For header that Apache adds
 ```
 
-Don't skip `TRUST_PROXY`. Without it every request seems to come from Apache's address, so everyone shares the rate limits Tern keeps per address: 10 sign-in attempts per 15 minutes, 50 OAuth token requests per 15 minutes and 20 client registrations per hour. A few wrong passwords would lock out the whole team. If Apache runs on another machine, set `HOST` to an address Apache can reach, firewall that port so only Apache can connect, and set `TRUST_PROXY` to Apache's IP address.
+Don't skip `TRUST_PROXY`. Without it every request seems to come from Apache's address, so everyone shares the rate limits Tern keeps per address: 10 failed sign-in attempts per 15 minutes, 50 OAuth token requests per 15 minutes and 20 client registrations per hour. A few wrong passwords would lock out the whole team. If Apache runs on another machine, set `HOST` to an address Apache can reach, firewall that port so only Apache can connect, and set `TRUST_PROXY` to Apache's IP address.
 
 **2. Enable Apache's proxy modules.** On Debian and Ubuntu:
 
@@ -172,6 +172,8 @@ WorkingDirectory=/opt/tern/server
 ExecStart=/usr/bin/node dist/src/index.js
 Environment=NODE_ENV=production
 Restart=on-failure
+# When it stops, Tern first finishes the posts Instagram is still processing. That can take 10 minutes.
+TimeoutStopSec=11min
 
 [Install]
 WantedBy=multi-user.target
@@ -201,23 +203,26 @@ sudo journalctl -u tern -f         # follow the log
 | `meta_ig_list_media` | Posts with caption, type, permalink, counts, reel length (`durationSec`), media links |
 | `meta_ig_media_insights` | Per-post metrics (up to 25 posts). Unsupported metrics are skipped per post; one bad id doesn't fail the batch |
 | `meta_ig_account_insights` | Daily or total account metrics. Windows over 30 days are split automatically; the end date is exclusive |
-| `meta_ig_list_comments` | Comments with replies |
+| `meta_ig_list_comments` | Comments with replies (up to 200 per comment) |
 | `meta_ig_business_discovery` | Public numbers and recent posts of another business or creator account |
 | `meta_ig_reply_comment`, `meta_ig_set_comment_hidden` | Public reply or hide; needs `confirm: true` |
-| `meta_ig_publish_image`, `meta_ig_publish_carousel`, `meta_ig_publish_reel` | Publish now; needs `confirm: true`; returns the permalink |
+| `meta_ig_publish_image`, `meta_ig_publish_carousel`, `meta_ig_publish_reel` | Publish now; needs `confirm: true` and a workspace owner (members only if the workspace auto-approves); returns the permalink |
 | `tern_publish_status` | Follow a publish job that was still processing |
 | `media_create_upload`, `media_complete`, `media_list`, `media_get` | Media library. Direct or multipart upload; PNG and WebP become JPEG |
-| `channel_submit_plan` | Schedule a post; an owner approves it at `approveUrl` (or the workspace auto-approves) |
+| `channel_submit_plan` | Schedule a post; an owner approves it at `approveUrl` (or the workspace auto-approves). Images given by URL are copied into the media library |
 | `tern_schedule_list`, `tern_schedule_move`, `tern_schedule_cancel` | List, move and cancel. A scheduled post changes only after an owner confirms in the browser |
 
 ## Safety model
 
-- **Two layers on public actions.** Every public write (reply, hide, publish) needs `confirm: true` in the tool call. Scheduled posts also wait for a workspace **owner** to approve them in the web app, unless you turn on auto-approve. Members can draft and schedule but not approve.
-- **MCP auth.** OAuth 2.1 with PKCE, dynamic client registration, and tokens bound to this server's `/mcp` resource. Refresh tokens rotate, and reusing an old one revokes the whole grant. Removing someone from a workspace or changing their password revokes their tokens.
+- **Two layers on public actions.** Every public write (reply, hide, publish) needs `confirm: true` in the tool call. Scheduled posts also wait for a workspace **owner** to approve them in the web app, unless you turn on auto-approve. Without auto-approve, members can draft and schedule, but not approve or publish directly.
+- **Owners approve what they see.** If a post is moved while an owner has its page open, their approval is refused and they are asked to look again. Images given by URL are copied when the post is scheduled, so they can't change after the approval.
+- **MCP auth.** OAuth 2.1 with PKCE, dynamic client registration, and tokens bound to this server's `/mcp` resource. A connected app can use only the workspace picked at sign-in, unless the user allows all of theirs. Refresh tokens rotate, and reusing an old one revokes the whole grant. Removing someone from a workspace or changing their password revokes their tokens.
 - **Meta tokens.** Encrypted with AES-256-GCM, never logged, and sent with `appsecret_proof`. Every id that goes into a Graph API path is validated as numeric.
 - **Media links.** Upload and download links are HMAC-signed and expire. Download links for Meta last 24 hours; viewing links last 1 hour.
-- **Web app.** CSRF tokens plus an Origin check, `SameSite=Lax` HttpOnly cookies, and a CSP that blocks framing. Login attempts are rate-limited.
+- **Web app.** CSRF tokens plus an Origin check, `SameSite=Lax` HttpOnly cookies, and a CSP that blocks framing. Failed sign-ins are limited to 10 per address and 20 per account in 15 minutes.
+- **Data folder.** `DATA_DIR` holds the database and all media. At every start, Tern makes sure that only the system user it runs as can open the folder.
 - **No double posts.** If a publish call times out, Tern asks Instagram whether it went through before reporting failure. A publish interrupted by a restart is marked failed, never retried automatically.
+- **No late posts.** If Tern can't start a post within an hour of its time, for example because the server was off, the post goes back to waiting for approval instead of going out late.
 
 ## Tests
 
@@ -225,7 +230,7 @@ sudo journalctl -u tern -f         # follow the log
 cd server && npm test
 ```
 
-There are 51 tests: unit tests, plus an end-to-end suite that runs the real server against a fake Graph API. The fake enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The suite covers the OAuth flow (including code replay and refresh-token reuse), connecting Instagram, every read tool, uploads (including multipart and PNG→JPEG), publishing all three formats, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 85 tests: unit tests, a regression test for every bug fixed after a code review, and an end-to-end suite that runs the real server against a fake Graph API. The fake enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suite covers the OAuth flow (including code replay and refresh-token reuse), connecting Instagram, every read tool, uploads (including multipart and PNG→JPEG), publishing all three formats, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Known limits
 

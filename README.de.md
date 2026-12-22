@@ -75,7 +75,7 @@ npm run build && npm start
 claude mcp add --transport http tern https://DEIN-HOST/mcp
 ```
 
-Führe dann in Claude Code `/mcp` aus und wähle **Authenticate**. Ein Browserfenster öffnet sich: Melde dich bei Tern an, wähle den Workspace und klicke auf **Allow**.
+Führe dann in Claude Code `/mcp` aus und wähle **Authenticate**. Ein Browserfenster öffnet sich: Melde dich bei Tern an, wähle den Workspace und klicke auf **Allow**. Die App kann dann nur diesen Workspace nutzen. Gehörst du zu mehreren, kannst du per Häkchen alle erlauben.
 
 **Claude Code: mit den Skills (Plugin)**
 
@@ -109,7 +109,7 @@ PORT=8787
 TRUST_PROXY=loopback                       # dem X-Forwarded-For-Header vertrauen, den Apache hinzufügt
 ```
 
-Lass `TRUST_PROXY` nicht weg. Ohne diese Einstellung scheint jede Anfrage von der Adresse von Apache zu kommen, und alle teilen sich die Ratenlimits, die Tern pro Adresse führt: 10 Anmeldeversuche pro 15 Minuten, 50 OAuth-Token-Anfragen pro 15 Minuten und 20 Client-Registrierungen pro Stunde. Ein paar falsche Passwörter würden dann das ganze Team aussperren. Läuft Apache auf einem anderen Rechner, setze `HOST` auf eine Adresse, die Apache erreichen kann, beschränke den Port per Firewall so, dass sich nur Apache verbinden kann, und setze `TRUST_PROXY` auf die IP-Adresse von Apache.
+Lass `TRUST_PROXY` nicht weg. Ohne diese Einstellung scheint jede Anfrage von der Adresse von Apache zu kommen, und alle teilen sich die Ratenlimits, die Tern pro Adresse führt: 10 fehlgeschlagene Anmeldeversuche pro 15 Minuten, 50 OAuth-Token-Anfragen pro 15 Minuten und 20 Client-Registrierungen pro Stunde. Ein paar falsche Passwörter würden dann das ganze Team aussperren. Läuft Apache auf einem anderen Rechner, setze `HOST` auf eine Adresse, die Apache erreichen kann, beschränke den Port per Firewall so, dass sich nur Apache verbinden kann, und setze `TRUST_PROXY` auf die IP-Adresse von Apache.
 
 **2. Die Proxy-Module von Apache aktivieren.** Unter Debian und Ubuntu:
 
@@ -174,6 +174,8 @@ WorkingDirectory=/opt/tern/server
 ExecStart=/usr/bin/node dist/src/index.js
 Environment=NODE_ENV=production
 Restart=on-failure
+# Beim Beenden schließt Tern erst die Beiträge ab, die Instagram noch verarbeitet. Das kann 10 Minuten dauern.
+TimeoutStopSec=11min
 
 [Install]
 WantedBy=multi-user.target
@@ -203,23 +205,26 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 | `meta_ig_list_media` | Beiträge mit Caption, Typ, Permalink, Zählern, Reel-Länge (`durationSec`) und Medienlinks |
 | `meta_ig_media_insights` | Metriken pro Beitrag (bis zu 25 Beiträge). Nicht unterstützte Metriken werden pro Beitrag übersprungen; eine ungültige ID lässt nicht den ganzen Batch scheitern |
 | `meta_ig_account_insights` | Tägliche oder Gesamtmetriken des Kontos. Zeiträume über 30 Tage werden automatisch aufgeteilt; das Enddatum ist exklusiv |
-| `meta_ig_list_comments` | Kommentare mit Antworten |
+| `meta_ig_list_comments` | Kommentare mit Antworten (bis zu 200 pro Kommentar) |
 | `meta_ig_business_discovery` | Öffentliche Kennzahlen und neueste Beiträge eines anderen Business- oder Creator-Kontos |
 | `meta_ig_reply_comment`, `meta_ig_set_comment_hidden` | Öffentlich antworten oder verbergen; braucht `confirm: true` |
-| `meta_ig_publish_image`, `meta_ig_publish_carousel`, `meta_ig_publish_reel` | Sofort veröffentlichen; braucht `confirm: true`; gibt den Permalink zurück |
+| `meta_ig_publish_image`, `meta_ig_publish_carousel`, `meta_ig_publish_reel` | Sofort veröffentlichen; braucht `confirm: true` und einen Inhaber des Workspace (Mitglieder nur bei automatischer Freigabe); gibt den Permalink zurück |
 | `tern_publish_status` | Status eines Veröffentlichungsauftrags abfragen, der noch in Verarbeitung war |
 | `media_create_upload`, `media_complete`, `media_list`, `media_get` | Medienbibliothek. Direkter oder mehrteiliger Upload (multipart); PNG und WebP werden zu JPEG |
-| `channel_submit_plan` | Einen Beitrag planen; ein Inhaber gibt ihn unter `approveUrl` frei (oder der Workspace gibt automatisch frei) |
+| `channel_submit_plan` | Einen Beitrag planen; ein Inhaber gibt ihn unter `approveUrl` frei (oder der Workspace gibt automatisch frei). Per URL angegebene Bilder werden in die Medienbibliothek kopiert |
 | `tern_schedule_list`, `tern_schedule_move`, `tern_schedule_cancel` | Auflisten, verschieben und stornieren. Ein geplanter Beitrag ändert sich erst, wenn ein Inhaber im Browser bestätigt |
 
 ## Sicherheitsmodell
 
-- **Zwei Sicherungen bei öffentlichen Aktionen.** Jeder öffentliche Schreibvorgang (antworten, verbergen, veröffentlichen) braucht `confirm: true` im Tool-Aufruf. Geplante Beiträge warten zusätzlich darauf, dass ein **Inhaber** des Workspace (Rolle `owner`) sie in der Web-App freigibt, außer du schaltest die automatische Freigabe ein. Mitglieder (Rolle `member`) können Entwürfe erstellen und planen, aber nicht freigeben.
-- **MCP-Authentifizierung.** OAuth 2.1 mit PKCE, Dynamic Client Registration und Tokens, die an die Ressource `/mcp` dieses Servers gebunden sind. Refresh-Tokens rotieren; wird ein altes erneut verwendet, wird die gesamte Berechtigung widerrufen. Entfernt man jemanden aus einem Workspace oder ändert dessen Passwort, werden die zugehörigen Tokens widerrufen.
+- **Zwei Sicherungen bei öffentlichen Aktionen.** Jeder öffentliche Schreibvorgang (antworten, verbergen, veröffentlichen) braucht `confirm: true` im Tool-Aufruf. Geplante Beiträge warten zusätzlich darauf, dass ein **Inhaber** des Workspace (Rolle `owner`) sie in der Web-App freigibt, außer du schaltest die automatische Freigabe ein. Ohne automatische Freigabe können Mitglieder (Rolle `member`) Entwürfe erstellen und planen, aber nicht freigeben oder direkt veröffentlichen.
+- **Inhaber geben frei, was sie sehen.** Wird ein Beitrag verschoben, während ein Inhaber seine Seite geöffnet hat, lehnt Tern die Freigabe ab und bittet darum, ihn noch einmal anzusehen. Per URL angegebene Bilder werden beim Planen kopiert und können sich nach der Freigabe nicht mehr ändern.
+- **MCP-Authentifizierung.** OAuth 2.1 mit PKCE, Dynamic Client Registration und Tokens, die an die Ressource `/mcp` dieses Servers gebunden sind. Eine verbundene App kann nur den bei der Anmeldung gewählten Workspace nutzen, außer man erlaubt ihr alle eigenen. Refresh-Tokens rotieren; wird ein altes erneut verwendet, wird die gesamte Berechtigung widerrufen. Entfernt man jemanden aus einem Workspace oder ändert dessen Passwort, werden die zugehörigen Tokens widerrufen.
 - **Meta-Tokens.** Mit AES-256-GCM verschlüsselt, nie protokolliert und mit `appsecret_proof` gesendet. Jede ID, die in einen Graph-API-Pfad eingesetzt wird, muss numerisch sein.
 - **Medienlinks.** Upload- und Download-Links sind mit HMAC signiert und laufen ab. Download-Links für Meta gelten 24 Stunden, Links zum Ansehen 1 Stunde.
-- **Web-App.** CSRF-Tokens plus Origin-Prüfung, HttpOnly-Cookies mit `SameSite=Lax` und eine CSP, die das Einbetten in Frames verhindert. Anmeldeversuche sind begrenzt (Rate Limiting).
+- **Web-App.** CSRF-Tokens plus Origin-Prüfung, HttpOnly-Cookies mit `SameSite=Lax` und eine CSP, die das Einbetten in Frames verhindert. Fehlgeschlagene Anmeldungen sind auf 10 pro Adresse und 20 pro Konto in 15 Minuten begrenzt.
+- **Datenordner.** `DATA_DIR` enthält die Datenbank und alle Medien. Tern sorgt bei jedem Start dafür, dass nur der Systembenutzer, unter dem es läuft, den Ordner öffnen kann.
 - **Keine doppelten Beiträge.** Läuft ein Veröffentlichungsaufruf in einen Timeout, fragt Tern bei Instagram nach, ob der Beitrag erschienen ist, bevor es einen Fehler meldet. Eine Veröffentlichung, die durch einen Neustart unterbrochen wird, gilt als fehlgeschlagen und wird nie automatisch wiederholt.
+- **Keine verspäteten Beiträge.** Kann Tern einen Beitrag nicht innerhalb einer Stunde nach seinem Termin starten, etwa weil der Server aus war, wartet er wieder auf Freigabe, statt verspätet zu erscheinen.
 
 ## Tests
 
@@ -227,7 +232,7 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 cd server && npm test
 ```
 
-Es gibt 51 Tests: Unit-Tests und eine End-to-End-Suite, die den echten Server gegen eine nachgebildete Graph API laufen lässt. Die Nachbildung erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die Suite deckt den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden von Instagram, jedes Lese-Tool, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in allen drei Formaten, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 85 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler und eine End-to-End-Suite, die den echten Server gegen eine nachgebildete Graph API laufen lässt. Die Nachbildung erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suite deckt den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden von Instagram, jedes Lese-Tool, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in allen drei Formaten, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Bekannte Einschränkungen
 

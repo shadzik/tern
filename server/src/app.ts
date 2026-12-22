@@ -84,10 +84,15 @@ export function createApp(ctx: AppContext): TernApp {
   app.options('/mcp', mcpCors);
   app.post('/mcp', mcpCors, bearer, express.json({ limit: '2mb' }), async (req: Request, res: Response) => {
     const auth = req.auth!;
-    const extra = (auth.extra ?? {}) as { userId?: string; workspaceId?: string };
+    const extra = (auth.extra ?? {}) as { userId?: string; workspaceId?: string; allWorkspaces?: boolean };
     const server = createMcpServer(
       { ctx, plans, executor },
-      { userId: String(extra.userId), workspaceId: String(extra.workspaceId), clientId: auth.clientId },
+      {
+        userId: String(extra.userId),
+        workspaceId: String(extra.workspaceId),
+        allWorkspaces: extra.allWorkspaces === true,
+        clientId: auth.clientId,
+      },
     );
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {

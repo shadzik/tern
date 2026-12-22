@@ -63,9 +63,12 @@ function page(res: Response, title: string, body: Raw, status = 200, flash?: { k
     .send(layout({ title, body, userEmail: s?.user.email, csrf: s?.csrfToken, flash }));
 }
 
-function errorPage(res: Response, status: number, title: string, text: string): void {
-  page(res, title, html`<div class="card"><h1>${title}</h1><p>${text}</p><p><a href="/app">Back to Tern</a></p></div>`, status);
+function errorPage(res: Response, status: number, title: string, text: string, back = { href: '/app', label: 'Back to Tern' }): void {
+  page(res, title, html`<div class="card"><h1>${title}</h1><p>${text}</p><p><a href="${back.href}">${back.label}</a></p></div>`, status);
 }
+
+/** Tells the server which version of the post the owner was looking at. */
+const versionField = (p: Plan) => html`<input type="hidden" name="version" value="${p.updatedAt}">`;
 
 const csrfField = (s: WebSession) => html`<input type="hidden" name="_csrf" value="${s.csrfToken}">`;
 
@@ -86,7 +89,10 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   const r = express.Router();
   const form = express.urlencoded({ extended: false, limit: '64kb' });
   const csrf = requireCsrf(ctx);
-  const limiter = new LoginLimiter();
+  // Failed sign-ins count per address and per account. A successful one clears only its own account's count: clearing the
+  // address too would let someone with an account of their own guess another password without end.
+  const attemptsByIp = new LoginLimiter(10);
+  const attemptsByEmail = new LoginLimiter(20);
 
   const membership = (req: Request, res: Response, wsId: string): Role | undefined => {
     const s = currentSession(res)!;
@@ -121,12 +127,14 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     if (origin && origin !== ctx.cfg.publicBaseUrl) return errorPage(res, 403, 'Blocked', 'Cross-site sign-in blocked.');
     const email = String(req.body?.email ?? '');
     const password = String(req.body?.password ?? '');
-    const key = `${req.ip}`;
-    if (!limiter.allow(key)) return page(res, 'Sign in', loginForm(next, 'Too many attempts. Wait 15 minutes and try again.'), 429);
+    const ipKey = `${req.ip}`;
+    const emailKey = email.trim().toLowerCase().slice(0, 254);
+    if (!attemptsByIp.allow(ipKey) || !attemptsByEmail.allow(emailKey)) return page(res, 'Sign in', loginForm(next, 'Too many attempts. Wait 15 minutes and try again.'), 429);
     const user = getUserByEmail(ctx.db, email);
     const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
     if (!user || !ok) return page(res, 'Sign in', loginForm(next, 'Wrong email or password.'), 401);
-    limiter.reset(key);
+    attemptsByIp.release(ipKey);
+    attemptsByEmail.reset(emailKey);
     createSession(ctx, res, user.id);
     ctx.db.audit(null, user.id, 'web.login', { ip: req.ip });
     res.redirect(303, next);
@@ -175,10 +183,10 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const members = listMembers(ctx.db, wsId);
     const pending = deps.plans.list(wsId, { status: 'upcoming', limit: 100 });
     const past = deps.plans.list(wsId, { status: 'past', limit: 15 });
-    const grants = ctx.db.all<{ family_id: string; client_id: string; created_at: number; data: string | null }>(
-      `SELECT t.family_id, t.client_id, MIN(t.created_at) AS created_at, c.data FROM oauth_tokens t
+    const grants = ctx.db.all<{ family_id: string; client_id: string; all_workspaces: number; created_at: number; data: string | null }>(
+      `SELECT t.family_id, t.client_id, t.all_workspaces, MIN(t.created_at) AS created_at, c.data FROM oauth_tokens t
        LEFT JOIN oauth_clients c ON c.client_id = t.client_id
-       WHERE t.user_id = ? AND t.workspace_id = ? AND t.kind = 'refresh' AND t.revoked_at IS NULL AND t.expires_at > ?
+       WHERE t.user_id = ? AND (t.workspace_id = ? OR t.all_workspaces = 1) AND t.kind = 'refresh' AND t.revoked_at IS NULL AND t.expires_at > ?
        GROUP BY t.family_id ORDER BY created_at DESC`,
       s.user.id,
       wsId,
@@ -226,7 +234,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         ${isOwner
           ? html`<form method="post" action="/app/w/${wsId}/settings">${csrfField(s)}
             <label><input type="checkbox" name="auto_approve" value="1" ${ws.autoApprove ? raw('checked') : ''}> Auto-approve posts scheduled from chat</label>
-            <p class="small muted">Off (recommended): every scheduled post waits for an owner to approve it here. Posts published directly from chat still need an explicit yes in the conversation.</p>
+            <p class="small muted">Off (recommended): every scheduled post waits for an owner to approve it here, and only owners can publish directly from chat. On: members can do both without an owner. Posts published directly from chat always need an explicit yes in the conversation.</p>
             <button type="submit">Save</button></form>`
           : html`<p>Auto-approve: ${ws.autoApprove ? 'on' : 'off'}</p>`}
       </div>
@@ -242,7 +250,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
               } catch {
                 /* keep id */
               }
-              return html`<tr><td>${name}</td><td class="small">${new Date(g.created_at).toISOString().slice(0, 10)}</td>
+              return html`<tr><td>${name}${g.all_workspaces ? html` <span class="muted small">(all your workspaces)</span>` : ''}</td><td class="small">${new Date(g.created_at).toISOString().slice(0, 10)}</td>
                 <td><form method="post" action="/app/grants/${g.family_id}/revoke">${csrfField(s)}<input type="hidden" name="ws" value="${wsId}"><button class="secondary" type="submit">Revoke</button></form></td></tr>`;
             })}</table>`
           : html`<p class="small muted">No apps connected yet.</p>`}
@@ -463,7 +471,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
           <div class="row"><strong>${st.op === 'ig_publish_reel' ? 'Reel' : st.op === 'ig_publish_carousel' ? 'Carousel' : 'Image post'}</strong>
             <span class="muted">to @${acc?.username ?? st.args.igAccountId}</span></div>
           ${mediaPreview(plan.workspaceId, ids)}
-          ${urls.length > 0 ? html`<p class="small">External images:</p><ul>${urls.map((u) => html`<li class="mono">${u}</li>`)}</ul>` : ''}
+          ${urls.length > 0 ? html`<p class="small">External images. Instagram loads them from these addresses when the post goes out, so they can still change after you approve:</p><ul>${urls.map((u) => html`<li class="mono">${u}</li>`)}</ul>` : ''}
           ${st.op === 'ig_publish_reel' && st.args.coverMediaId ? html`<p class="small muted">Last image above is the cover.</p>` : ''}
           ${st.op === 'ig_publish_reel' && st.args.thumbOffsetMs !== undefined ? html`<p class="small muted">Cover frame at ${st.args.thumbOffsetMs} ms.</p>` : ''}
           <p class="small muted">Caption</p><div class="caption">${st.args.caption ?? ''}</div>
@@ -472,8 +480,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       })}
       ${plan.status === 'pending_approval'
         ? role === 'owner'
-          ? html`<div class="row"><form method="post" action="/app/plans/${plan.id}/approve">${csrfField(s)}<button type="submit">Approve</button></form>
-              <form method="post" action="/app/plans/${plan.id}/reject">${csrfField(s)}<button class="secondary" type="submit">Reject</button></form></div>`
+          ? html`<div class="row"><form method="post" action="/app/plans/${plan.id}/approve">${csrfField(s)}${versionField(plan)}<button type="submit">Approve</button></form>
+              <form method="post" action="/app/plans/${plan.id}/reject">${csrfField(s)}${versionField(plan)}<button class="secondary" type="submit">Reject</button></form></div>`
           : html`<p class="muted">An owner of this workspace needs to approve this.</p>`
         : ''}
       <p><a href="/app/w/${plan.workspaceId}">Back to workspace</a></p>`,
@@ -487,10 +495,12 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const loaded = loadPlanFor(req, res);
     if (!loaded) return;
     try {
-      deps.plans.decide(loaded.plan.id, s.user.id, decision);
+      deps.plans.decide(loaded.plan.id, s.user.id, decision, Number(req.body?.version));
       res.redirect(303, `/app/plans/${loaded.plan.id}?msg=${decision === 'approve' ? 'approved' : 'rejected'}`);
     } catch (err) {
-      if (err instanceof PlanError) return errorPage(res, 409, 'Could not save', err.message);
+      if (err instanceof PlanError) {
+        return errorPage(res, 409, 'Could not save', err.message, { href: `/app/plans/${loaded.plan.id}`, label: 'Open the post again' });
+      }
       throw err;
     }
   };
@@ -505,6 +515,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const plan = deps.plans.get(change.plan_id)!;
     const role = membership(req, res, plan.workspaceId);
     if (!role) return;
+    const tooLate = change.status === 'pending' && change.kind === 'move' && change.new_publish_at <= Date.now();
     page(
       res,
       'Confirm change',
@@ -512,9 +523,10 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       <div class="card"><p><a href="/app/plans/${plan.id}">${plan.summary || 'Scheduled post'}</a> ${statusPill(plan.status)}</p>
         <p>Currently: <strong>${humanInZone(plan.publishAt, plan.timeZone)}</strong></p>
         ${change.kind === 'move' ? html`<p>New time: <strong>${humanInZone(change.new_publish_at, change.new_time_zone)}</strong></p>` : ''}
+        ${tooLate ? html`<p class="flash error">The proposed time has already passed, so this move can't be confirmed any more. Ask for a new time.</p>` : ''}
         <p>Request status: ${statusPill(change.status)}</p></div>
       ${change.status === 'pending' && role === 'owner'
-        ? html`<div class="row"><form method="post" action="/app/changes/${change.id}/confirm">${csrfField(s)}<button type="submit">Confirm</button></form>
+        ? html`<div class="row">${tooLate ? '' : html`<form method="post" action="/app/changes/${change.id}/confirm">${csrfField(s)}<button type="submit">Confirm</button></form>`}
             <form method="post" action="/app/changes/${change.id}/reject">${csrfField(s)}<button class="secondary" type="submit">Keep as is</button></form></div>`
         : ''}`,
       200,
@@ -560,11 +572,15 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       res,
       'Allow access',
       html`<div class="card" style="max-width:560px"><h1>Allow ${info.client_name || 'an app'} to use Tern?</h1>
-        <p>It will be able to read your Instagram posts, insights and comments, upload media, and, when you confirm in the conversation, reply to comments and publish. Scheduled posts still wait for approval here unless auto-approve is on.</p>
+        <p>It will be able to read your Instagram posts, insights and comments, upload media, and, when you confirm in the conversation, reply to comments and, where you are an owner, publish. Scheduled posts still wait for approval here unless auto-approve is on.</p>
         <p class="small muted">After you allow, you return to <span class="mono">${redirectHost}</span>. Only continue if you started this from your own AI app.</p>
         <form method="post" action="/oauth/consent">${csrfField(s)}<input type="hidden" name="req" value="${pending.id}">
           <label for="ws">Workspace</label>
           <select id="ws" name="workspace">${workspaces.map((w) => html`<option value="${w.id}">${w.name} (${w.role})</option>`)}</select>
+          ${workspaces.length > 1
+            ? html`<p class="small muted">The app can use only this workspace, unless you tick the box.</p>
+              <label><input type="checkbox" name="all_workspaces" value="1"> Also allow all my other workspaces, including ones I join later</label>`
+            : ''}
           <div class="row" style="margin-top:16px"><button type="submit" name="action" value="approve">Allow</button>
           <button class="secondary" type="submit" name="action" value="deny">Deny</button></div>
         </form></div>`,
@@ -581,7 +597,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const wsId = String(req.body?.workspace ?? '');
     if (!getRole(ctx.db, wsId, s.user.id)) return errorPage(res, 403, 'Not allowed', 'Pick one of your workspaces.');
     try {
-      res.redirect(303, deps.oauth.approvePending(id, s.user.id, wsId));
+      res.redirect(303, deps.oauth.approvePending(id, s.user.id, wsId, req.body?.all_workspaces === '1'));
     } catch (err) {
       errorPage(res, 400, 'Could not continue', err instanceof Error ? err.message : 'Unexpected error.');
     }

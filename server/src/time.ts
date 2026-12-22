@@ -42,28 +42,46 @@ export function tzOffsetMs(utcMs: number, tz: string): number {
   return asUtc - Math.floor(utcMs / 1000) * 1000;
 }
 
-const OFFSET_RE = /(Z|[+-]\d{2}:?\d{2})$/i;
-const LOCAL_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
+const DATE_TIME_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
+
+/** `Z` or `+02:00` in milliseconds; undefined when no place on Earth uses such an offset. */
+function parseOffset(s: string): number | undefined {
+  if (s.toUpperCase() === 'Z') return 0;
+  const minutes = Number(s.slice(1, 3)) * 60 + Number(s.slice(-2));
+  if (Number(s.slice(-2)) > 59 || minutes > 14 * 60) return undefined;
+  return (s.startsWith('-') ? -1 : 1) * minutes * 60_000;
+}
 
 /**
  * Parses a publish time. With an offset (`2026-12-20T09:00:00-06:00` or `...Z`) the instant is exact.
  * Without one (`2026-12-20T09:00`), it is read as wall-clock time in `tz`.
+ * Other formats are refused, and so are dates that don't exist: JavaScript would turn 30 February into 2 March.
  */
 export function parseDateTimeInZone(input: string, tz: string): number {
-  const s = input.trim();
-  if (OFFSET_RE.test(s)) {
-    const ms = Date.parse(s);
-    if (!Number.isFinite(ms)) throw new RangeError(`Not a valid ISO 8601 date-time: ${input}`);
-    return ms;
+  const m = DATE_TIME_RE.exec(input.trim());
+  if (!m) throw new RangeError(`Not a valid ISO 8601 date-time: ${input} (use 2026-12-20T09:00, optionally with an offset such as +01:00)`);
+  const [, y, mo, d, h, mi, se = '00', offset] = m;
+  const wall = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(se));
+  if (new Date(wall).toISOString().slice(0, 19) !== `${y}-${mo}-${d}T${h}:${mi}:${se}`) {
+    throw new RangeError(`This date or time does not exist: ${input}`);
   }
-  const m = LOCAL_RE.exec(s);
-  if (!m) throw new RangeError(`Not a valid ISO 8601 date-time: ${input}`);
-  const [, y, mo, d, h, mi, se] = m;
-  const wall = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(se ?? 0));
+  if (offset) {
+    const off = parseOffset(offset);
+    if (off === undefined) throw new RangeError(`Not a valid UTC offset: ${input}`);
+    return wall - off;
+  }
   let t = wall - tzOffsetMs(wall, tz);
   const off2 = tzOffsetMs(t, tz);
   if (wall - off2 !== t) t = wall - off2;
   return t;
+}
+
+/** The start of the day after `date` (YYYY-MM-DD) in `tz`, so that a range can include that whole day. */
+export function endOfDayInZone(date: string, tz: string): number {
+  const start = `${date}T00:00`;
+  parseDateTimeInZone(start, 'UTC'); // refuses dates that don't exist
+  const next = new Date(Date.parse(`${start}Z`) + 86_400_000).toISOString().slice(0, 10);
+  return parseDateTimeInZone(`${next}T00:00`, tz);
 }
 
 /** Formats an instant as ISO 8601 with the zone's offset, e.g. 2026-12-20T09:00:00-06:00. */

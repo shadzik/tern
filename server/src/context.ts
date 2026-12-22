@@ -1,8 +1,9 @@
 import path from 'node:path';
 import type { Config } from './config.js';
 import { Keyring } from './crypto.js';
-import { Db } from './db.js';
+import { Db, makePrivate } from './db.js';
 import { createLogger, type Logger } from './log.js';
+import type { downloadPublicFile } from './media/download.js';
 import { MediaStore } from './media/store.js';
 import { GraphClient, MetaApiError } from './meta/graph.js';
 import { ProductTypeCache } from './meta/instagram.js';
@@ -20,9 +21,15 @@ export interface AppContext {
   productTypes: ProductTypeCache;
 }
 
-export function createContext(cfg: Config, opts: { fetchImpl?: typeof fetch; log?: Logger } = {}): AppContext {
+export function createContext(
+  cfg: Config,
+  opts: { fetchImpl?: typeof fetch; downloadImpl?: typeof downloadPublicFile; log?: Logger } = {},
+): AppContext {
   const log = opts.log ?? createLogger(cfg.logLevel);
   const db = new Db(path.join(cfg.dataDir, 'tern.db'));
+  if (!makePrivate(cfg.dataDir)) {
+    log.warn('other users of this machine can read the data folder: run chmod 700 on it', { dataDir: cfg.dataDir });
+  }
   const keys = new Keyring(cfg.encryptionKey);
   const graph = new GraphClient({
     baseUrl: cfg.meta.graphBaseUrl,
@@ -37,7 +44,7 @@ export function createContext(cfg: Config, opts: { fetchImpl?: typeof fetch; log
     log,
     graph,
     metaOAuth: new MetaOAuth(cfg, graph),
-    media: new MediaStore(cfg, db, keys, log),
+    media: new MediaStore(cfg, db, keys, log, opts.downloadImpl),
     productTypes: new ProductTypeCache(),
   };
 }
@@ -46,6 +53,8 @@ export class ConnectionError extends Error {
   constructor(
     readonly code: 'reconnect_required' | 'not_connected',
     message: string,
+    /** The workspace the account belongs to, which need not be the one chosen at sign-in. */
+    readonly workspaceId: string,
   ) {
     super(message);
     this.name = 'ConnectionError';
@@ -55,11 +64,12 @@ export class ConnectionError extends Error {
 /** The token used for Instagram calls: the Page token (does not expire) or, failing that, the user token. */
 export function tokenForAccount(ctx: AppContext, account: IgAccount): string {
   const conn = getConnection(ctx.db, account.connectionId);
-  if (!conn) throw new ConnectionError('not_connected', 'This Instagram account is no longer connected.');
+  if (!conn) throw new ConnectionError('not_connected', 'This Instagram account is no longer connected.', account.workspaceId);
   if (conn.status === 'needs_reconnect') {
     throw new ConnectionError(
       'reconnect_required',
       `The Meta connection for @${account.username} needs to be reconnected (${conn.statusDetail ?? 'token no longer valid'}).`,
+      account.workspaceId,
     );
   }
   return ctx.keys.decrypt(account.pageTokenEnc ?? conn.userTokenEnc);

@@ -76,10 +76,14 @@ export async function createUser(db: Db, email: string, password: string, name =
 
 export async function setUserPassword(db: Db, userId: string, password: string): Promise<void> {
   if (password.length < 10) throw new Error('Password must be at least 10 characters.');
-  db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(password), userId);
-  // Changing a password signs the user out everywhere and revokes MCP tokens.
-  db.run('DELETE FROM web_sessions WHERE user_id = ?', userId);
-  db.run('UPDATE oauth_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', Date.now(), userId);
+  const hash = await hashPassword(password);
+  db.transaction(() => {
+    db.run('UPDATE users SET password_hash = ? WHERE id = ?', hash, userId);
+    // Changing a password signs the user out everywhere, revokes MCP tokens and voids codes not yet exchanged for one.
+    db.run('DELETE FROM web_sessions WHERE user_id = ?', userId);
+    db.run('DELETE FROM oauth_codes WHERE user_id = ? AND used_at IS NULL', userId);
+    db.run('UPDATE oauth_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', Date.now(), userId);
+  });
 }
 
 export function getUserById(db: Db, id: string): User | undefined {

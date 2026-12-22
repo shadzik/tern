@@ -1,4 +1,4 @@
-import { GraphClient, MetaApiError } from './graph.js';
+import { GraphClient, MetaApiError, type GraphParams } from './graph.js';
 
 export class PublishError extends Error {
   constructor(
@@ -16,28 +16,28 @@ export interface ContainerWaitOptions {
   timeoutMs: number;
 }
 
+/** Containers are invisible drafts that expire after a day, so creating one twice is harmless and a retry is safe. */
+async function createContainer(graph: GraphClient, token: string, igUserId: string, params: GraphParams): Promise<string> {
+  const r = await graph.post<any>(`${igUserId}/media`, params, token, { retry: true });
+  return String(r.id);
+}
+
 export async function createImageContainer(
   graph: GraphClient,
   token: string,
   igUserId: string,
   o: { imageUrl: string; caption?: string; altText?: string; isCarouselItem?: boolean },
 ): Promise<string> {
-  const r = await graph.post<any>(
-    `${igUserId}/media`,
-    {
-      image_url: o.imageUrl,
-      caption: o.isCarouselItem ? undefined : o.caption,
-      alt_text: o.altText,
-      is_carousel_item: o.isCarouselItem ? true : undefined,
-    },
-    token,
-  );
-  return String(r.id);
+  return createContainer(graph, token, igUserId, {
+    image_url: o.imageUrl,
+    caption: o.isCarouselItem ? undefined : o.caption,
+    alt_text: o.altText,
+    is_carousel_item: o.isCarouselItem ? true : undefined,
+  });
 }
 
 export async function createVideoCarouselItem(graph: GraphClient, token: string, igUserId: string, videoUrl: string): Promise<string> {
-  const r = await graph.post<any>(`${igUserId}/media`, { media_type: 'VIDEO', video_url: videoUrl, is_carousel_item: true }, token);
-  return String(r.id);
+  return createContainer(graph, token, igUserId, { media_type: 'VIDEO', video_url: videoUrl, is_carousel_item: true });
 }
 
 export async function createReelContainer(
@@ -46,19 +46,14 @@ export async function createReelContainer(
   igUserId: string,
   o: { videoUrl: string; caption?: string; coverUrl?: string; thumbOffsetMs?: number; shareToFeed: boolean },
 ): Promise<string> {
-  const r = await graph.post<any>(
-    `${igUserId}/media`,
-    {
-      media_type: 'REELS',
-      video_url: o.videoUrl,
-      caption: o.caption,
-      share_to_feed: o.shareToFeed,
-      cover_url: o.coverUrl,
-      thumb_offset: o.coverUrl ? undefined : o.thumbOffsetMs,
-    },
-    token,
-  );
-  return String(r.id);
+  return createContainer(graph, token, igUserId, {
+    media_type: 'REELS',
+    video_url: o.videoUrl,
+    caption: o.caption,
+    share_to_feed: o.shareToFeed,
+    cover_url: o.coverUrl,
+    thumb_offset: o.coverUrl ? undefined : o.thumbOffsetMs,
+  });
 }
 
 export async function createCarouselContainer(
@@ -67,15 +62,13 @@ export async function createCarouselContainer(
   igUserId: string,
   o: { children: string[]; caption?: string },
 ): Promise<string> {
-  const r = await graph.post<any>(
-    `${igUserId}/media`,
-    { media_type: 'CAROUSEL', children: o.children.join(','), caption: o.caption },
-    token,
-  );
-  return String(r.id);
+  return createContainer(graph, token, igUserId, { media_type: 'CAROUSEL', children: o.children.join(','), caption: o.caption });
 }
 
-/** Polls a container until FINISHED. Throws on ERROR, EXPIRED or timeout. */
+/**
+ * Polls a container until FINISHED. Throws on ERROR, EXPIRED or timeout. Nothing is public yet at this point, so a
+ * passing error (network, 5xx, rate limit) only means "not known yet": it keeps polling until the deadline.
+ */
 export async function waitForContainer(
   graph: GraphClient,
   token: string,
@@ -85,7 +78,14 @@ export async function waitForContainer(
   const deadline = Date.now() + o.timeoutMs;
   let delay = o.pollMs;
   for (;;) {
-    const r = await graph.get<any>(containerId, { fields: 'status_code,status' }, token);
+    let r: any = {};
+    let pollError: MetaApiError | undefined;
+    try {
+      r = await graph.get<any>(containerId, { fields: 'status_code,status' }, token);
+    } catch (err) {
+      if (!(err instanceof MetaApiError) || !(err.transient || err.isRateLimit)) throw err;
+      pollError = err;
+    }
     const code = String(r.status_code ?? '');
     if (code === 'FINISHED' || code === 'PUBLISHED') return;
     if (code === 'ERROR' || code === 'EXPIRED') {
@@ -99,7 +99,9 @@ export async function waitForContainer(
     if (Date.now() + delay > deadline) {
       throw new PublishError(
         'container_timeout',
-        `Instagram was still processing the media after ${Math.round(o.timeoutMs / 1000)} s. Nothing was published.`,
+        pollError
+          ? `Instagram did not say whether the media was ready within ${Math.round(o.timeoutMs / 1000)} s (${pollError.message}). Nothing was published.`
+          : `Instagram was still processing the media after ${Math.round(o.timeoutMs / 1000)} s. Nothing was published.`,
         { containerId, statusCode: code || null },
       );
     }
@@ -118,7 +120,7 @@ export interface PublishedMedia {
 }
 
 /**
- * media_publish. If the call's outcome is uncertain (network error or 5xx), the container's status decides:
+ * media_publish. If the call's outcome is uncertain (network error, 5xx, codes 1 and 2), the container's status decides:
  * PUBLISHED means it went out, so we never report a false failure that could lead to a double post.
  */
 export async function publishContainer(
@@ -141,9 +143,14 @@ export async function publishContainer(
       status = undefined;
     }
     if (status === 'PUBLISHED') {
-      const recent = await graph.get<any>(`${igUserId}/media`, { fields: 'id,caption,timestamp', limit: 10 }, token);
-      const match = (recent.data ?? []).find((m: any) => (m.caption ?? '') === (caption ?? ''));
-      if (match) return describeMedia(graph, token, String(match.id));
+      // The post is live. Finding its id is a bonus, so a failed lookup must not turn into a failed publish.
+      try {
+        const recent = await graph.get<any>(`${igUserId}/media`, { fields: 'id,caption,timestamp', limit: 10 }, token);
+        const match = (recent.data ?? []).find((m: any) => (m.caption ?? '') === (caption ?? ''));
+        if (match) return await describeMedia(graph, token, String(match.id));
+      } catch {
+        /* reported below without an id */
+      }
       return {
         mediaId: null,
         permalink: null,

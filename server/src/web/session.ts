@@ -111,7 +111,7 @@ export function requireCsrf(ctx: AppContext) {
   };
 }
 
-/** Very small fixed-window limiter for the login form (per IP). */
+/** Very small fixed-window limiter for the login form. */
 export class LoginLimiter {
   private readonly hits = new Map<string, { count: number; resetAt: number }>();
   constructor(
@@ -129,6 +129,12 @@ export class LoginLimiter {
     }
     h.count++;
     return h.count <= this.max;
+  }
+
+  /** Takes back one attempt, without forgiving the earlier ones. */
+  release(key: string): void {
+    const h = this.hits.get(key);
+    if (h && h.count > 0) h.count--;
   }
 
   reset(key: string): void {
