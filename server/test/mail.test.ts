@@ -18,8 +18,8 @@ const LETTER: Letter = {
   after: ['Drobny druk.'],
 };
 
-/** Takes emails like a mail server. `refuse` turns recipients down. */
-async function mailServer(o: { refuse?: boolean } = {}) {
+/** Takes emails like a mail server. `refuse` turns recipients down, `silent` never answers once it has an email. */
+async function mailServer(o: { refuse?: boolean; silent?: boolean } = {}) {
   const seen = { commands: [] as string[], messages: [] as string[] };
   const server = net.createServer((socket) => {
     let data: string[] | undefined;
@@ -37,7 +37,7 @@ async function mailServer(o: { refuse?: boolean } = {}) {
           }
           seen.messages.push(data.join('\r\n'));
           data = undefined;
-          say('250 queued');
+          if (!o.silent) say('250 queued');
           continue;
         }
         seen.commands.push(line);
@@ -148,6 +148,15 @@ describe('sending', () => {
     const env = (port: string) => settings({ SMTP_HOST: '127.0.0.1', SMTP_PORT: port, MAIL_FROM: 'a@example.test' });
     await expect(createMailer(env((await mailServer({ refuse: true })).port))!.send('x@example.test', LETTER)).rejects.toThrow('550');
     await expect(createMailer(env('1'))!.send('x@example.test', LETTER)).rejects.toThrow('ECONNREFUSED');
+  });
+
+  it('waits as long as the mail standard asks for, and then says what happened', async () => {
+    const server = await mailServer({ silent: true });
+    const env = settings({ SMTP_HOST: '127.0.0.1', SMTP_PORT: server.port, MAIL_FROM: 'a@example.test' });
+    expect(smtpOptions(env.mail!).socketTimeout).toBe(600_000);
+    const failure = await createMailer(env, 200)!.send('x@example.test', LETTER).catch((err: Error) => err.message);
+    expect(failure).toMatch(/^The mail server took the connection but then did not answer for \d+ minutes/);
+    expect(server.messages).toHaveLength(1);
   });
 
   it('never writes to a second address', async () => {

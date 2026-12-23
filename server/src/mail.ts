@@ -16,7 +16,7 @@ export interface Letter {
 }
 
 export interface Mailer {
-  /** Resolves once the mail server has taken the email, and fails if it did not. */
+  /** Resolves once the mail server has taken the email, and fails if it did not. That can take minutes, so don't let anyone wait for it. */
   send(to: string, letter: Letter): Promise<void>;
 }
 
@@ -44,8 +44,11 @@ ${button ? html`<p style="margin:0 0 16px;font-size:13px;color:#53646f;word-brea
 
 const isLocal = (host: string): boolean => /^(localhost|127(\.\d+){3}|::1)$/i.test(host);
 
+/** What the mail standard (RFC 5321) asks for: some servers check an email for spam or viruses before they answer. */
+const PATIENCE_MS = 10 * 60_000;
+
 /** How to reach the mail server. Passwords and emails only ever travel encrypted, except to a server on this machine. */
-export function smtpOptions(m: NonNullable<Config['mail']>) {
+export function smtpOptions(m: NonNullable<Config['mail']>, patienceMs = PATIENCE_MS) {
   const local = isLocal(m.host);
   const secure = m.port === 465;
   return {
@@ -56,19 +59,24 @@ export function smtpOptions(m: NonNullable<Config['mail']>) {
     // A mail server on this machine often has a certificate for its public name, or one it made itself.
     ...(local ? { tls: { rejectUnauthorized: false } } : {}),
     ...(m.user ? { auth: { user: m.user, pass: m.password } } : {}),
-    connectionTimeout: 15_000,
-    greetingTimeout: 15_000,
-    socketTimeout: 30_000,
+    // Together, for the connection, the greeting and the encryption.
+    connectionTimeout: 60_000,
+    greetingTimeout: 60_000,
+    socketTimeout: patienceMs,
     disableFileAccess: true,
     disableUrlAccess: true,
   };
 }
 
 /** Undefined if no mail server is set up. */
-export function createMailer(cfg: Config): Mailer | undefined {
+export function createMailer(cfg: Config, patienceMs = PATIENCE_MS): Mailer | undefined {
   const { mail } = cfg;
   if (!mail) return undefined;
-  const transport: Transporter = nodemailer.createTransport(smtpOptions(mail));
+  const transport: Transporter = nodemailer.createTransport(smtpOptions(mail, patienceMs));
+  const explain = (err: unknown): never => {
+    if (!(err instanceof Error) || err.message !== 'Timeout') throw err;
+    throw new Error(`The mail server took the connection but then did not answer for ${Math.round(patienceMs / 60_000)} minutes. Its own log may say why.`, { cause: err });
+  };
   return {
     async send(to, letter) {
       await transport.sendMail({
@@ -80,7 +88,7 @@ export function createMailer(cfg: Config): Mailer | undefined {
         html: letterHtml(letter, cfg.publicBaseUrl),
         // Keeps out-of-office replies away.
         headers: { 'Auto-Submitted': 'auto-generated' },
-      });
+      }).catch(explain);
     },
   };
 }
