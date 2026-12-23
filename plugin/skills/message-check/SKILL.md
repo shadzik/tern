@@ -1,6 +1,6 @@
 ---
 name: message-check
-description: Check whether your website, bio and recent posts all say one clear thing, by reading your site and captions and comparing them with what people actually search to find you (Search Console, when a connector for it is present), then return one positioning line, its proof, and what to stop saying. Use when someone says "audit our positioning", "what do we stand for", "we blend in with our competitors", "is our message clear", "rewrite our bio", or "what should our tagline be".
+description: Check whether your website, bio and recent posts all say one clear thing, by reading your site and captions and comparing them with what people actually search to find you (Search Console via Tern), then return one positioning line, its proof, and what to stop saying. Use when someone says "audit our positioning", "what do we stand for", "we blend in with our competitors", "is our message clear", "rewrite our bio", or "what should our tagline be".
 license: MIT
 ---
 
@@ -30,7 +30,7 @@ Then:
 **What people find you for**
 - `gsc_search_analytics`, last 90 days, dimension `query`, rowLimit 500. Then again with dimension `page` to see which pages earn the clicks.
 - `gbp_search_keywords` if Google Business Profile is connected (the searches that showed your listing).
-- If no connector in this session provides Search Console (Tern doesn't), continue without the "found for" column. Say the audit is weaker without it.
+- If GSC isn't connected: `tern_connect_link` with source `search_console`, and continue without the "found for" column. Say the audit is weaker without it.
 
 **What you can prove**
 - `gbp_list_reviews` (often not connected; then skip), testimonials found on your site in the fetch above, and `brand/facts.md`. Or run `social-proof-finder` first.

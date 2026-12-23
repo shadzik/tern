@@ -1,65 +1,98 @@
 import type { Config } from '../config.js';
 import type { AppContext } from '../context.js';
-import { PAGE_SCOPES, buildLoginUrl } from '../meta/oauth.js';
+import { buildLoginUrl, metaScopes, type MetaLogin } from '../meta/oauth.js';
 import { PlanError } from '../plans/common.js';
+import { chatgptAdsLogin } from '../services/chatgpt-ads.js';
+import type { KeyLogin } from '../services/common.js';
+import { discoverAnalytics } from '../services/ga4.js';
+import { githubLogin } from '../services/github.js';
+import { discoverGoogleAds } from '../services/google-ads.js';
+import { discoverSearchConsole } from '../services/gsc.js';
+import { discoverTagManager } from '../services/gtm.js';
+import { discoverLinkedInAds } from '../services/linkedin-ads.js';
+import { finishMetaAdsLogin } from '../services/meta-ads.js';
+import { discoverSheets } from '../services/sheets.js';
+import { shopifyLogin } from '../services/shopify.js';
+import { vercelLogin } from '../services/vercel.js';
+import { wordpressLogin } from '../services/wordpress.js';
+import { discoverXAds } from '../services/x-ads.js';
 import { discoverBusinessProfiles, publishLocalPost } from './business.js';
 import { finishFacebookLogin, publishPagePost, publishPageVideo } from './facebook.js';
 import { discoverLinkedInPages, discoverLinkedInProfile, publishLinkedInPost } from './linkedin.js';
-import { exchangeCode, loginApp, missingScopes, redirectUri, startLogin } from './oauth.js';
+import { exchangeCode, loginApp, missingScopes, needsAllScopes, redirectUri, startLogin, type PlainNetwork } from './oauth.js';
 import { OPS, stepAccount, type NetworkStep } from './ops.js';
 import { getChannel } from './store.js';
-import { LABELS, NETWORKS, type Discovered, type NetworkId, type OtherNetwork, type Published, type Tokens } from './types.js';
+import { LABELS, NETWORKS, PROVIDERS, usesKeys, type Discovered, type KeyService, type LoginId, type NetworkId, type ProviderId, type Published, type Tokens } from './types.js';
 import { discoverX, publishXPost } from './x.js';
 import { discoverYouTube, publishYouTubeVideo } from './youtube.js';
 
-/** The networks whose developer app the server knows. The others are not offered anywhere. */
-export function isConfigured(cfg: Config, network: NetworkId): boolean {
-  if (network === 'meta_ig' || network === 'meta_pages') return cfg.meta.appId !== '' && cfg.meta.appSecret !== '';
-  if (network === 'gbp' && !cfg.google.businessProfile) return false;
-  return loginApp(cfg, network).clientId !== '';
+/** Networks and services with a login page need a developer app that the server knows. Without one they are not offered anywhere. */
+export function isConfigured(cfg: Config, id: ProviderId): boolean {
+  if (usesKeys(id)) return true;
+  if (isMeta(id)) return cfg.meta.appId !== '' && cfg.meta.appSecret !== '' && (id !== 'meta_ads' || cfg.meta.ads);
+  if (id === 'gbp' && !cfg.google.businessProfile) return false;
+  if ((id === 'ga4' || id === 'gsc' || id === 'gtm' || id === 'sheets' || id === 'google_ads') && !cfg.google.services.includes(id)) return false;
+  return loginApp(cfg, id).clientId !== '';
 }
 
 export const configuredNetworks = (cfg: Config): NetworkId[] => NETWORKS.filter((n) => isConfigured(cfg, n));
+export const configuredProviders = (cfg: Config): ProviderId[] => PROVIDERS.filter((n) => isConfigured(cfg, n));
 
 // ---------- Connecting ----------
 
-export const callbackOf = (cfg: Config, network: NetworkId): string =>
-  network === 'meta_ig' || network === 'meta_pages' ? cfg.meta.redirectUri : redirectUri(cfg, network);
+const isMeta = (id: ProviderId): id is MetaLogin => id === 'meta_ig' || id === 'meta_pages' || id === 'meta_ads';
+/** Whatever is connected on a login page. */
+export type PageLogin = Exclude<ProviderId, KeyService>;
 
-export function beginLogin(cfg: Config, network: NetworkId, state: string): { url: string; verifier: string | null } {
-  return network === 'meta_ig' || network === 'meta_pages'
-    ? { url: buildLoginUrl(cfg, state, network), verifier: null }
-    : startLogin(cfg, network, state);
-}
+export const callbackOf = (cfg: Config, id: PageLogin): string => (isMeta(id) ? cfg.meta.redirectUri : redirectUri(cfg, id));
+
+export const beginLogin = (cfg: Config, id: PageLogin, state: string): { url: string; verifier: string | null } =>
+  isMeta(id) ? { url: buildLoginUrl(cfg, state, id), verifier: null } : startLogin(cfg, id, state);
 
 /** Permissions that Tern asks for and this login doesn't have. */
-export function missingPermissions(network: OtherNetwork, granted: string[]): string[] {
-  return network === 'meta_pages' ? PAGE_SCOPES.filter((s) => !granted.includes(s)) : missingScopes(network, granted);
+export function missingPermissions(cfg: Config, id: ProviderId, granted: string[]): string[] {
+  if (usesKeys(id)) return [];
+  return isMeta(id) ? metaScopes(cfg, id).filter((s) => !granted.includes(s)) : missingScopes(id, granted);
 }
 
-const DISCOVER: Record<Exclude<OtherNetwork, 'meta_pages'>, (ctx: AppContext, token: string) => Promise<Discovered>> = {
+const DISCOVER: Record<PlainNetwork, (ctx: AppContext, token: string) => Promise<Discovered>> = {
   x: discoverX,
   youtube: discoverYouTube,
   linkedin_pages: discoverLinkedInPages,
   linkedin_profile: discoverLinkedInProfile,
   gbp: discoverBusinessProfiles,
+  ga4: discoverAnalytics,
+  gsc: discoverSearchConsole,
+  gtm: discoverTagManager,
+  sheets: discoverSheets,
+  google_ads: discoverGoogleAds,
+  linkedin_ads: discoverLinkedInAds,
+  x_ads: discoverXAds,
+};
+
+/** What the form in the web app asks for, and how the keys are tried out. */
+export const KEY_LOGINS: Record<KeyService, KeyLogin> = {
+  chatgpt_ads: chatgptAdsLogin,
+  wordpress: wordpressLogin,
+  shopify: shopifyLogin,
+  github: githubLogin,
+  vercel: vercelLogin,
 };
 
 /** Turns the code from the login page into tokens and looks up what they give access to. Nothing is stored yet. */
 export async function finishLogin(
   ctx: AppContext,
-  network: OtherNetwork,
+  id: Exclude<LoginId, KeyService>,
   code: string,
   verifier: string | null,
 ): Promise<{ tokens: Tokens; found: Discovered } | 'missing_permissions' | 'nothing_found'> {
   let login: { tokens: Tokens; found: Discovered };
-  if (network === 'meta_pages') {
-    login = await finishFacebookLogin(ctx, code);
-  } else {
-    const tokens = await exchangeCode(ctx.fetch, ctx.cfg, network, code, verifier);
-    // On Google's page every permission has a box of its own, and without one of them Tern would fail later on.
-    if ((network === 'youtube' || network === 'gbp') && missingScopes(network, tokens.scopes).length > 0) return 'missing_permissions';
-    login = { tokens, found: await DISCOVER[network](ctx, tokens.accessToken) };
+  if (id === 'meta_pages') login = await finishFacebookLogin(ctx, code);
+  else if (id === 'meta_ads') login = await finishMetaAdsLogin(ctx, code);
+  else {
+    const tokens = await exchangeCode(ctx.fetch, ctx.cfg, id, code, verifier);
+    if (needsAllScopes(id) && missingScopes(id, tokens.scopes).length > 0) return 'missing_permissions';
+    login = { tokens, found: await DISCOVER[id](ctx, tokens.accessToken) };
   }
   return login.found.channels.length === 0 || !login.found.account.id ? 'nothing_found' : login;
 }

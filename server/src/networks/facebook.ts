@@ -191,6 +191,16 @@ export async function setPageCommentHidden(ctx: AppContext, page: Channel, comme
   return (await withPage(ctx, page, (t) => ctx.graph.post<any>(commentId, { is_hidden: hidden }, t))).success === true;
 }
 
+/** Changes the text of a post that is already out. */
+export async function editPagePost(ctx: AppContext, page: Channel, postId: string, message: string): Promise<boolean> {
+  return (await withPage(ctx, page, (t) => ctx.graph.post<any>(postId, { message }, t, { retry: true }))).success === true;
+}
+
+/** Deletes a post or a comment for good. */
+export async function deleteOnPage(ctx: AppContext, page: Channel, id: string): Promise<boolean> {
+  return (await withPage(ctx, page, (t) => ctx.graph.delete<any>(id, {}, t))).success === true;
+}
+
 // ---------- Publishing ----------
 
 const absolute = (link: unknown): string | null => (typeof link === 'string' && link ? new URL(link, 'https://www.facebook.com').toString() : null);

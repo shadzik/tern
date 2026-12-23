@@ -133,6 +133,35 @@ export function registerYouTubeTools({ ctx, tool, workspaceFor, channelFor, requ
     { dimensions: ['country'], metrics: ['views', 'estimatedMinutesWatched', 'averageViewDuration'], sort: '-views' },
   );
 
+  reportTool(
+    'youtube_daily_overview',
+    'YouTube numbers per day',
+    'One row per day between startDate and endDate (both included): views, estimatedMinutesWatched, averageViewDuration (seconds), subscribersGained, subscribersLost, likes, comments, shares.',
+    {
+      dimensions: ['day'],
+      metrics: ['views', 'estimatedMinutesWatched', 'averageViewDuration', 'subscribersGained', 'subscribersLost', 'likes', 'comments', 'shares'],
+      sort: 'day',
+    },
+  );
+  reportTool(
+    'youtube_devices',
+    'YouTube viewers by device',
+    'views and estimatedMinutesWatched per deviceType (MOBILE, DESKTOP, TV, TABLET ...) between startDate and endDate (both included).',
+    { dimensions: ['deviceType'], metrics: ['views', 'estimatedMinutesWatched'], sort: '-views' },
+  );
+  reportTool(
+    'youtube_playback_locations',
+    'Where YouTube videos were played',
+    'views and estimatedMinutesWatched per insightPlaybackLocationType (WATCH, SHORTS_FEED, EMBEDDED, CHANNEL ...) between startDate and endDate (both included).',
+    { dimensions: ['insightPlaybackLocationType'], metrics: ['views', 'estimatedMinutesWatched'], sort: '-views' },
+  );
+  reportTool(
+    'youtube_subscriber_status',
+    'YouTube views by subscribers and others',
+    'views, estimatedMinutesWatched, averageViewDuration (seconds) and averageViewPercentage per subscribedStatus (SUBSCRIBED, UNSUBSCRIBED) between startDate and endDate (both included).',
+    { dimensions: ['subscribedStatus'], metrics: ['views', 'estimatedMinutesWatched', 'averageViewDuration', 'averageViewPercentage'] },
+  );
+
   tool(
     'youtube_list_comments',
     {

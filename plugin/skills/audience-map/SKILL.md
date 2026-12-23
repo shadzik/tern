@@ -1,6 +1,6 @@
 ---
 name: audience-map
-description: Describe who your audience really is, as personas backed line by line by your real data (comments, Google reviews, YouTube age/gender and country through Tern; GA4 location and device and Search Console queries when other connectors provide them), where every claim cites its source and nothing is made up. Use when someone says "who is my audience", "build personas", "who actually follows me", "who am I talking to", "what does my customer look like", or "who should I make content for".
+description: Describe who your audience really is, as personas backed line by line by your real data through the Tern MCP (comments, Google reviews, YouTube age/gender and country, GA4 location and device, Search Console queries), where every claim cites its source and nothing is made up. Use when someone says "who is my audience", "build personas", "who actually follows me", "who am I talking to", "what does my customer look like", or "who should I make content for".
 license: MIT
 ---
 
@@ -31,7 +31,7 @@ Then:
 | YouTube viewers | `youtube_demographics(startDate, endDate)` | age band × gender as % of viewers | signed-in viewers only; channel viewers, not buyers |
 | YouTube countries | `youtube_geo_countries` | views, minutes, avg view duration per country | |
 | Site visitors | `ga4_run_report`, dimensions `["country","city"]`, metrics `["sessions","engagedSessions"]`, rowLimit 100 | sessions and engaged sessions by country / city | data-centre cities (high sessions, near-zero engaged sessions) are bots: drop them |
-| Devices | `ga4_tech` | mobile vs desktop, browser | |
+| Devices | `ga4_tech` (`by: "browser"` for browsers) | mobile vs desktop, browser | |
 | Searches | `gsc_search_analytics`, dimension `query`, rowLimit 500 | the problems and places people type | brand queries tell you little |
 | Local searches | `gbp_search_keywords` | what found the listing | needs GBP |
 | Instagram followers | not available through Tern | | ask for a screenshot of Instagram's audience tab if it matters |

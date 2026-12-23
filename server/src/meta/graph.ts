@@ -72,7 +72,8 @@ export interface GraphClientOptions {
 }
 
 const TRANSIENT_CODES = new Set([1, 2]);
-const RATE_LIMIT_CODES = new Set([4, 17, 32, 613, 80001, 80002]);
+/** Those from 80000 on are limits per ad account, Page or Instagram account. */
+const RATE_LIMIT_CODES = new Set([4, 17, 32, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80006, 80008, 80014]);
 
 export class GraphClient {
   readonly baseUrl: string;

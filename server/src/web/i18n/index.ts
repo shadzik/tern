@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { LABELS, NETWORKS } from '../../networks/types.js';
+import { LABELS, PROVIDERS } from '../../networks/types.js';
 import { humanInZone } from '../../time.js';
 import { parseCookies } from '../cookies.js';
 import { de } from './de.js';
@@ -25,7 +25,7 @@ const HINTS: Array<[string, keyof NonNullable<Texts['stored']>['hint']]> = [
   ['limit reached; try later', 'limit'],
 ];
 const API_ERROR = new RegExp(
-  `^(${NETWORKS.map((n) => LABELS[n]).join('|')}) error(?: ([^:]+))?: ([^]*?)\\.( [^.:]*(?:${HINTS.map(([words]) => words).join('|')})(?:[^.]|\\.(?=\\S))*\\.(?: Check them in the server's settings\\.)?)?$`,
+  `^(${PROVIDERS.map((n) => LABELS[n]).join('|')}) error(?: ([^:]+))?: ([^]*?)\\.( [^.:]*(?:${HINTS.map(([words]) => words).join('|')})(?:[^.]|\\.(?=\\S))*\\.(?: Check them in the server's settings\\.)?)?$`,
 );
 const ADVICE: Array<[string, keyof NonNullable<Texts['stored']>['advice']]> = [
   ['A reel needs 9:16', 'reel'],
@@ -98,7 +98,7 @@ export class Translation {
 
   /** A network's name in this language, from the English one that stored texts use. */
   private networkName(label: string): string {
-    const id = NETWORKS.find((n) => LABELS[n] === label);
+    const id = PROVIDERS.find((n) => LABELS[n] === label);
     return id ? this.t.network[id] : label;
   }
 

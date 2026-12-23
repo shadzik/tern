@@ -4,7 +4,7 @@ import type { MediaRecord } from '../media/store.js';
 import { PlanError, requireReadyMedia } from '../plans/common.js';
 import { parseDateTimeInZone } from '../time.js';
 import { getChannel, listChannels } from './store.js';
-import { LABELS, type Channel, type OtherNetwork } from './types.js';
+import { ACCOUNT_ARGS, LABELS, type Channel, type LoginId, type OtherNetwork } from './types.js';
 import { X_LONG_POST, X_POST, hasLongPosts, xLength } from './x-text.js';
 
 /** The posts Tern can make on networks other than Instagram: their arguments, checks and what an approver has to see. */
@@ -100,27 +100,25 @@ export type OpArgsOf<K extends NetworkOp> = z.infer<(typeof OP_ARGS)[K]>;
 /** A checked step. The account in its args is always filled in before a plan is stored. */
 export type NetworkStep = { [K in NetworkOp]: { id: string; op: K; args: OpArgsOf<K> } }[NetworkOp];
 
-/** Which network an op belongs to, and the argument that names the account. */
-export const OPS: Record<NetworkOp, { network: OtherNetwork; account: string }> = {
-  page_create_post: { network: 'meta_pages', account: 'pageId' },
-  page_publish_video: { network: 'meta_pages', account: 'pageId' },
-  x_create_post: { network: 'x', account: 'xAccountId' },
-  youtube_upload_video: { network: 'youtube', account: 'channelId' },
-  linkedin_create_post: { network: 'linkedin_pages', account: 'organizationId' },
-  linkedin_profile_create_post: { network: 'linkedin_profile', account: 'profileId' },
-  gbp_create_local_post: { network: 'gbp', account: 'locationId' },
+/** Which network an op belongs to. */
+export const OPS: Record<NetworkOp, { network: OtherNetwork }> = {
+  page_create_post: { network: 'meta_pages' },
+  page_publish_video: { network: 'meta_pages' },
+  x_create_post: { network: 'x' },
+  youtube_upload_video: { network: 'youtube' },
+  linkedin_create_post: { network: 'linkedin_pages' },
+  linkedin_profile_create_post: { network: 'linkedin_profile' },
+  gbp_create_local_post: { network: 'gbp' },
 };
 
 export const isNetworkOp = (op: string): op is NetworkOp => Object.hasOwn(OPS, op);
 export const opsOf = (network: OtherNetwork): NetworkOp[] => (Object.keys(OPS) as NetworkOp[]).filter((op) => OPS[op].network === network);
-/** The argument that names an account of this network, e.g. pageId. */
-export const accountArg = (network: OtherNetwork): string => OPS[opsOf(network)[0]!].account;
 
 /** The account a checked step posts to. */
-export const stepAccount = (step: NetworkStep): string => (step.args as Record<string, unknown>)[OPS[step.op].account] as string;
+export const stepAccount = (step: NetworkStep): string => (step.args as Record<string, unknown>)[ACCOUNT_ARGS[OPS[step.op].network]] as string;
 
 /** The channel with this id, or the only one. Several and no id: an error that lists them, so the user can be asked. */
-export function resolveChannel(ctx: AppContext, workspaceId: string, network: OtherNetwork, id: string | undefined): Channel {
+export function resolveChannel(ctx: AppContext, workspaceId: string, network: LoginId, id: string | undefined): Channel {
   const found = id ? getChannel(ctx.db, workspaceId, network, id) : undefined;
   if (found) return found;
   const channels = listChannels(ctx.db, workspaceId, network);
@@ -129,7 +127,7 @@ export function resolveChannel(ctx: AppContext, workspaceId: string, network: Ot
     throw new ConnectionError('not_connected', `${label} is not connected to this workspace yet.`, workspaceId, network);
   }
   if (!id && channels.length === 1) return channels[0]!;
-  const key = accountArg(network);
+  const key = ACCOUNT_ARGS[network];
   const accounts = channels.map((c) => ({ [key]: c.id, name: c.name, ...(c.handle ? { handle: c.handle } : {}) }));
   if (id) throw new PlanError('account_not_found', `${label}: ${id} is not connected to this workspace.`, { accounts });
   throw new PlanError('account_required', `This workspace has several ${label} accounts: pass ${key}.`, { accounts });
@@ -173,6 +171,24 @@ const checkLinkedIn = (ctx: AppContext, c: Channel, a: OpArgsOf<'linkedin_create
   }
 };
 
+/** For new posts and for changes to one, where `text` may be missing. */
+export function checkLocalPost(ctx: AppContext, c: Channel, a: Partial<OpArgsOf<'gbp_create_local_post'>>, role: string): void {
+  if (a.mediaId) {
+    const rec = requireReadyMedia(ctx, c.workspaceId, a.mediaId, 'image', role);
+    checkSize(rec, 5, 'Google', role);
+    if (Math.min(rec.width ?? 250, rec.height ?? 250) < 250 || (rec.byteSize ?? 10_240) < 10_240) {
+      throw new PlanError('image_too_small', `${role}: Google needs a photo of at least 250 px on the short side and 10 KB.`);
+    }
+  }
+  if (a.button?.type === 'CALL' && a.button.url) throw new PlanError('invalid_args', `${role}: a CALL button takes no url.`);
+  if (a.button && a.button.type !== 'CALL' && !a.button.url) throw new PlanError('invalid_args', `${role}: the button needs a url.`);
+  if (a.offer && !a.event) throw new PlanError('invalid_args', `${role}: an offer needs an event with its title and dates.`);
+  if (a.offer && a.button) throw new PlanError('invalid_args', `${role}: Google shows no button on offers; use offer.redeemUrl.`);
+  if (a.event && parseDateTimeInZone(a.event.end, 'UTC') <= parseDateTimeInZone(a.event.start, 'UTC')) {
+    throw new PlanError('invalid_args', `${role}: the event ends before it starts.`);
+  }
+}
+
 const CHECKS: Checks = {
   page_create_post(ctx, c, a, role) {
     if (!a.message?.trim() && !a.link && !a.mediaIds) throw new PlanError('invalid_args', `${role}: give a message, a link or mediaIds.`);
@@ -211,22 +227,7 @@ const CHECKS: Checks = {
   },
   linkedin_create_post: checkLinkedIn,
   linkedin_profile_create_post: checkLinkedIn,
-  gbp_create_local_post(ctx, c, a, role) {
-    if (a.mediaId) {
-      const rec = requireReadyMedia(ctx, c.workspaceId, a.mediaId, 'image', role);
-      checkSize(rec, 5, 'Google', role);
-      if (Math.min(rec.width ?? 250, rec.height ?? 250) < 250 || (rec.byteSize ?? 10_240) < 10_240) {
-        throw new PlanError('image_too_small', `${role}: Google needs a photo of at least 250 px on the short side and 10 KB.`);
-      }
-    }
-    if (a.button?.type === 'CALL' && a.button.url) throw new PlanError('invalid_args', `${role}: a CALL button takes no url.`);
-    if (a.button && a.button.type !== 'CALL' && !a.button.url) throw new PlanError('invalid_args', `${role}: the button needs a url.`);
-    if (a.offer && !a.event) throw new PlanError('invalid_args', `${role}: an offer needs an event with its title and dates.`);
-    if (a.offer && a.button) throw new PlanError('invalid_args', `${role}: Google shows no button on offers; use offer.redeemUrl.`);
-    if (a.event && parseDateTimeInZone(a.event.end, 'UTC') <= parseDateTimeInZone(a.event.start, 'UTC')) {
-      throw new PlanError('invalid_args', `${role}: the event ends before it starts.`);
-    }
-  },
+  gbp_create_local_post: checkLocalPost,
 };
 
 /** Checks one step against the workspace and fills in its account. */
@@ -236,7 +237,8 @@ export function validateNetworkStep(ctx: AppContext, workspaceId: string, id: st
     const problems = parsed.error.issues.map((i) => `${i.path.join('.') || 'args'}: ${i.message}`).join('; ');
     throw new PlanError('invalid_args', `Step ${id} (${op}): ${problems}`);
   }
-  const { network, account } = OPS[op];
+  const { network } = OPS[op];
+  const account = ACCOUNT_ARGS[network];
   const args = parsed.data as Record<string, unknown>;
   const channel = resolveChannel(ctx, workspaceId, network, args[account] as string | undefined);
   (CHECKS[op] as (ctx: AppContext, c: Channel, a: unknown, role: string) => void)(ctx, channel, args, `Step ${id}`);

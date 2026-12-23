@@ -455,6 +455,11 @@ export async function setCommentHidden(graph: GraphClient, token: string, commen
   return r.success === true;
 }
 
+/** Deletes a comment, or a post with everything on it, for good. */
+export async function deleteOnInstagram(graph: GraphClient, token: string, id: string): Promise<boolean> {
+  return (await graph.delete<any>(id, {}, token)).success === true;
+}
+
 export async function getComment(graph: GraphClient, token: string, commentId: string): Promise<any> {
   return graph.get<any>(commentId, { fields: 'id,text,username,timestamp,hidden,media{id},parent_id' }, token);
 }

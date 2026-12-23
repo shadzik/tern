@@ -1,32 +1,21 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { z } from 'zod';
+import type { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { resolveChannel } from '../networks/ops.js';
-import { LABELS, type Channel, type NetworkId, type OtherNetwork } from '../networks/types.js';
+import { LABELS, type Channel, type LoginId, type NetworkId } from '../networks/types.js';
 import type { PlanExecutor } from '../plans/executor.js';
 import { networkOf, validateStep, type Plan, type PlanService } from '../plans/service.js';
 import { getRole, getWorkspace, listMemberships } from '../repo.js';
 import { ToolError, ok, run, type Caller } from './util.js';
+
+export * from './args.js';
 
 export interface ToolDeps {
   ctx: AppContext;
   plans: PlanService;
   executor: PlanExecutor;
 }
-
-export const workspaceIdArg = z.string().optional().describe('Workspace id from tern_list_workspaces. Defaults to the workspace chosen at sign-in.');
-export const confirmArg = z
-  .boolean()
-  .optional()
-  .describe('Must be true. Pass it only after the user approved this exact action in the conversation.');
-export const dateArg = (what: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, `${what} must be YYYY-MM-DD`);
-export const rowLimitArg = (max: number, standard: number) =>
-  z.number().int().min(1).max(max).optional().describe(`Default ${standard}, max ${max}.`);
-
-export const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
-export const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
-export const LOCAL_WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
 /** What the tools of all networks share: who is calling, what they may do, and publishing right away. */
 export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
@@ -53,8 +42,8 @@ export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
     return wsId;
   };
 
-  /** The Page, profile or channel to work with. */
-  const channelFor = (workspaceId: string | undefined, network: OtherNetwork, id: string | undefined): Channel =>
+  /** The Page, profile, channel, ad account or site to work with. */
+  const channelFor = (workspaceId: string | undefined, network: LoginId, id: string | undefined): Channel =>
     resolveChannel(ctx, workspaceFor(workspaceId), network, id);
 
   /** Publishing directly skips the owner's approval, so it takes an owner, or a workspace that doesn't ask for approval. */
@@ -66,12 +55,14 @@ export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
     );
   };
 
-  const requireConfirm = (confirm: boolean | undefined, what: string) => {
+  /** Ads, live websites and deletions cost money or can't be undone, so they take an owner in every workspace. */
+  const requireOwner = (wsId: string, what: string) => {
+    if (getRole(ctx.db, wsId, caller.userId) !== 'owner') throw new ToolError('owner_required', `${what}: only a workspace owner can do this.`);
+  };
+
+  const requireConfirm = (confirm: boolean | undefined, what: string, why = 'is public. Show the user the exact content') => {
     if (confirm !== true) {
-      throw new ToolError(
-        'confirmation_required',
-        `${what} is public. Show the user the exact content, get an explicit yes, then call again with confirm: true.`,
-      );
+      throw new ToolError('confirmation_required', `${what} ${why}, get an explicit yes, then call again with confirm: true.`);
     }
   };
 
@@ -142,7 +133,7 @@ export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
   const audit = (channel: Channel, action: string, detail: Record<string, unknown>) =>
     ctx.db.audit(channel.workspaceId, caller.userId, `${channel.network}.${action}`, { account: channel.id, ...detail });
 
-  return { ctx, plans, tool, workspaces, workspaceFor, channelFor, requireConfirm, publishNow, publishResult, audit };
+  return { ctx, plans, tool, workspaces, workspaceFor, channelFor, requirePublisher, requireOwner, requireConfirm, publishNow, publishResult, audit };
 }
 
 export type Kit = ReturnType<typeof createKit>;

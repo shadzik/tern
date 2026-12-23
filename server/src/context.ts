@@ -3,12 +3,12 @@ import type { Config } from './config.js';
 import { Keyring } from './crypto.js';
 import { Db, makePrivate } from './db.js';
 import { createLogger, type Logger } from './log.js';
-import type { downloadPublicFile } from './media/download.js';
+import { downloadPublicFile, publicFetch } from './media/download.js';
 import { MediaStore } from './media/store.js';
 import { GraphClient, MetaApiError } from './meta/graph.js';
 import { ProductTypeCache } from './meta/instagram.js';
 import { MetaOAuth } from './meta/oauth.js';
-import type { NetworkId } from './networks/types.js';
+import type { ProviderId } from './networks/types.js';
 import { getConnection, markConnectionStatus, type IgAccount } from './repo.js';
 
 export interface AppContext {
@@ -18,6 +18,9 @@ export interface AppContext {
   log: Logger;
   /** Used for every call to a network, so tests can answer in its place. */
   fetch: typeof fetch;
+  /** The same for addresses that a user typed in, such as a WordPress site: it only reaches the public internet. */
+  publicFetch: typeof fetch;
+  download: typeof downloadPublicFile;
   graph: GraphClient;
   metaOAuth: MetaOAuth;
   media: MediaStore;
@@ -46,6 +49,8 @@ export function createContext(
     keys,
     log,
     fetch: opts.fetchImpl ?? fetch,
+    publicFetch: opts.fetchImpl ?? (cfg.allowPrivateMediaUrls ? fetch : publicFetch),
+    download: opts.downloadImpl ?? downloadPublicFile,
     graph,
     metaOAuth: new MetaOAuth(cfg, graph),
     media: new MediaStore(cfg, db, keys, log, opts.downloadImpl),
@@ -59,7 +64,7 @@ export class ConnectionError extends Error {
     message: string,
     /** The workspace the account belongs to, which need not be the one chosen at sign-in. */
     readonly workspaceId: string,
-    readonly network: NetworkId = 'meta_ig',
+    readonly network: ProviderId = 'meta_ig',
   ) {
     super(message);
     this.name = 'ConnectionError';

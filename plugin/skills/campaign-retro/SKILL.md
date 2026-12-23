@@ -1,6 +1,6 @@
 ---
 name: campaign-retro
-description: Look back at a finished campaign or launch using everything you can pull for its date window (posts and their numbers on Instagram, Facebook, X, LinkedIn and YouTube through Tern; GA4 sessions, landing pages, UTM campaigns and Meta ads insights when other connectors provide them) and decide what to repeat, change and stop. Use when asked to "run a retro", "was the launch worth it", "postmortem this campaign", "should we do this again", or "how did the promo do".
+description: Look back at a finished campaign or launch using everything Tern can pull for its date window (posts and their numbers on Instagram, Facebook, X, LinkedIn and YouTube; GA4 sessions, landing pages and UTM campaigns; Meta ads insights when this connection can read them) and decide what to repeat, change and stop. Use when asked to "run a retro", "was the launch worth it", "postmortem this campaign", "should we do this again", or "how did the promo do".
 license: MIT
 ---
 
@@ -13,7 +13,7 @@ Takes a campaign that has ended and turns it into a short list of repeat / chang
 Follow the settings, scope and capability rules in `rules.md` (in this skill's folder) ("How every skill talks to the user"). In short:
 - Read `brand/settings.md` (or your memory of the user's Tern settings) first: workspace, accounts, default platforms, output mode. Ask only what's missing and save the answers.
 - Scope is the platforms the user names; otherwise the default from settings; otherwise ask once, listing connected platforms plus "All connected". A platform with nothing in the window gets one line, never an empty table.
-- **Meta ads capability check**: include paid results only if this session has Meta ads read tools (`meta_list_campaigns`, `meta_campaign_insights`) and `tern_list_connections` shows `meta` connected. Otherwise run organic + GA4 only and say "Paid ads not included: this connection can't read Meta ads."
+- **Meta ads capability check**: include paid results only if this session has Meta ads read tools (`meta_list_campaigns`, `meta_campaign_insights`) and `tern_list_connections` shows `meta_ads` connected. Otherwise run organic + GA4 only and say "Paid ads not included: this connection can't read Meta ads."
 
 If a `campaigns/*.md` brief from `campaign-plan` exists for this campaign, read the goal, target, dates and UTM names from it and ask only what it doesn't answer.
 
@@ -43,7 +43,7 @@ Windows: **campaign** = start to end + 7 days of tail. **Baseline** = the same n
 **Paid (only if the capability check passed)**
 - `meta_list_campaigns` to find the campaign by name; `meta_campaign_insights` with fields `["spend","impressions","reach","clicks","ctr","cpc","actions"]`. `actions` is a list of `{action_type, value}`: pull out `landing_page_view`, `link_click`, and the conversion type the campaign optimised for (e.g. `complete_registration`, `purchase`, `lead`).
 
-**Sales / signups** live outside Tern unless Shopify is connected (then `shopify_list_orders`, if it's in the tool list). Ask for the count if needed. If a call returns `ok: false`, list it under "missing" and go on.
+**Sales / signups** live outside Tern unless Shopify is connected (then `shopify_list_orders`: each order carries the source and UTM tags of the visits before it; usually only the last 60 days). Ask for the count if needed. If a call returns `ok: false`, list it under "missing" and go on.
 
 ## 2. Reconstruct
 

@@ -4,8 +4,8 @@ import { newId } from '../crypto.js';
 import { MEDIA_LIMITS, type MediaRecord } from '../media/store.js';
 import { captionProblems } from '../meta/publish.js';
 import { isConfigured } from '../networks/index.js';
-import { OPS, accountArg, describeStep, isNetworkOp, opsOf, stepAccount, validateNetworkStep, type NetworkStep } from '../networks/ops.js';
-import { LABELS, NETWORKS, SOURCES, type NetworkId } from '../networks/types.js';
+import { OPS, describeStep, isNetworkOp, opsOf, stepAccount, validateNetworkStep, type NetworkStep } from '../networks/ops.js';
+import { ACCOUNT_ARGS, LABELS, NETWORKS, SOURCES, type NetworkId } from '../networks/types.js';
 import { getIgAccount, getRole, getWorkspace, listIgAccounts, type IgAccount } from '../repo.js';
 import { formatInZone, humanInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
 import { PlanError, requireReadyMedia } from './common.js';
@@ -614,7 +614,7 @@ export function planView(ctx: AppContext, p: Plan): Record<string, unknown> {
     steps: p.steps.map((s) =>
       isIgStep(s)
         ? { id: s.id, op: s.op, igAccountId: s.args.igAccountId, caption: s.args.caption ?? null }
-        : { id: s.id, op: s.op, [accountArg(OPS[s.op].network)]: stepAccount(s), ...stepText(s) },
+        : { id: s.id, op: s.op, [ACCOUNT_ARGS[OPS[s.op].network]]: stepAccount(s), ...stepText(s) },
     ),
   };
   if (p.status === 'pending_approval') v['approveUrl'] = approveUrl(ctx, p.id);

@@ -166,7 +166,10 @@ describe('logging in at a network', () => {
       expect([s, (await fetch(`${t.base}/app/w/${t.a}/connect/${s}`, { redirect: 'manual', headers: { cookie } })).status]).toEqual([s, 500]);
     }
     const call = await t.tools(t.owner.id);
-    expect(await call('tern_list_connections')).toMatchObject({ notConnected: ['meta_pages'], notAvailable: ['x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp'] });
+    expect(await call('tern_list_connections')).toMatchObject({
+      notConnected: ['meta_pages', 'chatgpt_ads', 'wordpress', 'shopify', 'github', 'vercel'],
+      notAvailable: ['x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp', 'ga4', 'gsc', 'gtm', 'sheets', 'meta_ads', 'google_ads', 'linkedin_ads', 'x_ads'],
+    });
     expect((await call('channel_submit_plan', { provider: 'x', steps: [{ op: 'x_create_post', args: { text: 'x' } }], publishAt: '2027-01-01T10:00', timeZone: 'UTC' })).error).toBe('provider_not_supported');
   });
 });
@@ -547,6 +550,75 @@ describe('posting', () => {
     t.ctx.db.run('UPDATE media SET byte_size = ? WHERE id = ?', 301 * 1024 * 1024, big.rec.id);
     expect(await submit('meta_ig', 'ig_publish_reel', { igAccountId: IG_A, mediaId: big.rec.id })).toBe('file_too_big');
     expect(await submit('meta_pages', 'page_publish_video', { mediaId: big.rec.id })).toBeUndefined();
+  });
+});
+
+describe('changing and deleting what is out', () => {
+  it('deletes and edits only after a yes, and lets only owners take posts away', async () => {
+    const { t, net, call } = await start({ connect: ['meta_pages', 'linkedin_pages', 'gbp'], env: { INSTAGRAM_DELETE_POSTS: 'true' } });
+    const member = await t.tools(t.member.id);
+    const changes: string[] = [];
+    const v4 = 'mybusiness.googleapis.com/v4/accounts/11/locations/22';
+    t.meta.state.override = (c) => {
+      if (/^(700_80|1790)/.test(c.path) && (c.method === 'DELETE' || (c.method === 'POST' && c.params['message']))) {
+        changes.push(`${c.method} ${c.path} ${c.params['message'] ?? ''}`.trim());
+        return c.params['access_token'] === (c.path.startsWith('700') ? 'PAGE' : 'token') ? json({ success: true }) : json({ error: { code: 190, message: 'token' } }, 400);
+      }
+      return net.facebook(c);
+    };
+    net.state.override = (c) => {
+      if (c.method !== 'DELETE' && c.method !== 'PATCH') return undefined;
+      changes.push(`${c.method} ${decodeURIComponent(c.at)}`);
+      if (c.method === 'PATCH') return json({ name: 'accounts/11/locations/22/localPosts/33', state: 'PROCESSING', summary: c.json.summary, topicType: 'STANDARD' });
+      return c.at.startsWith('api.linkedin.com') ? new Response(null, { status: c.headers.get('x-restli-method') === 'DELETE' ? 204 : 400 }) : json({});
+    };
+    const urn = 'urn:li:share:1';
+    const cases: Array<[string, Record<string, unknown>, 'owner' | 'publisher' | 'anyone', string]> = [
+      ['meta_ig_delete_comment', { igAccountId: IG_A, commentId: '17901' }, 'anyone', 'DELETE 17901'],
+      ['meta_ig_delete_media', { igAccountId: IG_A, mediaId: '17902' }, 'owner', 'DELETE 17902'],
+      ['meta_page_delete_comment', { commentId: '700_801_5' }, 'anyone', 'DELETE 700_801_5'],
+      ['meta_page_update_post', { postId: '700_801', message: 'Better' }, 'publisher', 'POST 700_801 Better'],
+      ['meta_page_delete_post', { postId: '700_801' }, 'owner', 'DELETE 700_801'],
+      ['linkedin_page_delete_post', { postId: urn }, 'owner', `DELETE api.linkedin.com/rest/posts/${urn}`],
+      ['gbp_delete_review_reply', { reviewId: 'rev-1' }, 'anyone', `DELETE ${v4}/reviews/rev-1/reply`],
+      ['gbp_update_local_post', { postId: '33', text: 'New' }, 'publisher', `PATCH ${v4}/localPosts/33`],
+      ['gbp_delete_local_post', { postId: '33' }, 'owner', `DELETE ${v4}/localPosts/33`],
+    ];
+    for (const [tool, args, who, did] of cases) {
+      expect([tool, (await call(tool, args)).error, changes]).toEqual([tool, 'confirmation_required', []]);
+      const theirs = await member(tool, { ...args, confirm: true });
+      expect([tool, theirs.error]).toEqual([tool, who === 'anyone' ? undefined : 'owner_required']);
+      expect(changes.splice(0)).toEqual(who === 'anyone' ? [did] : []);
+      ok(await call(tool, { ...args, confirm: true }));
+      expect(changes.splice(0)).toEqual([did]);
+    }
+    // Auto-approval is about publishing. It never lets a member delete a post.
+    t.ctx.db.run('UPDATE workspaces SET auto_approve = 1');
+    for (const [tool, args, who] of cases) {
+      expect([tool, (await member(tool, { ...args, confirm: true })).error]).toEqual([tool, who === 'owner' ? 'owner_required' : undefined]);
+    }
+    expect((await call('gbp_update_local_post', { postId: '33', confirm: true })).error).toBe('invalid_argument');
+    expect(net.state.calls.filter((c) => c.method === 'PATCH').map((c) => [c.query['updateMask'], c.json])).toEqual(Array(2).fill(['summary', { summary: 'New' }]));
+  });
+
+  it('reads the profile of a business and the rest of the YouTube reports', async () => {
+    const { net, call } = await start({ connect: ['gbp', 'youtube'] });
+    net.state.override = (c) =>
+      c.at.endsWith('/v1/locations/22') && c.query['readMask']
+        ? json({
+            title: 'Tennis Hall', phoneNumbers: { primaryPhone: '+43 1' }, storefrontAddress: { addressLines: ['Court Street 1'], postalCode: '4020', locality: 'Linz', regionCode: 'AT' },
+            regularHours: { periods: [{ openDay: 'MONDAY', openTime: { hours: 9 }, closeDay: 'MONDAY', closeTime: { hours: 18, minutes: 30 } }] },
+            specialHours: { specialHourPeriods: [{ startDate: { year: 2026, month: 12, day: 24 }, closed: true }] }, metadata: { newReviewUri: 'https://g.example/r', hasVoiceOfMerchant: true },
+          })
+        : undefined;
+    expect(ok(await call('gbp_location_details'))).toMatchObject({
+      locationId: '22', phone: '+43 1', address: 'Court Street 1, 4020, Linz, AT', hours: [{ day: 'MONDAY', opens: '09:00', closes: '18:30' }], specialHours: [{ date: '2026-12-24', closed: true }], reviewUrl: 'https://g.example/r', verified: true,
+    });
+    const reports = { youtube_daily_overview: 'day', youtube_devices: 'deviceType', youtube_playback_locations: 'insightPlaybackLocationType', youtube_subscriber_status: 'subscribedStatus' };
+    for (const [tool, dimension] of Object.entries(reports)) {
+      const { rows } = ok(await call(tool, { startDate: '2026-12-01', endDate: '2026-12-07' }));
+      expect([tool, Object.keys(rows[0])[0]]).toEqual([tool, dimension]);
+    }
   });
 });
 

@@ -26,8 +26,20 @@ export const PAGE_SCOPES = [
   'business_management',
 ] as const;
 
-export function buildLoginUrl(cfg: Config, state: string, network: 'meta_ig' | 'meta_pages' = 'meta_ig'): string {
-  const configId = network === 'meta_ig' ? cfg.meta.loginConfigId : cfg.meta.pagesLoginConfigId;
+/** Permissions for Meta Ads. The Page ones are for the Pages that ads appear under. */
+export const ADS_SCOPES = ['ads_read', 'ads_management', 'pages_show_list', 'pages_read_engagement', 'business_management'] as const;
+
+export type MetaLogin = 'meta_ig' | 'meta_pages' | 'meta_ads';
+
+export const metaScopes = (cfg: Config, login: MetaLogin): string[] =>
+  login === 'meta_ads'
+    ? [...ADS_SCOPES]
+    : login === 'meta_pages'
+      ? [...PAGE_SCOPES]
+      : [...REQUIRED_SCOPES, ...(cfg.meta.deletePosts ? ['instagram_manage_contents'] : [])];
+
+export function buildLoginUrl(cfg: Config, state: string, login: MetaLogin = 'meta_ig'): string {
+  const configId = { meta_ig: cfg.meta.loginConfigId, meta_pages: cfg.meta.pagesLoginConfigId, meta_ads: cfg.meta.adsLoginConfigId }[login];
   const u = new URL(`${cfg.meta.dialogBaseUrl}/${cfg.meta.graphVersion}/dialog/oauth`);
   u.searchParams.set('client_id', cfg.meta.appId);
   u.searchParams.set('redirect_uri', cfg.meta.redirectUri);
@@ -37,7 +49,7 @@ export function buildLoginUrl(cfg: Config, state: string, network: 'meta_ig' | '
     // Facebook Login for Business: the configuration defines the permissions.
     u.searchParams.set('config_id', configId);
   } else {
-    u.searchParams.set('scope', (network === 'meta_ig' ? REQUIRED_SCOPES : PAGE_SCOPES).join(','));
+    u.searchParams.set('scope', metaScopes(cfg, login).join(','));
   }
   return u.toString();
 }

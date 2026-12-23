@@ -42,6 +42,19 @@ export const en = {
     linkedin_pages: 'LinkedIn Page',
     linkedin_profile: 'LinkedIn profile',
     gbp: 'Google Business Profile',
+    ga4: 'Google Analytics',
+    gsc: 'Google Search Console',
+    gtm: 'Google Tag Manager',
+    sheets: 'Google Sheets',
+    meta_ads: 'Meta Ads',
+    google_ads: 'Google Ads',
+    linkedin_ads: 'LinkedIn Ads',
+    x_ads: 'X Ads',
+    chatgpt_ads: 'ChatGPT Ads',
+    wordpress: 'WordPress',
+    shopify: 'Shopify',
+    github: 'GitHub',
+    vercel: 'Vercel',
   },
   postType: {
     ig_publish_reel: 'Instagram reel',
@@ -63,6 +76,7 @@ export const en = {
   /** Shown once after an action, picked by the ?msg= in the address. */
   done: {
     connected: 'Account connected.',
+    connected_service: 'Connected. Your AI app gets the new tools when it loads its tools again: in Claude Code with /mcp, in other apps in a new conversation.',
     connected_no_ig:
       'Connected to Meta, but none of the Pages you picked has an Instagram professional account linked. Link the account to a Facebook Page in Instagram settings, then reconnect.',
     connected_missing_scopes: 'Connected, but some permissions were not granted. Reconnect and keep every permission switched on.',
@@ -102,6 +116,8 @@ export const en = {
 
     accounts: 'Accounts',
     connectShort: 'Connect',
+    group: { posts: 'Social networks', numbers: 'Numbers', ads: 'Ads', websites: 'Websites' },
+    more: (n: number) => `and ${n} more`,
     notConnected: 'Not connected yet.',
     noInstagram: "No Instagram professional account found on this login's Pages.",
     noAccount: 'Another login uses its accounts now. You can disconnect this one.',
@@ -130,7 +146,7 @@ export const en = {
     settings: 'Settings',
     autoApprove: 'Auto-approve posts scheduled from chat',
     autoApproveHelp:
-      'Off (recommended): every scheduled post waits for an owner to approve it here, and only owners can publish directly from chat. On: members can do both without an owner. Posts published directly from chat always need an explicit yes in the conversation.',
+      'Off (recommended): every scheduled post waits for an owner to approve it here, and only owners can publish directly from chat. On: members can do both without an owner. Posts published directly from chat always need an explicit yes in the conversation. Ads, published website content and deleting posts are not part of this: they always need an owner.',
     save: 'Save',
     autoApproveIs: (on: boolean) => `Auto-approve: ${on ? 'on' : 'off'}`,
 
@@ -203,7 +219,7 @@ export const en = {
     title: 'Allow access',
     question: (app: string | null) => `Allow ${app ?? 'an app'} to use Tern?`,
     scope:
-      'It will be able to read the posts, numbers and comments of your connected accounts, upload media, and, when you confirm in the conversation, reply to comments and reviews and, where you are an owner, publish. Scheduled posts still wait for approval here unless auto-approve is on.',
+      'It will be able to read everything that is connected, such as posts, numbers, comments, ads, spreadsheets, orders and websites. It can upload media and save drafts. When you confirm in the conversation, it can also change things there, such as replying to comments and reviews. Publishing, deleting posts, and changing ads or published website content work only where you are an owner. Scheduled posts still wait for approval here unless auto-approve is on.',
     returnTo: (host: Raw) => html`After you allow, you return to ${host}. Only continue if you started this from your own AI app.`,
     workspace: 'Workspace',
     onlyThis: 'The app can use only this workspace, unless you tick the box.',
@@ -237,6 +253,14 @@ export const en = {
       linkedin_pages: 'This LinkedIn account is not an administrator of any company Page. Ask an administrator of the Page for that role, then connect again.',
       linkedin_profile: 'LinkedIn did not say whose profile this is. Connect again.',
       gbp: 'This Google account manages no business location. Connect again with the account that manages your Business Profile.',
+      ga4: 'This Google account has access to no Google Analytics property. Connect again with an account that has.',
+      gsc: 'This Google account has access to no website in Search Console. Connect again with an account that has.',
+      gtm: 'This Google account has access to no Tag Manager container. Connect again with an account that has.',
+      sheets: 'Google did not say which account this is. Connect again.',
+      meta_ads: 'This Facebook account has access to no ad account. Connect again with an account that has, or ask for access in the Meta Business Suite.',
+      google_ads: 'This Google account has access to no active Google Ads account. Connect again with an account that has.',
+      linkedin_ads: 'This LinkedIn account has a role in no ad account. Ask for one in the Campaign Manager, then connect again.',
+      x_ads: 'This X account has access to no ad account. Open ads.x.com once to set one up, or ask for access to an existing one.',
     },
     linkExpired: 'Link expired',
     linkExpiredHelp: 'This connection attempt expired or was started by someone else. Start again from the workspace page.',
@@ -259,6 +283,37 @@ export const en = {
     changeClosed: (status: string) => `This change request is no longer open. Its status is now “${status}”.`,
     timePassed: (when: string) => `The proposed time has already passed, so the post was not moved. It is still scheduled for ${when}. Ask for a new time.`,
     postMovedOn: (status: string) => `The change was not applied, because the post's status is now “${status}”.`,
+  },
+
+  /** The form for services that are connected with a key. */
+  keys: {
+    stored: 'Tern tries this out before it stores it encrypted. AI apps never see it.',
+    cancel: 'Cancel',
+    fillIn: 'Fill in every field.',
+    odd: "This can't be right: it contains characters that never appear there. Copy it again.",
+    noAccount: 'This works, but it gives access to no account.',
+    refused: (network: string, reason: string) => `That did not work. ${network} says: ${reason}`,
+    noAnswer: (network: string) => `${network} can't be reached right now. Try again in a few minutes.`,
+    problem: {
+      address: 'Enter the address of the website, such as example.com.',
+      no_api: 'WordPress does not answer at this address. Check that the address is right, that it works with https, and that no security plugin blocks the REST API.',
+      user: 'Check the user name. It is the one you sign in to WordPress with.',
+      shop: 'Check the shop address and the client ID. The address looks like my-shop.myshopify.com.',
+    },
+    help: {
+      chatgpt_ads: html`Create an Advertiser API key in the <a href="https://ads.openai.com/settings" rel="noreferrer">settings of your Ads Manager</a>. Each key belongs to one ad account.`,
+      wordpress: html`In WordPress, open Users > Profile and add an application password named Tern. It is not the password you sign in with. Tern can then do what this user may do; the role Editor is enough.`,
+      shopify: html`In the <a href="https://dev.shopify.com/dashboard" rel="noreferrer">Shopify Dev Dashboard</a>, create an app, give it the access scopes below and install it in your shop. App and shop must belong to the same Shopify organization.<br><span class="mono">read_products, write_products, read_inventory, write_inventory, read_locations, read_orders, read_customers</span>`,
+      github: html`Create a <a href="https://github.com/settings/personal-access-tokens/new" rel="noreferrer">fine-grained token</a> for the repositories of your website, with read and write access to Contents and Pull requests. Tern proposes changes as pull requests and never merges them.`,
+      vercel: html`Create a <a href="https://vercel.com/account/settings/tokens" rel="noreferrer">token at Vercel</a> for the team that your website belongs to.`,
+    },
+    field: {
+      chatgpt_ads: { key: 'API key' },
+      wordpress: { site: 'Address of the website', user: 'User name', password: 'Application password' },
+      shopify: { shop: 'Shop address', clientId: 'Client ID', clientSecret: 'Client secret' },
+      github: { token: 'Token' },
+      vercel: { token: 'Token' },
+    },
   },
 
   /** Problems that Tern writes into its database in English; `i18n/index.ts` recognizes them. */

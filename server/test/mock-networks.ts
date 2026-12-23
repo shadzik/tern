@@ -31,6 +31,25 @@ export interface Call {
   bytes: Uint8Array | undefined;
 }
 
+/** A request in a form that is easy to look at. */
+export function toCall(url: URL, init: RequestInit): Call {
+  const { body } = init;
+  const text = typeof body === 'string' ? body : '';
+  const headers = new Headers(init.headers);
+  const type = headers.get('content-type') ?? '';
+  return {
+    method: init.method ?? 'GET',
+    url,
+    at: `${url.hostname}${url.pathname}`,
+    headers,
+    query: Object.fromEntries(url.searchParams),
+    json: type.startsWith('application/json') ? JSON.parse(text) : undefined,
+    form: type.startsWith('application/x-www-form-urlencoded') ? Object.fromEntries(new URLSearchParams(text)) : {},
+    multipart: body instanceof FormData ? body : undefined,
+    bytes: body instanceof Uint8Array ? body : undefined,
+  };
+}
+
 const GOOGLE_YT = ['youtube.readonly', 'youtube.upload', 'youtube.force-ssl', 'yt-analytics.readonly'].map((s) => `https://www.googleapis.com/auth/${s}`);
 const only = (o: Record<string, unknown>, allowed: string[]) => Object.keys(o).filter((k) => !allowed.includes(k));
 
@@ -367,21 +386,7 @@ export function fakeNetworks() {
   };
 
   const net: NetHandler = async (url, init) => {
-    const body = init.body;
-    const text = typeof body === 'string' ? body : '';
-    const headers = new Headers(init.headers);
-    const type = headers.get('content-type') ?? '';
-    const call: Call = {
-      method: init.method ?? 'GET',
-      url,
-      at: `${url.hostname}${url.pathname}`,
-      headers,
-      query: Object.fromEntries(url.searchParams),
-      json: type.startsWith('application/json') ? JSON.parse(text) : undefined,
-      form: type.startsWith('application/x-www-form-urlencoded') ? Object.fromEntries(new URLSearchParams(text)) : {},
-      multipart: body instanceof FormData ? body : undefined,
-      bytes: body instanceof Uint8Array ? body : undefined,
-    };
+    const call = toCall(url, init);
     state.calls.push(call);
     if (init.redirect !== 'manual') throw new Error(`redirects are followed at ${call.at}`);
     const own = (await state.override?.(call)) ?? tokens(call);
@@ -391,7 +396,7 @@ export function fakeNetworks() {
       : url.hostname === 'www.googleapis.com' || url.hostname === 'youtubeanalytics.googleapis.com' ? youtube(call)
       : url.hostname.endsWith('.googleapis.com') ? business(call)
       : url.hostname.endsWith('linkedin.com') ? linkedIn(call)
-      : url.hostname === 'rupload.facebook.com' ? (call.at.endsWith('/video-upload/v27.0/70900') && headers.get('authorization') === 'OAuth PAGE' && headers.get('file_url') ? json({ success: true }) : json({ debug_info: { type: 'ProcessingFailedError', message: 'Request processing failed' } }, 400))
+      : url.hostname === 'rupload.facebook.com' ? (call.at.endsWith('/video-upload/v27.0/70900') && call.headers.get('authorization') === 'OAuth PAGE' && call.headers.get('file_url') ? json({ success: true }) : json({ debug_info: { type: 'ProcessingFailedError', message: 'Request processing failed' } }, 400))
       : undefined;
     if (!answer) throw new Error(`unexpected call: ${call.method} ${url}`);
     return answer;

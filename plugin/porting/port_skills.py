@@ -7,7 +7,6 @@ import sys
 SRC = pathlib.Path(sys.argv[1])
 DST = pathlib.Path(sys.argv[2])
 RULES = pathlib.Path(sys.argv[3]).read_text()
-DROP = {"linkedin-post", "search-and-social"}
 # Written for Tern, not taken from upstream: kept, only their copy of the rules is renewed.
 OWN = {"reel-editor"}
 
@@ -53,8 +52,6 @@ TOOL_RENAMES = {
 
 stats = {"files": 0, "skills": 0}
 for skill in sorted(p for p in SRC.iterdir() if p.is_dir()):
-    if skill.name in DROP:
-        continue
     if skill.name in OWN:
         raise SystemExit(f"{skill.name}: upstream now has a skill with the name of one of ours")
     out = DST / skill.name

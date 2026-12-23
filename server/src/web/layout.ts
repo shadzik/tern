@@ -29,7 +29,7 @@ button,.btn{display:inline-block;font:inherit;font-weight:600;line-height:1.4;wh
 button:hover,.btn:hover{background:var(--sea-dark);border-color:var(--sea-dark);color:#fff}
 button.secondary,.btn.secondary{background:var(--card);border-color:#b9c8d2;color:var(--ink)}button.secondary:hover,.btn.secondary:hover{background:var(--bg);border-color:#8fa4b1;color:var(--ink)}
 button.slim,.btn.slim{padding:5px 13px;font-size:14px}
-input[type=email],input[type=password],select{font:inherit;padding:10px 12px;border:1px solid #b9c8d2;border-radius:9px;width:100%;background:#fff;color:var(--ink)}
+input[type=email],input[type=password],input[type=text],select{font:inherit;padding:10px 12px;border:1px solid #b9c8d2;border-radius:9px;width:100%;background:#fff;color:var(--ink)}
 select{appearance:none;padding-right:40px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2353646f' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center}select+p{margin-top:8px}
 label{display:block;margin:16px 0 6px;font-weight:600}
 label.check{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;font-weight:600}label.check input{width:18px;height:18px;margin:3px 0 0;flex:none;accent-color:var(--sea)}
@@ -50,6 +50,7 @@ label.check{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;font-we
 .actions{position:sticky;bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;box-shadow:0 8px 28px rgba(20,32,43,.14)}.actions form{margin:0}
 .times{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;margin:0}.times dt{color:var(--muted)}.times dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .account+.account{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+details+details{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}summary{font-weight:600;cursor:pointer}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 8px 8px 0;border-bottom:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}tr:last-child td{border-bottom:0}th{font-size:14px;color:var(--muted);font-weight:600}td:last-child,th:last-child{padding-right:0;text-align:right}td form{margin:0}
 .center main{max-width:560px;flex:1;display:flex;flex-direction:column;justify-content:center}.center .card{padding:32px}.center h1{font-size:25px;margin:18px 0 14px}
 .split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:100vh}

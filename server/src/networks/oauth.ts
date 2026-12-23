@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import type { Config, OAuthApp } from '../config.js';
-import { ApiError, callApi } from './http.js';
-import { LABELS, type OtherNetwork, type Tokens } from './types.js';
+import { ApiError, callApi, type ApiResponse } from './http.js';
+import { LABELS, type KeyService, type LoginId, type Tokens } from './types.js';
 
-/** The networks whose login follows plain OAuth 2.0. Facebook's differs and lives in facebook.ts. */
-type PlainNetwork = Exclude<OtherNetwork, 'meta_pages'>;
+/** Whatever has a login page that follows plain OAuth 2.0. Meta's differs and lives in facebook.ts. */
+export type PlainNetwork = Exclude<LoginId, 'meta_pages' | 'meta_ads' | KeyService>;
 
 const GOOGLE = {
   authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -13,6 +13,10 @@ const GOOGLE = {
   // Without both of these Google gives no refresh token, and the connection would end after an hour.
   extra: { access_type: 'offline', prompt: 'consent' },
 };
+const google = (...scopes: string[]) => scopes.map((s) => `https://www.googleapis.com/auth/${s}`);
+/** Only YouTube and Business Profile say whose login it is. The others need these two to tell. */
+const WHO = ['openid', ...google('userinfo.email')];
+const X = { authorizeUrl: 'https://x.com/i/oauth2/authorize', tokenUrl: 'https://api.x.com/2/oauth2/token', callback: 'x', extra: {}, pkce: true, basic: true };
 const LINKEDIN = {
   authorizeUrl: 'https://www.linkedin.com/oauth/v2/authorization',
   tokenUrl: 'https://www.linkedin.com/oauth/v2/accessToken',
@@ -22,33 +26,38 @@ const LINKEDIN = {
 
 const LOGINS: Record<
   PlainNetwork,
-  { app: (cfg: Config) => OAuthApp; scopes: string[]; authorizeUrl: string; tokenUrl: string; callback: string; extra: Record<string, string>; pkce?: boolean }
+  { app: (cfg: Config) => OAuthApp; scopes: string[]; authorizeUrl: string; tokenUrl: string; callback: string; extra: Record<string, string>; pkce?: boolean; basic?: boolean }
 > = {
   x: {
     app: (cfg) => cfg.x,
     scopes: ['tweet.read', 'tweet.write', 'tweet.moderate.write', 'users.read', 'media', 'offline.access'],
-    authorizeUrl: 'https://x.com/i/oauth2/authorize',
-    tokenUrl: 'https://api.x.com/2/oauth2/token',
-    callback: 'x',
-    extra: {},
-    pkce: true,
+    ...X,
   },
+  x_ads: { app: (cfg) => cfg.xAds, scopes: ['ads.read', 'ads.write', 'tweet.read', 'users.read', 'offline.access'], ...X },
   youtube: {
     app: (cfg) => cfg.google,
-    scopes: ['youtube.readonly', 'youtube.upload', 'youtube.force-ssl', 'yt-analytics.readonly'].map((s) => `https://www.googleapis.com/auth/${s}`),
+    scopes: google('youtube.readonly', 'youtube.upload', 'youtube.force-ssl', 'yt-analytics.readonly'),
     ...GOOGLE,
   },
-  gbp: { app: (cfg) => cfg.google, scopes: ['https://www.googleapis.com/auth/business.manage'], ...GOOGLE },
+  gbp: { app: (cfg) => cfg.google, scopes: google('business.manage'), ...GOOGLE },
+  ga4: { app: (cfg) => cfg.google, scopes: [...WHO, ...google('analytics.readonly', 'analytics.edit')], ...GOOGLE },
+  gsc: { app: (cfg) => cfg.google, scopes: [...WHO, ...google('webmasters', 'indexing')], ...GOOGLE },
+  gtm: { app: (cfg) => cfg.google, scopes: [...WHO, ...google('tagmanager.readonly')], ...GOOGLE },
+  sheets: { app: (cfg) => cfg.google, scopes: [...WHO, ...google('spreadsheets')], ...GOOGLE },
+  google_ads: { app: (cfg) => cfg.google, scopes: [...WHO, ...google('adwords')], ...GOOGLE },
   linkedin_profile: { app: (cfg) => cfg.linkedin, scopes: ['openid', 'profile', 'w_member_social'], ...LINKEDIN },
   linkedin_pages: {
     app: (cfg) => cfg.linkedinPages,
     scopes: ['r_organization_social', 'w_organization_social', 'rw_organization_admin', 'r_organization_social_feed', 'w_organization_social_feed'],
     ...LINKEDIN,
   },
+  linkedin_ads: { app: (cfg) => cfg.linkedinAds, scopes: ['r_ads', 'rw_ads', 'r_ads_reporting'], ...LINKEDIN },
 };
 
 export const loginApp = (cfg: Config, network: PlainNetwork): OAuthApp => LOGINS[network].app(cfg);
 export const loginScopes = (network: PlainNetwork): string[] => LOGINS[network].scopes;
+/** On Google's page every permission has a box of its own, and without one of them Tern would fail later on. */
+export const needsAllScopes = (network: PlainNetwork): boolean => LOGINS[network].callback === 'google';
 export const redirectUri = (cfg: Config, network: PlainNetwork): string => `${cfg.publicBaseUrl}/connect/${LOGINS[network].callback}/callback`;
 
 /** The network's login page. `verifier` is kept on the server until the browser comes back. */
@@ -79,9 +88,12 @@ async function tokenCall(fetchImpl: typeof fetch, cfg: Config, network: PlainNet
   const { clientId, clientSecret } = l.app(cfg);
   const headers: Record<string, string> = {};
   // X takes the app's credentials as a header, Google and LinkedIn as form fields.
-  if (network === 'x') headers['authorization'] = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`;
+  if (l.basic) headers['authorization'] = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`;
   else form = { ...form, client_id: clientId, client_secret: clientSecret };
-  const { body } = await callApi(fetchImpl, network, { method: 'POST', url: l.tokenUrl, form, headers });
+  return tokensFrom(network, await callApi(fetchImpl, network, { method: 'POST', url: l.tokenUrl, form, headers }));
+}
+
+function tokensFrom(network: LoginId, { body }: ApiResponse): Tokens {
   if (typeof body.access_token !== 'string' || !body.access_token) {
     throw new ApiError(network, { kind: 'rejected', message: `${LABELS[network]} answered the login without an access token` });
   }
@@ -106,6 +118,14 @@ export const exchangeCode = (fetchImpl: typeof fetch, cfg: Config, network: Plai
 
 export const refreshTokens = (fetchImpl: typeof fetch, cfg: Config, network: PlainNetwork, refreshToken: string): Promise<Tokens> =>
   tokenCall(fetchImpl, cfg, network, { grant_type: 'refresh_token', refresh_token: refreshToken });
+
+/** Shopify's keys, kept as "id:secret", give a token for a day. The keys take the place of a refresh token. */
+export async function shopifyTokens(fetchImpl: typeof fetch, shop: string, keys: string): Promise<Tokens> {
+  const cut = keys.indexOf(':');
+  const form = { grant_type: 'client_credentials', client_id: keys.slice(0, cut), client_secret: keys.slice(cut + 1) };
+  const answer = await callApi(fetchImpl, 'shopify', { method: 'POST', url: `https://${shop}/admin/oauth/access_token`, form });
+  return { ...tokensFrom('shopify', answer), refreshToken: keys };
+}
 
 /** Scopes the person switched off on the login page. */
 export function missingScopes(network: PlainNetwork, granted: string[]): string[] {

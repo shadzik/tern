@@ -1,6 +1,6 @@
 ---
 name: content-pillars
-description: Builds 3-5 content pillars from evidence in your data (your best posts per platform, comments and Business Profile searches through Tern; Search Console queries when another connector provides them) and your offer, each with its share of output, the formats that work for it, and 10 seed ideas. Use when someone says "what topics should I stick to", "my feed feels random", "build my content pillars", "content themes", "what topics should I own", or before planning a content calendar.
+description: Builds 3-5 content pillars from evidence in your Tern data (Search Console queries, Business Profile searches, comments, your best posts per platform) and your offer, each with its share of output, the formats that work for it, and 10 seed ideas. Use when someone says "what topics should I stick to", "my feed feels random", "build my content pillars", "content themes", "what topics should I own", or before planning a content calendar.
 license: MIT
 ---
 
@@ -28,7 +28,7 @@ Follow the settings, scope and capability rules ("How every skill talks to the u
 | What people ask | `meta_ig_list_comments` on the top 10 posts; `meta_page_list_comments`; `linkedin_page_list_comments`; `gbp_list_reviews` for local businesses |
 | What sells | `brand/offer.md`, or `ga4_landing_pages` to see which offer pages get visits |
 
-Fallbacks: any source not connected or returning `ok: false` is listed as "missing" in the output, and the pillars rest on what's left. With fewer than two evidence types, say the pillars are a draft and suggest running `comment-insights` or adding a Search Console connector (Tern has none). Never invent queries, comments or numbers.
+Fallbacks: any source not connected or returning `ok: false` is listed as "missing" in the output, and the pillars rest on what's left. With fewer than two evidence types, say the pillars are a draft and suggest running `comment-insights` or connecting GSC (`tern_connect_link`). Never invent queries, comments or numbers.
 
 ## 2. Cluster
 

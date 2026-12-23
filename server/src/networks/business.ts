@@ -113,6 +113,37 @@ export async function searchKeywords(ctx: AppContext, location: Channel, o: { st
   }));
 }
 
+const DETAILS = 'name,title,storeCode,languageCode,phoneNumbers,categories,storefrontAddress,websiteUri,regularHours,specialHours,serviceArea,openInfo,profile,metadata';
+
+/** What the profile says about the business. */
+export async function locationDetails(ctx: AppContext, location: Channel) {
+  const l = await new Session(ctx, location).get(`${PROFILES}/locations/${location.id}`, { readMask: DETAILS });
+  const time = (t: any) => `${String(t?.hours ?? 0).padStart(2, '0')}:${String(t?.minutes ?? 0).padStart(2, '0')}`;
+  const day = (d: any) => (d ? `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}` : null);
+  return {
+    name: str(l.title),
+    description: str(l.profile?.description),
+    primaryCategory: str(l.categories?.primaryCategory?.displayName),
+    otherCategories: (l.categories?.additionalCategories ?? []).map((c: any) => str(c.displayName)),
+    phone: str(l.phoneNumbers?.primaryPhone),
+    website: str(l.websiteUri),
+    address: l.storefrontAddress
+      ? [...(l.storefrontAddress.addressLines ?? []), l.storefrontAddress.postalCode, l.storefrontAddress.locality, l.storefrontAddress.regionCode].filter(Boolean).join(', ')
+      : null,
+    openStatus: str(l.openInfo?.status),
+    hours: (l.regularHours?.periods ?? []).map((p: any) => ({ day: str(p.openDay), opens: time(p.openTime), closes: time(p.closeTime) })),
+    specialHours: (l.specialHours?.specialHourPeriods ?? []).map((p: any) =>
+      p.closed ? { date: day(p.startDate), closed: true } : { date: day(p.startDate), opens: time(p.openTime), closes: time(p.closeTime) },
+    ),
+    serviceArea: (l.serviceArea?.places?.placeInfos ?? []).map((p: any) => str(p.placeName)),
+    storeCode: str(l.storeCode),
+    languageCode: str(l.languageCode),
+    mapsUrl: str(l.metadata?.mapsUri),
+    reviewUrl: str(l.metadata?.newReviewUri),
+    verified: l.metadata?.hasVoiceOfMerchant !== false,
+  };
+}
+
 const STARS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 
 export async function reviews(ctx: AppContext, location: Channel, limit: number) {
@@ -180,17 +211,44 @@ const moment = (local: string) => {
   return { date: { year, month, day }, time: { hours, minutes, seconds: 0, nanos: 0 } };
 };
 
-export async function publishLocalPost(ctx: AppContext, location: Channel, a: OpArgsOf<'gbp_create_local_post'>): Promise<Published> {
-  const session = new Session(ctx, location);
+type LocalPost = OpArgsOf<'gbp_create_local_post'>;
+
+/** The parts of a post, each in Google's form, without the ones that were not given. */
+function postParts(ctx: AppContext, location: Channel, a: Partial<LocalPost>): Record<string, unknown> {
   const [from, to] = a.event ? [moment(a.event.start), moment(a.event.end)] : [];
-  const json = {
-    languageCode: a.languageCode ?? str(location.data['language']) ?? 'en',
+  const parts = {
     summary: a.text,
-    topicType: a.offer ? 'OFFER' : a.event ? 'EVENT' : 'STANDARD',
     callToAction: a.button && { actionType: a.button.type, url: a.button.url },
     media: a.mediaId && [{ mediaFormat: 'PHOTO', sourceUrl: ctx.media.publishUrl(readyMedia(ctx, location.workspaceId, a.mediaId)) }],
     event: a.event && { title: a.event.title, schedule: { startDate: from!.date, startTime: from!.time, endDate: to!.date, endTime: to!.time } },
     offer: a.offer && { couponCode: a.offer.couponCode, redeemOnlineUrl: a.offer.redeemUrl, termsConditions: a.offer.terms },
+  };
+  return Object.fromEntries(Object.entries(parts).filter(([, v]) => v !== undefined));
+}
+
+/** Changes the given parts of a post that is already out. */
+export async function editLocalPost(ctx: AppContext, location: Channel, postId: string, a: Partial<LocalPost>) {
+  const json = postParts(ctx, location, a);
+  const { body } = await new Session(ctx, location).call({
+    method: 'PATCH',
+    url: `${v4Path(location)}/localPosts/${encodeURIComponent(postId)}`,
+    query: { updateMask: Object.keys(json).join(',') },
+    json,
+  });
+  return toPost(body);
+}
+
+const remove = async (ctx: AppContext, location: Channel, path: string) =>
+  void (await new Session(ctx, location).call({ method: 'DELETE', url: `${v4Path(location)}/${path}` }));
+export const deleteLocalPost = (ctx: AppContext, location: Channel, postId: string) => remove(ctx, location, `localPosts/${encodeURIComponent(postId)}`);
+export const deleteReviewReply = (ctx: AppContext, location: Channel, reviewId: string) => remove(ctx, location, `reviews/${encodeURIComponent(reviewId)}/reply`);
+
+export async function publishLocalPost(ctx: AppContext, location: Channel, a: LocalPost): Promise<Published> {
+  const session = new Session(ctx, location);
+  const json = {
+    languageCode: a.languageCode ?? str(location.data['language']) ?? 'en',
+    topicType: a.offer ? 'OFFER' : a.event ? 'EVENT' : 'STANDARD',
+    ...postParts(ctx, location, a),
   };
   const { body } = await goPublic('Google', () =>
     session.call({ method: 'POST', url: `${v4Path(location)}/localPosts`, json, timeoutMs: 60_000, publishes: true }),

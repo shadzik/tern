@@ -4,6 +4,8 @@ import https from 'node:https';
 import net from 'node:net';
 
 const MAX_REDIRECTS = 5;
+/** No answer of a website's API comes near this. */
+const MAX_ANSWER = 20 * 1024 * 1024;
 
 /** Addresses that don't belong to the public internet: a URL given by a user must never reach this machine or its network. */
 const notPublic = new net.BlockList();
@@ -43,6 +45,8 @@ export interface DownloadOptions {
   timeoutMs?: number;
   /** Tests only: allow plain http and addresses on this machine. */
   allowPrivate?: boolean;
+  /** The kinds of file to ask for. Default: images. */
+  accept?: string;
 }
 
 /** Runs as part of connecting, so the address that was checked is the address that is used. */
@@ -67,7 +71,7 @@ async function requestOnce(url: URL, o: DownloadOptions, signal: AbortSignal): P
       {
         signal,
         agent: false,
-        headers: { accept: 'image/*', 'accept-encoding': 'identity', 'user-agent': 'image-fetcher' },
+        headers: { accept: o.accept ?? 'image/*', 'accept-encoding': 'identity', 'user-agent': o.accept ? 'page-reader' : 'image-fetcher' },
         ...(o.allowPrivate ? {} : { lookup: publicLookup }),
       },
       resolve,
@@ -109,3 +113,34 @@ export async function downloadPublicFile(url: string, o: DownloadOptions): Promi
     throw err;
   }
 }
+
+/** `fetch` for addresses that a user typed in: https only, and never to this machine or its network. Redirects are not followed. */
+export const publicFetch = (async (input: string, init: RequestInit = {}): Promise<Response> => {
+  const url = new URL(input);
+  if (url.protocol !== 'https:') throw new Error('only https:// addresses are allowed');
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host) && !isPublicAddress(host)) throw new Error('the host is not on the public internet');
+  const body = typeof init.body === 'string' ? Buffer.from(init.body) : init.body ? Buffer.from(init.body as Uint8Array) : undefined;
+  const headers = { 'accept-encoding': 'identity', ...(init.headers as Record<string, string>), ...(body ? { 'content-length': String(body.length) } : {}) };
+  const res = await new Promise<http.IncomingMessage>((resolve, reject) => {
+    const req = https.request(url, { method: init.method ?? 'GET', headers, signal: init.signal ?? undefined, agent: false, lookup: publicLookup }, resolve);
+    req.on('error', reject);
+    req.end(body);
+  });
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of res) {
+      size += (chunk as Buffer).length;
+      if (size > MAX_ANSWER) throw new Error(`the answer is larger than ${MAX_ANSWER} bytes`);
+      chunks.push(chunk as Buffer);
+    }
+  } finally {
+    res.destroy();
+  }
+  const status = res.statusCode ?? 502;
+  const answer = new Headers();
+  for (const [k, v] of Object.entries(res.headers)) for (const one of [v].flat()) if (one !== undefined) answer.append(k, one);
+  // A Response with one of these must not have a body.
+  return new Response([204, 205, 304].includes(status) ? null : new Uint8Array(Buffer.concat(chunks)), { status, headers: answer });
+}) as typeof fetch;

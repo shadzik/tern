@@ -1,6 +1,6 @@
 import { newId, type Keyring } from '../crypto.js';
 import type { Db } from '../db.js';
-import type { Channel, Connection, Discovered, OtherNetwork, Tokens } from './types.js';
+import type { Channel, Connection, Discovered, LoginId, Tokens } from './types.js';
 
 function toConnection(r: any): Connection {
   return {
@@ -54,14 +54,14 @@ export function markNetworkConnection(db: Db, id: string, status: Connection['st
   db.run('UPDATE connections SET status = ?, status_detail = ?, updated_at = ? WHERE id = ?', status, detail, Date.now(), id);
 }
 
-export function listChannels(db: Db, workspaceId: string, network?: OtherNetwork): Channel[] {
+export function listChannels(db: Db, workspaceId: string, network?: LoginId): Channel[] {
   const rows = network
     ? db.all('SELECT * FROM channels WHERE workspace_id = ? AND network = ? ORDER BY name COLLATE NOCASE', workspaceId, network)
     : db.all('SELECT * FROM channels WHERE workspace_id = ? ORDER BY network, name COLLATE NOCASE', workspaceId);
   return rows.map(toChannel);
 }
 
-export function getChannel(db: Db, workspaceId: string, network: OtherNetwork, id: string): Channel | undefined {
+export function getChannel(db: Db, workspaceId: string, network: LoginId, id: string): Channel | undefined {
   const r = db.get('SELECT * FROM channels WHERE workspace_id = ? AND network = ? AND external_id = ?', workspaceId, network, id);
   return r ? toChannel(r) : undefined;
 }
@@ -86,7 +86,7 @@ export function updateChannel(db: Db, c: Channel, p: { name?: string; handle?: s
 export function saveConnection(
   db: Db,
   keys: Keyring,
-  o: { workspaceId: string; userId: string; network: OtherNetwork; tokens: Tokens; found: Discovered },
+  o: { workspaceId: string; userId: string; network: LoginId; tokens: Tokens; found: Discovered },
 ): string {
   const now = Date.now();
   const { tokens: t, found } = o;

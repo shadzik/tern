@@ -33,7 +33,7 @@ Request `ig_reels_avg_watch_time` and `reels_skip_rate` only for `mediaType: VID
 Prefer a source that won on **shares, saves, watch % or search clicks** over raw views: those show the idea itself landed. Fewer than 5 posts on a platform = no median; say so and let the user pick.
 
 **Getting the content**
-- YouTube: no tool here returns transcripts, and `voc_fetch_url` on a YouTube page returns nothing useful. Ask the user to paste the transcript (YouTube Studio > Subtitles) or a summary.
+- YouTube: Tern returns numbers and titles, not transcripts, and `voc_fetch_url` on a YouTube page returns nothing useful. Ask the user to paste the transcript (YouTube Studio > Subtitles) or a summary.
 - Reel: caption comes from `meta_ig_list_media`; `mediaUrl` is a downloadable MP4 the user can watch. Ask for the spoken script if it isn't in the caption.
 - Blog: `voc_fetch_url(url)` returns the page text (maxChars up to 8000). If WordPress isn't connected (or the call returns `ok: false`), find the post URL via the GSC `page` report and fetch it that way.
 - Any failed call: say so, ask the user to paste the content. Never reconstruct a source from its title.
@@ -55,7 +55,7 @@ List every usable part, one line each, with where it appears (timestamp, paragra
 |---|---|---|---|
 | 2-3 reels / Shorts | One claim, mistake or story each | New first line per reel; one idea; vertical; on-screen text carries the point with sound off | `hook-writer`, `reel-script`, `cover-designer` |
 | Carousel | Steps, mistakes or a checklist | 7-10 slides, one idea each, a save slide | `carousel-designer` |
-| LinkedIn post | The claim + the story behind it | First 2 lines stand alone; short paragraphs; no hashtag pile; end on a question only if the author will reply to answers | none: write it here |
+| LinkedIn post | The claim + the story behind it | First 2 lines stand alone; short paragraphs; no hashtag pile; end on a question only if the author will reply to answers | `linkedin-post` |
 | Facebook post | The story or the most useful tip | Conversational; a native photo or clip beats a bare link; local angle if relevant | `caption-writer` |
 | Blog outline | The whole source | H1 = the main search query; H2s = the questions from GSC; embed the original video | none: write the outline here |
 

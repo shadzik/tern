@@ -44,6 +44,19 @@ export const pl: Texts = {
     linkedin_pages: 'LinkedIn (strona)',
     linkedin_profile: 'LinkedIn (profil)',
     gbp: 'Profil Firmy w Google',
+    ga4: 'Google Analytics',
+    gsc: 'Google Search Console',
+    gtm: 'Menedżer tagów Google',
+    sheets: 'Arkusze Google',
+    meta_ads: 'Meta Ads',
+    google_ads: 'Google Ads',
+    linkedin_ads: 'LinkedIn Ads',
+    x_ads: 'X Ads',
+    chatgpt_ads: 'ChatGPT Ads',
+    wordpress: 'WordPress',
+    shopify: 'Shopify',
+    github: 'GitHub',
+    vercel: 'Vercel',
   },
   postType: {
     ig_publish_reel: 'Rolka (Instagram)',
@@ -64,6 +77,7 @@ export const pl: Texts = {
 
   done: {
     connected: 'Połączono konto.',
+    connected_service: 'Połączono. Twoja aplikacja AI zobaczy nowe narzędzia, gdy ponownie wczyta ich listę: w Claude Code poleceniem /mcp, w innych aplikacjach w nowej rozmowie.',
     connected_no_ig:
       'Połączono z Meta, ale z żadną z wybranych stron nie jest powiązane profesjonalne konto na Instagramie. Powiąż konto ze stroną na Facebooku w ustawieniach Instagrama, a potem połącz je ponownie.',
     connected_missing_scopes: 'Połączono, ale brakuje niektórych uprawnień. Połącz ponownie i pozostaw wszystkie uprawnienia włączone.',
@@ -103,6 +117,8 @@ export const pl: Texts = {
 
     accounts: 'Konta',
     connectShort: 'Połącz',
+    group: { posts: 'Media społecznościowe', numbers: 'Statystyki', ads: 'Reklamy', websites: 'Strony internetowe' },
+    more: (n) => `i jeszcze ${n}`,
     notConnected: 'Jeszcze nie połączono.',
     noInstagram: 'Na stronach dostępnych dla tego logowania nie znaleziono profesjonalnego konta na Instagramie.',
     noAccount: 'Konta tego logowania należą teraz do innego. Możesz je odłączyć.',
@@ -131,7 +147,7 @@ export const pl: Texts = {
     settings: 'Ustawienia',
     autoApprove: 'Automatycznie zatwierdzaj posty zaplanowane na czacie',
     autoApproveHelp:
-      'Wyłączone (zalecane): każdy zaplanowany post czeka tutaj na zatwierdzenie przez właściciela, a bezpośrednio z czatu może publikować tylko właściciel. Włączone: członkowie mogą robić jedno i drugie bez właściciela. Publikacja bezpośrednio z czatu zawsze wymaga wyraźnej zgody w rozmowie.',
+      'Wyłączone (zalecane): każdy zaplanowany post czeka tutaj na zatwierdzenie przez właściciela, a bezpośrednio z czatu może publikować tylko właściciel. Włączone: członkowie mogą robić jedno i drugie bez właściciela. Publikacja bezpośrednio z czatu zawsze wymaga wyraźnej zgody w rozmowie. Nie dotyczy to reklam, opublikowanych treści stron internetowych i usuwania postów: do tego zawsze potrzebny jest właściciel.',
     save: 'Zapisz',
     autoApproveIs: (on) => `Automatyczne zatwierdzanie: ${on ? 'włączone' : 'wyłączone'}`,
 
@@ -204,7 +220,7 @@ export const pl: Texts = {
     title: 'Zezwól na dostęp',
     question: (app) => `Zezwolić aplikacji ${app ? `${app} ` : ''}na korzystanie z Tern?`,
     scope:
-      'Aplikacja będzie mogła odczytywać posty, statystyki i komentarze z Twoich połączonych kont oraz przesyłać pliki. Po Twoim potwierdzeniu w rozmowie będzie też mogła odpowiadać na komentarze i opinie, a tam, gdzie masz rolę właściciela, także publikować. Zaplanowane posty nadal czekają tu na zatwierdzenie, chyba że włączono automatyczne zatwierdzanie.',
+      'Aplikacja będzie mogła odczytywać wszystko, co jest połączone, na przykład posty, statystyki, komentarze, reklamy, arkusze, zamówienia i strony internetowe. Będzie mogła przesyłać pliki i zapisywać szkice. Po Twoim potwierdzeniu w rozmowie będzie też mogła coś zmienić, na przykład odpowiedzieć na komentarz lub opinię. Publikowanie, usuwanie postów oraz zmiany w reklamach i w opublikowanych treściach stron internetowych są możliwe tylko tam, gdzie masz rolę właściciela. Zaplanowane posty nadal czekają tu na zatwierdzenie, chyba że włączono automatyczne zatwierdzanie.',
     returnTo: (host) => html`Potem wrócisz do ${host}. Kontynuuj tylko wtedy, gdy łączenie zaczęło się w Twojej własnej aplikacji AI.`,
     workspace: 'Obszar roboczy',
     onlyThis: 'Aplikacja może korzystać tylko z tego obszaru roboczego, chyba że zaznaczysz pole poniżej.',
@@ -239,6 +255,14 @@ export const pl: Texts = {
       linkedin_pages: 'To konto LinkedIn nie jest administratorem żadnej strony firmowej. Poproś o tę rolę administratora strony, a potem połącz jeszcze raz.',
       linkedin_profile: 'LinkedIn nie podał, czyj to profil. Połącz jeszcze raz.',
       gbp: 'To konto Google nie zarządza żadną lokalizacją firmy. Połącz jeszcze raz, używając konta, które zarządza Twoim Profilem Firmy.',
+      ga4: 'To konto Google nie ma dostępu do żadnej usługi w Google Analytics. Połącz jeszcze raz, używając konta, które ma dostęp.',
+      gsc: 'To konto Google nie ma dostępu do żadnej witryny w Search Console. Połącz jeszcze raz, używając konta, które ma dostęp.',
+      gtm: 'To konto Google nie ma dostępu do żadnego kontenera w Menedżerze tagów. Połącz jeszcze raz, używając konta, które ma dostęp.',
+      sheets: 'Google nie podał, które to konto. Połącz jeszcze raz.',
+      meta_ads: 'To konto na Facebooku nie ma dostępu do żadnego konta reklamowego. Połącz jeszcze raz, używając konta, które ma dostęp, albo poproś o dostęp w Meta Business Suite.',
+      google_ads: 'To konto Google nie ma dostępu do żadnego aktywnego konta Google Ads. Połącz jeszcze raz, używając konta, które ma dostęp.',
+      linkedin_ads: 'To konto LinkedIn nie ma roli w żadnym koncie reklamowym. Poproś o nią w Menedżerze kampanii, a potem połącz jeszcze raz.',
+      x_ads: 'To konto X nie ma dostępu do żadnego konta reklamowego. Otwórz raz ads.x.com, aby je założyć, albo poproś o dostęp do istniejącego.',
     },
     linkExpired: 'Link wygasł',
     linkExpiredHelp: 'Ta próba połączenia wygasła albo rozpoczął ją ktoś inny. Zacznij od nowa na stronie obszaru roboczego.',
@@ -261,6 +285,36 @@ export const pl: Texts = {
     changeClosed: (status) => `Ta prośba o zmianę nie jest już otwarta. Jej status to teraz „${status}”.`,
     timePassed: (when) => `Proponowany termin już minął, więc post nie został przeniesiony. Obowiązuje dotychczasowy termin: ${when}. Poproś o nowy.`,
     postMovedOn: (status) => `Zmiany nie wprowadzono, bo post ma teraz status „${status}”.`,
+  },
+
+  keys: {
+    stored: 'Tern najpierw to wypróbuje, a potem zapisze w postaci zaszyfrowanej. Aplikacje AI nigdy tego nie zobaczą.',
+    cancel: 'Anuluj',
+    fillIn: 'Wypełnij wszystkie pola.',
+    odd: 'Coś się nie zgadza: są tu znaki, które nigdy się tam nie pojawiają. Skopiuj jeszcze raz.',
+    noAccount: 'To działa, ale nie daje dostępu do żadnego konta.',
+    refused: (network, reason) => `Nie udało się. Odpowiedź ${network}: ${reason}`,
+    noAnswer: (network) => `Nie można teraz połączyć się z ${network}. Spróbuj ponownie za kilka minut.`,
+    problem: {
+      address: 'Podaj adres strony internetowej, na przykład example.com.',
+      no_api: 'Pod tym adresem nie odpowiada WordPress. Sprawdź, czy adres jest poprawny, czy działa z https i czy wtyczka zabezpieczająca nie blokuje REST API.',
+      user: 'Sprawdź nazwę użytkownika. To ta, której używasz do logowania w WordPressie.',
+      shop: 'Sprawdź adres sklepu i identyfikator klienta. Adres wygląda tak: moj-sklep.myshopify.com.',
+    },
+    help: {
+      chatgpt_ads: html`Utwórz klucz API reklamodawcy w <a href="https://ads.openai.com/settings" rel="noreferrer">ustawieniach swojego Ads Managera</a>. Każdy klucz należy do jednego konta reklamowego.`,
+      wordpress: html`W WordPressie otwórz Użytkownicy > Profil i dodaj hasło aplikacji o nazwie Tern. To nie jest hasło, którym się logujesz. Tern będzie mógł robić to, co ten użytkownik; wystarczy rola Redaktor.`,
+      shopify: html`W <a href="https://dev.shopify.com/dashboard" rel="noreferrer">Dev Dashboard Shopify</a> utwórz aplikację, nadaj jej poniższe zakresy dostępu i zainstaluj ją w swoim sklepie. Aplikacja i sklep muszą należeć do tej samej organizacji Shopify.<br><span class="mono">read_products, write_products, read_inventory, write_inventory, read_locations, read_orders, read_customers</span>`,
+      github: html`Utwórz <a href="https://github.com/settings/personal-access-tokens/new" rel="noreferrer">token typu fine-grained</a> dla repozytoriów swojej strony internetowej, z prawem odczytu i zapisu dla Contents i Pull requests. Tern proponuje zmiany jako pull requesty i nigdy sam ich nie scala.`,
+      vercel: html`Utwórz <a href="https://vercel.com/account/settings/tokens" rel="noreferrer">token w Vercel</a> dla zespołu, do którego należy Twoja strona internetowa.`,
+    },
+    field: {
+      chatgpt_ads: { key: 'Klucz API' },
+      wordpress: { site: 'Adres strony internetowej', user: 'Nazwa użytkownika', password: 'Hasło aplikacji' },
+      shopify: { shop: 'Adres sklepu', clientId: 'Client ID', clientSecret: 'Client secret' },
+      github: { token: 'Token' },
+      vercel: { token: 'Token' },
+    },
   },
 
   stored: {

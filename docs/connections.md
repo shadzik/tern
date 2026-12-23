@@ -4,6 +4,10 @@
 
 Tern talks to each network with an app of your own, so your posts and numbers never pass through anybody else's service. You create each app once, in the network's developer portal, and put its keys into `server/.env`. Set up only what you need: a network without keys isn't offered anywhere in Tern.
 
+A few services need no app. For those, an owner pastes a key on the workspace page, and nothing goes into `.env`.
+
+**Social networks**
+
 | Connection | Keys in `.env` | Redirect address to enter in the app |
 |---|---|---|
 | [Instagram and Facebook Pages](#instagram-and-facebook-pages) | `META_APP_ID`, `META_APP_SECRET` | `https://YOUR-HOST/connect/meta/callback` |
@@ -13,7 +17,19 @@ Tern talks to each network with an app of your own, so your posts and numbers ne
 | [LinkedIn profile](#linkedin) | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | `https://YOUR-HOST/connect/linkedin/callback` |
 | [LinkedIn company Page](#linkedin) | `LINKEDIN_PAGES_CLIENT_ID`, `LINKEDIN_PAGES_CLIENT_SECRET` | the same |
 
-`https://YOUR-HOST` is the value of `PUBLIC_BASE_URL`, and the address must match it exactly. After changing `.env`, restart Tern (`sudo systemctl restart tern`). Then open the workspace page and click **Connect** next to the network. Only workspace owners can connect accounts.
+**Numbers, ads and websites**
+
+| Connection | Keys in `.env` | Redirect address to enter in the app |
+|---|---|---|
+| [Google Analytics, Search Console, Tag Manager, Google Sheets](#google-analytics-search-console-tag-manager-and-sheets) | the Google keys, plus `GOOGLE_SERVICES` | `https://YOUR-HOST/connect/google/callback` |
+| [Google Ads](#google-ads) | the same, with `google_ads` in `GOOGLE_SERVICES` | the same |
+| [Meta Ads](#meta-ads-and-the-ad-library) | the Meta keys, plus `META_ADS=true` | `https://YOUR-HOST/connect/meta/callback` |
+| [LinkedIn Ads](#linkedin-ads) | `LINKEDIN_ADS_CLIENT_ID`, `LINKEDIN_ADS_CLIENT_SECRET` | `https://YOUR-HOST/connect/linkedin/callback` |
+| [X Ads](#x-ads) | `X_ADS_CLIENT_ID`, `X_ADS_CLIENT_SECRET` | `https://YOUR-HOST/connect/x/callback` |
+| [ChatGPT Ads](#chatgpt-ads), [WordPress](#wordpress), [Shopify](#shopify), [GitHub](#github-and-vercel), [Vercel](#github-and-vercel) | none: paste a key on the workspace page | none |
+| [Page speed and Reddit](#page-speed-and-reddit) | `PAGESPEED_API_KEY`, `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` (all optional) | none; nobody has to connect these |
+
+`https://YOUR-HOST` is the value of `PUBLIC_BASE_URL`, and the address must match it exactly. After changing `.env`, restart Tern (`sudo systemctl restart tern`). Then open the workspace page and click **Connect** next to the network or service. Only workspace owners can connect accounts.
 
 The portals change their menus often. If a name below doesn't match what you see, look for the closest one.
 
@@ -39,6 +55,7 @@ Good to know:
 - When you connect Facebook, tick every Page Tern should use, and leave the Pages ticked that you chose before. Facebook takes away access to the ones you untick.
 - Facebook shows Page insights only for Pages with 100 or more likes.
 - Meta downloads your photos and videos from your server, so `PUBLIC_BASE_URL` (or `MEDIA_PUBLIC_BASE_URL`) must be reachable from the internet.
+- Deleting Instagram posts is off by default. To allow it, add the permission `instagram_manage_contents` to the app (and to your configuration, if you use one), set `INSTAGRAM_DELETE_POSTS=true`, and reconnect Instagram.
 
 ## X
 
@@ -89,3 +106,102 @@ A personal profile and a company Page need two separate apps, because LinkedIn g
 4. The person who connects the Page has to be one of its administrators (super admin).
 
 Good to know: LinkedIn logins end after 60 days. The workspace page and the tools show when, and a workspace owner then has to reconnect. LinkedIn retires old API versions; set a newer one with `LINKEDIN_VERSION` (for example `202611`) if it starts refusing calls.
+
+## Google Analytics, Search Console, Tag Manager and Sheets
+
+These use the Google Cloud project and the OAuth client from [YouTube](#youtube). If you skipped YouTube, follow its steps 1 to 4 without the two YouTube APIs.
+
+1. Under **APIs & Services > Library**, enable the APIs of the services you want.
+2. List those services in `GOOGLE_SERVICES`, separated by commas.
+
+   | Service | Name in `GOOGLE_SERVICES` | APIs to enable |
+   |---|---|---|
+   | Google Analytics (GA4) | `google_analytics` | **Google Analytics Data API** and **Google Analytics Admin API** |
+   | Search Console | `search_console` | **Google Search Console API**, and **Web Search Indexing API** if you publish job postings or livestreams |
+   | Tag Manager | `tag_manager` | **Tag Manager API** |
+   | Google Sheets | `google_sheets` | **Google Sheets API** |
+   | Google Ads | `google_ads` | **Google Ads API**, see [below](#google-ads) |
+
+   For example: `GOOGLE_SERVICES=google_analytics,search_console`
+3. Restart Tern and connect each service on the workspace page. Each one is a login of its own that asks only for what that service needs. Tick every box.
+
+Good to know:
+
+- Tern sees the properties, sites and containers that the Google account can open. In Tag Manager it only reads.
+- Google Sheets has no list of files: give Claude the address of the spreadsheet. Tern can read it and add rows below a table, but never overwrites anything.
+- **If Google can't be reached**, look at the DNS of the server. Many routers, Pi-holes and ad blockers block addresses with "analytics", "ads" or "tag" in their name. Tern needs `analyticsdata.googleapis.com`, `analyticsadmin.googleapis.com`, `tagmanager.googleapis.com`, `googleads.googleapis.com` and `pagespeedonline.googleapis.com`.
+
+## Google Ads
+
+1. Enable the **Google Ads API** in the same project. That alone only opens test accounts.
+2. On the overview page of the Google Ads API in the Cloud console, click **Apply for access** and ask for **Explorer** access. It allows 2,880 operations a day on real accounts. A developer token is no longer needed.
+3. Add `google_ads` to `GOOGLE_SERVICES`, restart Tern and connect Google Ads.
+
+Accounts below a manager account work too. Tern builds Search campaigns; it can read all kinds.
+
+## Meta Ads and the Ad Library
+
+1. In the Meta app you use for Instagram, add the **Marketing API**.
+2. Tern asks for `ads_read`, `ads_management`, `pages_show_list`, `pages_read_engagement` and `business_management`. If you use a Facebook Login for Business configuration, make one with these permissions and put its id in `META_ADS_LOGIN_CONFIG_ID`.
+3. Set `META_ADS=true`, restart Tern and connect Meta Ads.
+
+Good to know:
+
+- Without App Review, Meta lets an app create ads only for people who are an administrator of both the app and the ad account.
+- The login ends after about 60 days. The workspace page shows when, and an owner then has to reconnect.
+- For ads that run in the EU, Meta wants to know who benefits from the ad and who pays for it. Set both as defaults in the settings of the ad account, or tell Claude.
+- **Ad Library** (the public ads of other companies): Meta opens its API only to people who have confirmed their identity at <https://www.facebook.com/ID>. Until then Tern answers with a link to the Ad Library's website. It shows all ads that ran in the EU and the UK, and elsewhere only those about politics and social issues.
+
+## LinkedIn Ads
+
+1. At <https://www.linkedin.com/developers/apps>, create an app and request the product **Advertising API**. It can't be the app for your company Page.
+2. On the **Auth** tab, add `https://YOUR-HOST/connect/linkedin/callback` to the authorized redirect URLs.
+3. In the first tier, "Development", the app can read all of your ad accounts but change only up to five. Add those under **Products > Advertising API > View Ad Accounts**.
+4. Copy the client id and secret into `LINKEDIN_ADS_CLIENT_ID` and `LINKEDIN_ADS_CLIENT_SECRET`.
+
+Tern creates campaigns and ad sets. The ads themselves you add in Campaign Manager.
+
+## X Ads
+
+1. At <https://developer.x.com>, create a second app with the same settings and the same callback address as in [X](#x). It has to be an app of its own: X keeps only one login per person and app, so the other connection would end.
+2. The app needs access to the X Ads API. In the developer console, open **API access > Manage** and attach the app to an **Ads plan**. Without one, X answers every call with error 403.
+3. Copy the **OAuth 2.0 Client ID** and **Client Secret** into `X_ADS_CLIENT_ID` and `X_ADS_CLIENT_SECRET`.
+4. Connect with the X account that can open the ad account in X Ads Manager.
+
+For the same reason, connect one X account in only one workspace: a second login ends the first. Tern creates campaigns and ad groups. The posts to promote and the audience you choose in X Ads Manager.
+
+## ChatGPT Ads
+
+Create an **Advertiser API key** at <https://ads.openai.com/settings> and paste it on the workspace page. Each key belongs to one ad account; connect several keys for several accounts.
+
+## WordPress
+
+The website needs HTTPS, and its REST API must be reachable (some security plugins block it).
+
+1. In WordPress, open **Users > Profile** and add an **application password** named Tern. The role **Editor** is enough.
+2. On Tern's workspace page, enter the address of the website, the user name and the application password.
+
+Tern can then do what this user may do. New posts and pages are drafts.
+
+## Shopify
+
+1. In the [Shopify Dev Dashboard](https://dev.shopify.com/dashboard), create an app in the organization your shop belongs to. The keys work only if both are in the same organization.
+2. Give it these access scopes: `read_products`, `write_products`, `read_inventory`, `write_inventory`, `read_locations`, `read_orders`, `read_customers`.
+3. Install the app in your shop.
+4. On Tern's workspace page, enter the shop's address (`my-shop.myshopify.com`), the client ID and the client secret.
+
+Shopify shows an app only the orders of the last 60 days, unless it grants the scope `read_all_orders`. Tern leaves out names and addresses of customers.
+
+## GitHub and Vercel
+
+- **GitHub:** create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for the repositories of your website, with read and write access to **Contents** and **Pull requests**, and paste it. Tern proposes changes as pull requests and never merges them.
+- **Vercel:** create a [token](https://vercel.com/account/settings/tokens) for the team your website belongs to, and paste it. Tern shows deployments and can build one again.
+
+Both kinds of token end on the day you choose when you create them.
+
+## Page speed and Reddit
+
+These need no account. They are there for everyone who uses this Tern.
+
+- **PageSpeed** works without a key until Google's limit for everybody is reached. For a limit of your own, enable the **PageSpeed Insights API** in your Google Cloud project, create an **API key** under **Credentials**, restrict it to that API, and put it in `PAGESPEED_API_KEY`.
+- **Reddit** search appears only with `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET`, from an app of the type "web app" or "script" at <https://www.reddit.com/prefs/apps>. Reddit gives access only to apps it has approved, and has become reluctant to approve new ones. The skills do without it.

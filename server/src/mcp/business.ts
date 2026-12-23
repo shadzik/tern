@@ -1,11 +1,24 @@
 import { z } from 'zod';
-import { businessMetrics, localPosts, replyToReview, reviews, searchKeywords } from '../networks/business.js';
-import { OP_ARGS } from '../networks/ops.js';
+import {
+  businessMetrics,
+  deleteLocalPost,
+  deleteReviewReply,
+  editLocalPost,
+  localPosts,
+  locationDetails,
+  replyToReview,
+  reviews,
+  searchKeywords,
+} from '../networks/business.js';
+import { OP_ARGS, checkLocalPost } from '../networks/ops.js';
 import { listChannels } from '../networks/store.js';
-import { READ, WRITE, confirmArg, dateArg, rowLimitArg, workspaceIdArg, type Kit } from './kit.js';
+import { DESTRUCTIVE, READ, WRITE, confirmArg, dateArg, rowLimitArg, workspaceIdArg, type Kit } from './kit.js';
 import { ToolError, ok } from './util.js';
 
 const locationIdArg = z.string().regex(/^\d+$/).optional().describe('Location id from gbp_list_locations. Optional when the workspace has exactly one.');
+const idArg = (what: string) => z.string().regex(/^[A-Za-z0-9_-]+$/, `must be ${what}`);
+const { text, mediaId, button, event, offer } = OP_ARGS.gbp_create_local_post.shape;
+const postParts = { text: text.optional(), mediaId, button, event, offer };
 const monthArg = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'must be YYYY-MM');
 
 /** "YYYY-MM", `back` months before now. */
@@ -14,7 +27,7 @@ function monthsAgo(back: number): string {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 7);
 }
 
-export function registerBusinessTools({ ctx, tool, workspaceFor, channelFor, requireConfirm, publishNow, audit }: Kit): void {
+export function registerBusinessTools({ ctx, tool, workspaceFor, channelFor, requireOwner, requirePublisher, requireConfirm, publishNow, audit }: Kit): void {
   const locationFor = (a: { workspaceId?: string; locationId?: string }) => channelFor(a.workspaceId, 'gbp', a.locationId);
   const base = { workspaceId: workspaceIdArg, locationId: locationIdArg };
 
@@ -30,6 +43,21 @@ export function registerBusinessTools({ ctx, tool, workspaceFor, channelFor, req
       const locations = listChannels(ctx.db, workspaceFor(a.workspaceId), 'gbp');
       if (locations.length === 0) locationFor(a); // Explains that nothing is connected and where to connect it.
       return ok({ locations: locations.map((l) => ({ locationId: l.id, name: l.name, address: l.handle, mapsUrl: l.url, verified: l.data['verified'] })) });
+    },
+  );
+
+  tool(
+    'gbp_location_details',
+    {
+      title: 'Google Business Profile details',
+      description:
+        'What the profile says: name, description, categories, phone, website, address, opening hours (regular and special), service area, mapsUrl, reviewUrl (the link customers use to leave a review), verified.',
+      inputSchema: base,
+      annotations: READ,
+    },
+    async (a) => {
+      const location = locationFor(a);
+      return ok({ locationId: location.id, ...(await locationDetails(ctx, location)) });
     },
   );
 
@@ -121,6 +149,63 @@ export function registerBusinessTools({ ctx, tool, workspaceFor, channelFor, req
       const reply = await replyToReview(ctx, location, a.reviewId, a.text);
       audit(location, 'reply_review', { reviewId: a.reviewId });
       return ok({ replied: true, reviewId: a.reviewId, ...reply });
+    },
+  );
+
+  tool(
+    'gbp_delete_review_reply',
+    {
+      title: 'Delete a reply to a Google review',
+      description: 'Takes the business\'s own reply to a review away. The review itself stays; only its author or Google can remove it. Requires confirm: true.',
+      inputSchema: { ...base, reviewId: idArg('a review id from gbp_list_reviews'), confirm: confirmArg },
+      annotations: DESTRUCTIVE,
+    },
+    async (a) => {
+      const location = locationFor(a);
+      requireConfirm(a.confirm, 'Deleting a reply', "can't be undone. Show the user the reply");
+      await deleteReviewReply(ctx, location, a.reviewId);
+      audit(location, 'delete_review_reply', { reviewId: a.reviewId });
+      return ok({ deleted: true, reviewId: a.reviewId });
+    },
+  );
+
+  tool(
+    'gbp_update_local_post',
+    {
+      title: 'Edit a Google Business Profile post',
+      description:
+        'Changes a post that is already on the profile. Only the parts you pass are replaced: text, photo, button, event, offer. Owners only, unless the workspace auto-approves. Requires confirm: true after the user approved the exact changes. Google checks the post again.',
+      inputSchema: { ...base, postId: idArg('a post id from gbp_list_local_posts'), ...postParts, confirm: confirmArg },
+      annotations: { ...DESTRUCTIVE, idempotentHint: true },
+    },
+    async ({ workspaceId, locationId, postId, confirm, ...given }) => {
+      const location = locationFor({ workspaceId, locationId });
+      const parts = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+      if (Object.keys(parts).length === 0) throw new ToolError('invalid_argument', 'Give at least one part to change: text, mediaId, button, event or offer.');
+      checkLocalPost(ctx, location, given, 'The post');
+      requirePublisher(location.workspaceId);
+      requireConfirm(confirm, 'Editing a post');
+      const post = await editLocalPost(ctx, location, postId, given);
+      audit(location, 'edit_post', { postId, parts: Object.keys(parts) });
+      return ok({ updated: true, post });
+    },
+  );
+
+  tool(
+    'gbp_delete_local_post',
+    {
+      title: 'Delete a Google Business Profile post',
+      description: 'Deletes a post from the profile FOR GOOD. Owners only. Requires confirm: true after the user saw which post it is.',
+      inputSchema: { ...base, postId: idArg('a post id from gbp_list_local_posts'), confirm: confirmArg },
+      annotations: DESTRUCTIVE,
+    },
+    async (a) => {
+      const location = locationFor(a);
+      requireOwner(location.workspaceId, 'Deleting a post');
+      requireConfirm(a.confirm, 'Deleting a post', "can't be undone. Show the user which post it is");
+      await deleteLocalPost(ctx, location, a.postId);
+      audit(location, 'delete_post', { postId: a.postId });
+      return ok({ deleted: true, postId: a.postId });
     },
   );
 

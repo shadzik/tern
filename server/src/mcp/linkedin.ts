@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { isLinkedInUrn, linkedInComments, linkedInInsights, linkedInPosts, replyToLinkedInComment } from '../networks/linkedin.js';
+import { deleteLinkedInPost, isLinkedInUrn, linkedInComments, linkedInInsights, linkedInPosts, replyToLinkedInComment } from '../networks/linkedin.js';
 import { OP_ARGS } from '../networks/ops.js';
 import { listChannels } from '../networks/store.js';
-import { READ, WRITE, confirmArg, dateArg, rowLimitArg, workspaceIdArg, type Kit } from './kit.js';
+import { DESTRUCTIVE, READ, WRITE, confirmArg, dateArg, rowLimitArg, workspaceIdArg, type Kit } from './kit.js';
 import { ToolError, ok } from './util.js';
 
 const organizationIdArg = z.string().regex(/^\d+$/).optional().describe('Company Page id from linkedin_page_list. Optional when the workspace has exactly one.');
@@ -10,7 +10,7 @@ const urnArg = (what: string) => z.string().max(300).refine(isLinkedInUrn, `must
 const POST_RULES =
   'text up to 3,000 characters, plus a link card (link and linkTitle), 1-20 photos, or one MP4 video (3 s to 30 min, 75 KB to 500 MB). Owners only, unless the workspace auto-approves (others: channel_submit_plan). Requires confirm: true after the user approved the exact post.';
 
-export function registerLinkedInPageTools({ ctx, tool, workspaceFor, channelFor, requireConfirm, publishNow, audit }: Kit): void {
+export function registerLinkedInPageTools({ ctx, tool, workspaceFor, channelFor, requireOwner, requireConfirm, publishNow, audit }: Kit): void {
   const pageFor = (a: { workspaceId?: string; organizationId?: string }) => channelFor(a.workspaceId, 'linkedin_pages', a.organizationId);
   const base = { workspaceId: workspaceIdArg, organizationId: organizationIdArg };
 
@@ -101,6 +101,29 @@ export function registerLinkedInPageTools({ ctx, tool, workspaceFor, channelFor,
       const replyId = await replyToLinkedInComment(ctx, page, a.commentId, a.message);
       audit(page, 'reply', { commentId: a.commentId, replyId });
       return ok({ replied: true, replyId, commentId: a.commentId });
+    },
+  );
+
+  tool(
+    'linkedin_page_delete_post',
+    {
+      title: 'Delete a LinkedIn Page post',
+      description:
+        'Deletes a post of the company Page FOR GOOD, with its comments and numbers. Owners only. Requires confirm: true after the user saw which post it is (text and permalink).',
+      inputSchema: {
+        ...base,
+        postId: z.string().max(300).regex(/^urn:li:(share|ugcPost):\d+$/, 'must be a post id from linkedin_page_posts'),
+        confirm: confirmArg,
+      },
+      annotations: DESTRUCTIVE,
+    },
+    async (a) => {
+      const page = pageFor(a);
+      requireOwner(page.workspaceId, 'Deleting a post');
+      requireConfirm(a.confirm, 'Deleting a post', "can't be undone. Show the user which post it is");
+      await deleteLinkedInPost(ctx, page, a.postId);
+      audit(page, 'delete_post', { postId: a.postId });
+      return ok({ deleted: true, postId: a.postId });
     },
   );
 

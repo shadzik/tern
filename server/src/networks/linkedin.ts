@@ -190,6 +190,11 @@ export async function replyToLinkedInComment(ctx: AppContext, page: Channel, com
   return str(body.commentUrn) ?? h.get('x-restli-id') ?? String(body.id ?? '');
 }
 
+/** Deletes a post for good. LinkedIn answers the same when it is already gone. */
+export async function deleteLinkedInPost(ctx: AppContext, page: Channel, postId: string): Promise<void> {
+  await new Session(ctx, page).call({ method: 'DELETE', url: `${API}/posts/${urn(postId)}`, headers: headers(ctx, { 'x-restli-method': 'DELETE' }) });
+}
+
 /** LinkedIn reads these characters as formatting, so each one needs a backslash. Hashtags have a form of their own. */
 export function toLittleText(text: string): string {
   const escape = (s: string) => s.replace(/[|{}@[\]()<>#\\*_~]/g, '\\$&');

@@ -328,6 +328,9 @@ describe('MCP tools', () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
+        'ad_library_find_advertisers',
+        'ad_library_list_ads',
+        'ad_library_search',
         'channel_submit_plan',
         'media_complete',
         'media_create_upload',
@@ -335,6 +338,7 @@ describe('MCP tools', () => {
         'media_list',
         'meta_ig_account_insights',
         'meta_ig_business_discovery',
+        'meta_ig_delete_comment',
         'meta_ig_list_comments',
         'meta_ig_list_media',
         'meta_ig_media_insights',
@@ -344,6 +348,8 @@ describe('MCP tools', () => {
         'meta_ig_reply_comment',
         'meta_ig_set_comment_hidden',
         'meta_page_create_post',
+        'meta_page_delete_comment',
+        'meta_page_delete_post',
         'meta_page_insights',
         'meta_page_list',
         'meta_page_list_comments',
@@ -352,6 +358,8 @@ describe('MCP tools', () => {
         'meta_page_publish_video',
         'meta_page_reply_comment',
         'meta_page_set_comment_hidden',
+        'meta_page_update_post',
+        'pagespeed_analyze',
         'tern_connect_link',
         'tern_health',
         'tern_list_connections',
@@ -360,6 +368,7 @@ describe('MCP tools', () => {
         'tern_schedule_cancel',
         'tern_schedule_list',
         'tern_schedule_move',
+        'voc_fetch_url',
       ].sort(),
     );
     expect(client.getInstructions()).toContain('tern_list_workspaces');
@@ -371,7 +380,7 @@ describe('MCP tools', () => {
     const c = await call('tern_list_connections');
     expect(c.data.connections[0].provider).toBe('meta_ig');
     expect(c.data.connections[0].status).toBe('connected');
-    expect(c.data.notConnected).toEqual(['meta_pages']);
+    expect(c.data.notConnected).toEqual(['meta_pages', 'chatgpt_ads', 'wordpress', 'shopify', 'github', 'vercel']);
     const p = await call('meta_page_list');
     expect(p.data.pages.map((x: any) => x.instagramBusinessAccountId).sort()).toEqual([IG_ID, IG_ID_2].sort());
     const h = await call('tern_health');
@@ -379,7 +388,7 @@ describe('MCP tools', () => {
     const link = await call('tern_connect_link', { source: 'youtube' });
     expect(link.isError).toBe(true);
     expect(link.data.error).toBe('source_not_set_up');
-    expect((await call('tern_connect_link', { source: 'google_ads' })).data.error).toBe('source_not_supported');
+    expect((await call('tern_connect_link', { source: 'tiktok' })).data.error).toBe('source_not_supported');
     expect((await call('tern_connect_link', { source: 'facebook' })).data.url).toBe(`${base}/app/w/${wsId}/connect/facebook`);
   });
 

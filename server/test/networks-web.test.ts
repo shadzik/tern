@@ -116,7 +116,7 @@ describe('the review page', () => {
     expect([t.ctx.db.all("SELECT * FROM channels WHERE network = 'youtube'").length, log()]).toEqual([1, 0]);
     expect((await t.post(`/app/w/${t.a}/connections/${id}/delete`, { _csrf }, cookie)).status).toBe(303);
     expect([t.ctx.db.all("SELECT * FROM channels WHERE network = 'youtube'"), log()]).toEqual([[], 1]);
-    expect((await call('tern_list_connections')).notConnected).toEqual(['youtube']);
+    expect((await call('tern_list_connections')).notConnected).toEqual(['youtube', 'chatgpt_ads', 'wordpress', 'shopify', 'github', 'vercel']);
   });
 });
 
@@ -226,10 +226,12 @@ describe('what Claude is told', () => {
   it('lists the tools of the networks that are set up, and no others', async () => {
     const all = await listed(ENV);
     const count = (tools: Array<{ name: string }>, prefix: string) => tools.filter((x) => x.name.startsWith(prefix)).length;
-    expect(['meta_page_', 'x_', 'youtube_', 'linkedin_page_', 'linkedin_profile_', 'gbp_'].map((p) => count(all.tools, p))).toEqual([9, 7, 11, 6, 1, 7]);
+    expect(['meta_page_', 'x_', 'youtube_', 'linkedin_page_', 'linkedin_profile_', 'gbp_'].map((p) => count(all.tools, p))).toEqual([12, 7, 15, 7, 1, 11]);
     const { X_CLIENT_ID, X_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = ENV;
     const some = await listed({ X_CLIENT_ID, X_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET });
-    expect(['x_', 'youtube_', 'linkedin_', 'gbp_'].map((p) => count(some.tools, p))).toEqual([7, 11, 0, 0]);
+    expect(['x_', 'youtube_', 'linkedin_', 'gbp_'].map((p) => count(some.tools, p))).toEqual([7, 15, 0, 0]);
+    // Deleting posts on Instagram takes a permission that has to be asked for on its own.
+    expect([all, await listed({ ...ENV, INSTAGRAM_DELETE_POSTS: 'true' })].map((l) => count(l.tools, 'meta_ig_delete_media'))).toEqual([0, 1]);
     expect(some.instructions).toContain('YouTube');
     expect(some.instructions).not.toContain('LinkedIn profile');
   });
@@ -239,7 +241,7 @@ describe('what Claude is told', () => {
     for (const tool of tools) {
       expect([tool.name, tool.description!.length < 2000]).toEqual([tool.name, true]);
       const writes = !tool.annotations?.readOnlyHint;
-      const isPublic = /_(create_post|publish_\w+|upload_video|reply_\w+|set_\w+_hidden|create_local_post)$/.test(tool.name) && tool.name !== 'tern_publish_status';
+      const isPublic = /_(create_post|publish_\w+|upload_video|reply_\w+|set_\w+_hidden|create_local_post|(delete|update)_\w+)$/.test(tool.name) && tool.name !== 'tern_publish_status';
       expect([tool.name, writes && 'confirm' in tool.inputSchema.properties!]).toEqual([tool.name, isPublic]);
       if (isPublic) expect([tool.name, tool.description!.includes('confirm: true')]).toEqual([tool.name, true]);
     }

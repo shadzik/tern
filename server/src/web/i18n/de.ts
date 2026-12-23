@@ -43,6 +43,19 @@ export const de: Texts = {
     linkedin_pages: 'LinkedIn-Seite',
     linkedin_profile: 'LinkedIn-Profil',
     gbp: 'Google Unternehmensprofil',
+    ga4: 'Google Analytics',
+    gsc: 'Google Search Console',
+    gtm: 'Google Tag Manager',
+    sheets: 'Google Tabellen',
+    meta_ads: 'Meta Ads',
+    google_ads: 'Google Ads',
+    linkedin_ads: 'LinkedIn Ads',
+    x_ads: 'X Ads',
+    chatgpt_ads: 'ChatGPT Ads',
+    wordpress: 'WordPress',
+    shopify: 'Shopify',
+    github: 'GitHub',
+    vercel: 'Vercel',
   },
   postType: {
     ig_publish_reel: 'Instagram-Reel',
@@ -63,6 +76,7 @@ export const de: Texts = {
 
   done: {
     connected: 'Das Konto ist verbunden.',
+    connected_service: 'Verbunden. Deine KI-App bekommt die neuen Werkzeuge, sobald sie ihre Werkzeuge neu lädt: in Claude Code mit /mcp, in anderen Apps in einem neuen Gespräch.',
     connected_no_ig:
       'Mit Meta verbunden, aber mit keiner der ausgewählten Seiten ist ein professionelles Instagram-Konto verknüpft. Verknüpfe das Konto in den Instagram-Einstellungen mit einer Facebook-Seite und verbinde es dann neu.',
     connected_missing_scopes: 'Verbunden, aber einige Berechtigungen fehlen. Verbinde neu und lass alle Berechtigungen eingeschaltet.',
@@ -102,6 +116,8 @@ export const de: Texts = {
 
     accounts: 'Konten',
     connectShort: 'Verbinden',
+    group: { posts: 'Soziale Netzwerke', numbers: 'Zahlen', ads: 'Werbung', websites: 'Websites' },
+    more: (n) => `und ${n} weitere`,
     notConnected: 'Noch nicht verbunden.',
     noInstagram: 'Auf den Seiten dieser Anmeldung wurde kein professionelles Instagram-Konto gefunden.',
     noAccount: 'Die Konten dieser Anmeldung gehören jetzt zu einer anderen. Du kannst sie trennen.',
@@ -130,7 +146,7 @@ export const de: Texts = {
     settings: 'Einstellungen',
     autoApprove: 'Im Chat geplante Beiträge automatisch freigeben',
     autoApproveHelp:
-      'Aus (empfohlen): Jeder geplante Beitrag wartet hier auf die Freigabe durch einen Inhaber, und nur Inhaber können direkt aus dem Chat veröffentlichen. An: Mitglieder können beides ohne Inhaber. Was direkt aus dem Chat veröffentlicht wird, braucht immer ein ausdrückliches Ja im Gespräch.',
+      'Aus (empfohlen): Jeder geplante Beitrag wartet hier auf die Freigabe durch einen Inhaber, und nur Inhaber können direkt aus dem Chat veröffentlichen. An: Mitglieder können beides ohne Inhaber. Was direkt aus dem Chat veröffentlicht wird, braucht immer ein ausdrückliches Ja im Gespräch. Für Werbung, veröffentlichte Inhalte von Websites und das Löschen von Beiträgen gilt das nicht: Dafür braucht es immer einen Inhaber.',
     save: 'Speichern',
     autoApproveIs: (on) => `Automatische Freigabe: ${on ? 'an' : 'aus'}`,
 
@@ -203,7 +219,7 @@ export const de: Texts = {
     title: 'Zugriff erlauben',
     question: (app) => `Darf ${app ?? 'eine App'} Tern nutzen?`,
     scope:
-      'Die App kann dann Beiträge, Zahlen und Kommentare deiner verbundenen Konten lesen und Medien hochladen. Wenn du es im Gespräch bestätigst, kann sie auch auf Kommentare und Rezensionen antworten und dort, wo du Inhaber bist, veröffentlichen. Geplante Beiträge warten weiterhin hier auf Freigabe, außer die automatische Freigabe ist eingeschaltet.',
+      'Die App kann dann alles lesen, was verbunden ist, zum Beispiel Beiträge, Zahlen, Kommentare, Werbung, Tabellen, Bestellungen und Websites. Sie kann Medien hochladen und Entwürfe speichern. Wenn du es im Gespräch bestätigst, kann sie dort auch etwas ändern, zum Beispiel auf Kommentare und Rezensionen antworten. Veröffentlichen, Beiträge löschen und Werbung oder veröffentlichte Inhalte von Websites ändern geht nur, wo du Inhaber bist. Geplante Beiträge warten weiterhin hier auf Freigabe, außer die automatische Freigabe ist eingeschaltet.',
     returnTo: (host) => html`Danach kommst du zurück zu ${host}. Mach nur weiter, wenn du das in deiner eigenen KI-App gestartet hast.`,
     workspace: 'Workspace',
     onlyThis: 'Die App kann nur diesen Workspace nutzen, außer du setzt das Häkchen.',
@@ -238,6 +254,14 @@ export const de: Texts = {
       linkedin_pages: 'Dieses LinkedIn-Konto ist bei keiner Unternehmensseite Administrator. Lass dir diese Rolle auf der Seite geben und verbinde dann noch einmal.',
       linkedin_profile: 'LinkedIn hat nicht gesagt, wessen Profil das ist. Verbinde noch einmal.',
       gbp: 'Dieses Google-Konto verwaltet keinen Unternehmensstandort. Verbinde noch einmal mit dem Konto, das dein Unternehmensprofil verwaltet.',
+      ga4: 'Dieses Google-Konto hat Zugriff auf keine Property in Google Analytics. Verbinde noch einmal mit einem Konto, das Zugriff hat.',
+      gsc: 'Dieses Google-Konto hat Zugriff auf keine Website in der Search Console. Verbinde noch einmal mit einem Konto, das Zugriff hat.',
+      gtm: 'Dieses Google-Konto hat Zugriff auf keinen Container im Tag Manager. Verbinde noch einmal mit einem Konto, das Zugriff hat.',
+      sheets: 'Google hat nicht gesagt, welches Konto das ist. Verbinde noch einmal.',
+      meta_ads: 'Dieses Facebook-Konto hat Zugriff auf kein Werbekonto. Verbinde noch einmal mit einem Konto, das Zugriff hat, oder lass dir in der Meta Business Suite Zugriff geben.',
+      google_ads: 'Dieses Google-Konto hat Zugriff auf kein aktives Google-Ads-Konto. Verbinde noch einmal mit einem Konto, das Zugriff hat.',
+      linkedin_ads: 'Dieses LinkedIn-Konto hat bei keinem Anzeigenkonto eine Rolle. Lass dir im Kampagnen-Manager eine geben und verbinde dann noch einmal.',
+      x_ads: 'Dieses X-Konto hat Zugriff auf kein Werbekonto. Öffne einmal ads.x.com, um eines anzulegen, oder lass dir Zugriff auf ein bestehendes geben.',
     },
     linkExpired: 'Link abgelaufen',
     linkExpiredHelp: 'Dieser Verbindungsversuch ist abgelaufen oder wurde von jemand anderem gestartet. Beginne auf der Workspace-Seite von vorn.',
@@ -260,6 +284,36 @@ export const de: Texts = {
     changeClosed: (status) => `Diese Änderungsanfrage ist nicht mehr offen. Ihr Status ist jetzt „${status}“.`,
     timePassed: (when) => `Der vorgeschlagene Termin ist schon vorbei, deshalb wurde der Beitrag nicht verschoben. Es bleibt beim bisherigen Termin: ${when}. Bitte um einen neuen.`,
     postMovedOn: (status) => `Die Änderung wurde nicht übernommen, weil der Beitrag jetzt den Status „${status}“ hat.`,
+  },
+
+  keys: {
+    stored: 'Tern probiert das aus und speichert es dann verschlüsselt. KI-Apps bekommen es nie zu sehen.',
+    cancel: 'Abbrechen',
+    fillIn: 'Fülle alle Felder aus.',
+    odd: 'Das kann nicht stimmen: Es enthält Zeichen, die dort nie vorkommen. Kopiere es noch einmal.',
+    noAccount: 'Das funktioniert, gibt aber auf kein Konto Zugriff.',
+    refused: (network, reason) => `Das hat nicht funktioniert. ${network} meldet: ${reason}`,
+    noAnswer: (network) => `${network} ist gerade nicht erreichbar. Versuche es in ein paar Minuten noch einmal.`,
+    problem: {
+      address: 'Gib die Adresse der Website ein, zum Beispiel example.com.',
+      no_api: 'Unter dieser Adresse antwortet kein WordPress. Prüfe, ob die Adresse stimmt, ob sie mit https funktioniert und ob ein Sicherheits-Plugin die REST-API blockiert.',
+      user: 'Prüfe den Benutzernamen. Es ist der, mit dem du dich bei WordPress anmeldest.',
+      shop: 'Prüfe die Shop-Adresse und die Client-ID. Die Adresse sieht so aus: mein-shop.myshopify.com.',
+    },
+    help: {
+      chatgpt_ads: html`Erstelle in den <a href="https://ads.openai.com/settings" rel="noreferrer">Einstellungen deines Ads Managers</a> einen API-Schlüssel für Werbetreibende. Jeder Schlüssel gehört zu einem Werbekonto.`,
+      wordpress: html`Öffne in WordPress Benutzer > Profil und füge ein Anwendungspasswort mit dem Namen Tern hinzu. Es ist nicht das Passwort, mit dem du dich anmeldest. Tern darf dann, was dieser Benutzer darf; die Rolle Redakteur genügt.`,
+      shopify: html`Erstelle im <a href="https://dev.shopify.com/dashboard" rel="noreferrer">Dev Dashboard von Shopify</a> eine App, gib ihr die folgenden Zugriffsbereiche und installiere sie in deinem Shop. App und Shop müssen zur selben Shopify-Organisation gehören.<br><span class="mono">read_products, write_products, read_inventory, write_inventory, read_locations, read_orders, read_customers</span>`,
+      github: html`Erstelle ein <a href="https://github.com/settings/personal-access-tokens/new" rel="noreferrer">Fine-grained Token</a> für die Repositorys deiner Website, mit Lese- und Schreibzugriff auf Contents und Pull requests. Tern schlägt Änderungen als Pull Request vor und führt sie nie selbst zusammen.`,
+      vercel: html`Erstelle bei <a href="https://vercel.com/account/settings/tokens" rel="noreferrer">Vercel ein Token</a> für das Team, zu dem deine Website gehört.`,
+    },
+    field: {
+      chatgpt_ads: { key: 'API-Schlüssel' },
+      wordpress: { site: 'Adresse der Website', user: 'Benutzername', password: 'Anwendungspasswort' },
+      shopify: { shop: 'Shop-Adresse', clientId: 'Client-ID', clientSecret: 'Client-Secret' },
+      github: { token: 'Token' },
+      vercel: { token: 'Token' },
+    },
   },
 
   stored: {

@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   DEFAULT_PAGE_METRICS,
   DEFAULT_POST_METRICS,
+  deleteOnPage,
+  editPagePost,
   pageComments,
   pageInsights,
   pagePosts,
@@ -11,7 +13,7 @@ import {
   setPageCommentHidden,
 } from '../networks/facebook.js';
 import { OP_ARGS } from '../networks/ops.js';
-import { READ, WRITE, confirmArg, dateArg, rowLimitArg, workspaceIdArg, type Kit } from './kit.js';
+import { DESTRUCTIVE, READ, WRITE, confirmArg, dateArg, rowLimitArg, workspaceIdArg, type Kit } from './kit.js';
 import { ToolError, ok } from './util.js';
 
 const pageIdArg = z.string().regex(/^\d+$/).optional().describe('Facebook Page id from meta_page_list. Optional when the workspace has exactly one.');
@@ -19,7 +21,7 @@ const postIdArg = z.string().regex(/^\d+(_\d+)?$/, 'must be a post id from meta_
 const commentIdArg = z.string().regex(/^\d+(_\d+)*$/, 'must be a comment id from meta_page_list_comments');
 const metricsArg = z.array(z.string().regex(/^[a-z_]+$/)).min(1).max(15).optional();
 
-export function registerFacebookTools({ ctx, tool, channelFor, requireConfirm, publishNow, audit }: Kit): void {
+export function registerFacebookTools({ ctx, tool, channelFor, requireOwner, requirePublisher, requireConfirm, publishNow, audit }: Kit): void {
   const pageFor = (a: { workspaceId?: string; pageId?: string }) => channelFor(a.workspaceId, 'meta_pages', a.pageId);
 
   tool(
@@ -150,6 +152,62 @@ export function registerFacebookTools({ ctx, tool, channelFor, requireConfirm, p
       const success = await setPageCommentHidden(ctx, page, a.commentId, a.hidden);
       audit(page, 'hide_comment', { commentId: a.commentId, hidden: a.hidden });
       return ok({ commentId: a.commentId, hidden: a.hidden, success });
+    },
+  );
+
+  tool(
+    'meta_page_delete_comment',
+    {
+      title: 'Delete a Facebook comment',
+      description:
+        "Deletes a comment on the Page's own post, or a reply of the Page, FOR GOOD. Hiding (meta_page_set_comment_hidden) can be undone, so offer that first. Requires confirm: true after the user saw the comment.",
+      inputSchema: { workspaceId: workspaceIdArg, pageId: pageIdArg, commentId: commentIdArg, confirm: confirmArg },
+      annotations: DESTRUCTIVE,
+    },
+    async (a) => {
+      const page = pageFor(a);
+      requireConfirm(a.confirm, 'Deleting a comment', "can't be undone. Show the user the comment");
+      const deleted = await deleteOnPage(ctx, page, a.commentId);
+      audit(page, 'delete_comment', { commentId: a.commentId });
+      return ok({ deleted, commentId: a.commentId });
+    },
+  );
+
+  tool(
+    'meta_page_update_post',
+    {
+      title: 'Edit a Facebook post',
+      description:
+        "Replaces the text of a post that is already on the Page. Photos, videos and link cards can't be changed. Owners only, unless the workspace auto-approves. Requires confirm: true after the user approved the exact new text.",
+      inputSchema: { workspaceId: workspaceIdArg, pageId: pageIdArg, postId: postIdArg, message: z.string().min(1).max(63_206), confirm: confirmArg },
+      annotations: { ...DESTRUCTIVE, idempotentHint: true },
+    },
+    async (a) => {
+      const page = pageFor(a);
+      requirePublisher(page.workspaceId);
+      requireConfirm(a.confirm, 'Editing a post');
+      const updated = await editPagePost(ctx, page, a.postId, a.message);
+      audit(page, 'edit_post', { postId: a.postId });
+      return ok({ updated, postId: a.postId });
+    },
+  );
+
+  tool(
+    'meta_page_delete_post',
+    {
+      title: 'Delete a Facebook post',
+      description:
+        'Deletes a post from the Page FOR GOOD, with its comments and numbers. Owners only. Requires confirm: true after the user saw which post it is (text and permalink).',
+      inputSchema: { workspaceId: workspaceIdArg, pageId: pageIdArg, postId: postIdArg, confirm: confirmArg },
+      annotations: DESTRUCTIVE,
+    },
+    async (a) => {
+      const page = pageFor(a);
+      requireOwner(page.workspaceId, 'Deleting a post');
+      requireConfirm(a.confirm, 'Deleting a post', "can't be undone. Show the user which post it is");
+      const deleted = await deleteOnPage(ctx, page, a.postId);
+      audit(page, 'delete_post', { postId: a.postId });
+      return ok({ deleted, postId: a.postId });
     },
   );
 

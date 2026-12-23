@@ -3,8 +3,8 @@ import { ConnectionError, type AppContext } from '../context.js';
 import { MediaError } from '../media/store.js';
 import { MetaApiError } from '../meta/graph.js';
 import { PublishError } from '../meta/publish.js';
-import { ApiError } from '../networks/http.js';
-import { LABELS, SOURCES, type NetworkId, type OtherNetwork } from '../networks/types.js';
+import { ApiError, type ApiId } from '../networks/http.js';
+import { LABELS, SOURCES, type ProviderId } from '../networks/types.js';
 import { PlanError } from '../plans/common.js';
 
 export class ToolError extends Error {
@@ -38,15 +38,8 @@ export function fail(code: string, message: string, extra: Record<string, unknow
 const UNCERTAIN =
   'The request may have gone through although no usable reply arrived. Check first (for a comment reply, list the comments again) and repeat it only if it did not, so nothing is posted twice.';
 
-/** Error codes such as linkedin_api_403, which the skills look for. */
-const API: Record<OtherNetwork, string> = {
-  meta_pages: 'facebook',
-  x: 'x',
-  youtube: 'youtube',
-  linkedin_pages: 'linkedin',
-  linkedin_profile: 'linkedin',
-  gbp: 'gbp',
-};
+/** Error codes such as linkedin_api_403 or ga4_api_429, which the skills look for. */
+const apiName = (id: ApiId): string => (id === 'meta_pages' ? 'facebook' : id === 'linkedin_pages' || id === 'linkedin_profile' ? 'linkedin' : id);
 
 function metaHint(err: MetaApiError): string | undefined {
   if (err.isAuthError) return 'The Meta token stopped working. Ask the workspace owner to reconnect with tern_connect_link.';
@@ -57,7 +50,7 @@ function metaHint(err: MetaApiError): string | undefined {
   return undefined;
 }
 
-export function connectLink(ctx: AppContext, workspaceId: string, network: NetworkId = 'meta_ig'): string {
+export function connectLink(ctx: AppContext, workspaceId: string, network: ProviderId = 'meta_ig'): string {
   return `${ctx.cfg.publicBaseUrl}/app/w/${workspaceId}/connect/${SOURCES[network]}`;
 }
 
@@ -87,7 +80,7 @@ export async function run(
     }
     if (err instanceof ApiError) {
       const hint = err.uncertain ? UNCERTAIN : err.hint;
-      return fail(err.httpStatus ? `${API[err.network]}_api_${err.httpStatus}` : `${API[err.network]}_api_error`, err.message, {
+      return fail(`${apiName(err.network)}_api_${err.httpStatus || 'error'}`, err.message, {
         network: LABELS[err.network],
         ...(err.uncertain ? { uncertain: true } : {}),
         ...(err.code ? { code: err.code } : {}),

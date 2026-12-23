@@ -2,12 +2,11 @@ import express, { type Request, type Response, type Router } from 'express';
 import type { AppContext } from '../context.js';
 import { DUMMY_PASSWORD_HASH, newId, randomToken, sha256Hex, verifyPassword } from '../crypto.js';
 import { MetaApiError } from '../meta/graph.js';
-import { REQUIRED_SCOPES } from '../meta/oauth.js';
 import { ApiError } from '../networks/http.js';
-import { beginLogin, callbackOf, configuredNetworks, finishLogin, isConfigured, missingPermissions } from '../networks/index.js';
+import { KEY_LOGINS, beginLogin, callbackOf, finishLogin, isConfigured, missingPermissions, type PageLogin } from '../networks/index.js';
 import { describeStep, type DetailName } from '../networks/ops.js';
 import { deleteNetworkConnection, getChannel, getNetworkConnection, listChannels, listNetworkConnections, loginEndsAt, saveConnection } from '../networks/store.js';
-import { NETWORKS, SOURCES, networkOfSource, type NetworkId } from '../networks/types.js';
+import { NETWORKS, SOURCES, isService, providerOfSource, usesKeys, type KeyService, type ProviderId } from '../networks/types.js';
 import type { TernOAuthProvider } from '../oauth/provider.js';
 import { PlanError, accountOf, isIgStep, networkOf, type Plan, type PlanService, type Step } from '../plans/service.js';
 import {
@@ -22,6 +21,7 @@ import {
   setAutoApprove,
   type Role,
 } from '../repo.js';
+import { LoginProblem } from '../services/common.js';
 import { appIcon, glide, iconPng, iconSvg } from './brand.js';
 import { html, raw, type Raw } from './html.js';
 import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
@@ -43,8 +43,8 @@ const PROBLEMS = new Set(['connected_no_ig', 'connected_missing_scopes', 'connec
 /** What the login page sends back when the person said no. Everything else is a problem worth showing. */
 const CANCELED = new Set(['access_denied', 'user_cancelled_login', 'user_cancelled_authorize']);
 
-/** The settings a network needs, for the server's admin. */
-const SETTINGS: Record<NetworkId, string> = {
+/** The settings that whatever has a login page needs, for the server's admin. */
+const SETTINGS: Record<PageLogin, string> = {
   meta_ig: 'META_APP_ID, META_APP_SECRET',
   meta_pages: 'META_APP_ID, META_APP_SECRET',
   x: 'X_CLIENT_ID, X_CLIENT_SECRET',
@@ -52,7 +52,30 @@ const SETTINGS: Record<NetworkId, string> = {
   linkedin_pages: 'LINKEDIN_PAGES_CLIENT_ID, LINKEDIN_PAGES_CLIENT_SECRET',
   linkedin_profile: 'LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET',
   gbp: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_BUSINESS_PROFILE=true',
+  ga4: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SERVICES=google_analytics',
+  gsc: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SERVICES=search_console',
+  gtm: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SERVICES=tag_manager',
+  sheets: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SERVICES=google_sheets',
+  google_ads: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SERVICES=google_ads',
+  meta_ads: 'META_APP_ID, META_APP_SECRET, META_ADS=true',
+  linkedin_ads: 'LINKEDIN_ADS_CLIENT_ID, LINKEDIN_ADS_CLIENT_SECRET',
+  x_ads: 'X_ADS_CLIENT_ID, X_ADS_CLIENT_SECRET',
 };
+
+/** How the workspace page sorts what can be connected. */
+export const GROUPS: Record<keyof Texts['workspace']['group'], readonly ProviderId[]> = {
+  posts: NETWORKS,
+  numbers: ['ga4', 'gsc', 'gtm', 'sheets'],
+  ads: ['meta_ads', 'google_ads', 'linkedin_ads', 'x_ads', 'chatgpt_ads'],
+  websites: ['wordpress', 'shopify', 'github', 'vercel'],
+};
+const GROUP_NAMES = Object.keys(GROUPS) as Array<keyof typeof GROUPS>;
+
+/** What tells accounts of the same name apart: branches of a business, properties of an Analytics account, ad accounts. */
+const HANDLE_TELLS: readonly ProviderId[] = ['gbp', 'ga4', 'gtm'];
+const ID_TELLS: readonly ProviderId[] = [...GROUPS.ads, 'wordpress', 'shopify'];
+/** A Google account can have access to hundreds of properties. */
+const ACCOUNTS_SHOWN = 6;
 
 function flashFrom(req: Request, res: Response): LayoutOptions['flash'] {
   const done: Record<string, string> = tr(res).t.done;
@@ -258,24 +281,24 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     return [
       ...listConnections(ctx.db, wsId).map((c) => ({
         id: c.id,
-        network: 'meta_ig' as NetworkId,
+        network: 'meta_ig' as ProviderId,
         name: c.fbUserName || c.fbUserId,
         status: c.status,
         statusDetail: c.statusDetail,
         endsAt: null,
-        missing: REQUIRED_SCOPES.filter((sc) => !c.scopes.includes(sc)) as string[],
+        missing: missingPermissions(ctx.cfg, 'meta_ig', c.scopes),
         accounts: ig
           .filter((a) => a.connectionId === c.id)
           .map((a) => ({ name: `@${a.username}`, url: `https://www.instagram.com/${a.username}/`, followers: a.followersCount, page: a.pageName, about: '' })),
       })),
       ...listNetworkConnections(ctx.db, wsId).map((c) => ({
         id: c.id,
-        network: c.network as NetworkId,
+        network: c.network as ProviderId,
         name: c.name || c.externalId,
         status: c.status,
         statusDetail: c.statusDetail,
         endsAt: loginEndsAt(c),
-        missing: missingPermissions(c.network, c.scopes),
+        missing: missingPermissions(ctx.cfg, c.network, c.scopes),
         accounts: channels
           .filter((a) => a.connectionId === c.id)
           .map((a) => ({
@@ -283,8 +306,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
             url: a.url,
             followers: a.followers,
             page: '',
-            // A business can have several branches of the same name.
-            about: a.network === 'gbp' ? (a.handle ?? '') : '',
+            about: HANDLE_TELLS.includes(a.network) ? (a.handle ?? '') : ID_TELLS.includes(a.network) && a.id !== a.name ? a.id : '',
           })),
       })),
     ];
@@ -315,10 +337,14 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const waiting = isOwner ? pending.filter((p) => p.status === 'pending_approval') : [];
     const upcoming = pending.filter((p) => !waiting.includes(p));
     const broken = logins.filter((c) => c.status === 'needs_reconnect');
-    const connectUrl = (n: NetworkId) => `/app/w/${wsId}/connect/${SOURCES[n]}`;
+    const connectUrl = (n: ProviderId) => `/app/w/${wsId}/connect/${SOURCES[n]}`;
     // Instagram is always offered: its page says what the admin has to set up.
-    const offered = NETWORKS.filter((n) => n === 'meta_ig' || isConfigured(ctx.cfg, n));
-    const open = offered.filter((n) => !logins.some((c) => c.network === n));
+    const offered = (g: keyof typeof GROUPS) => GROUPS[g].filter((n) => n === 'meta_ig' || isConfigured(ctx.cfg, n));
+    const connected = logins.length > 0;
+    // The start card already has the social networks.
+    const open = GROUP_NAMES.filter((g) => connected || g !== 'posts')
+      .map((g) => ({ g, items: offered(g).filter((n) => !logins.some((c) => c.network === n)) }))
+      .filter((o) => o.items.length > 0);
     const postRow = (p: Plan) => {
       const types = postTypes(t, p);
       const name = p.summary || types;
@@ -333,10 +359,10 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       html`<h1>${ws.name}</h1>
       ${broken.map((c) => html`<div class="flash error">${w.loginBroken(t.network[c.network], c.name, c.statusDetail ? problem(c.statusDetail).replace(/\.$/, '') : null, isOwner ? html`<a href="${connectUrl(c.network)}">${w.reconnect}</a>` : w.ownerReconnects)}</div>`)}
       <div class="columns"><div>
-        ${logins.length === 0
+        ${!connected
           ? html`<section class="card start">${glide(72, 'light')}<div><h2>${w.startTitle}</h2>
               ${isOwner
-                ? html`<p>${w.startText}</p><div class="row">${offered.map((n, i) => html`<a class="btn ${i === 0 ? '' : 'secondary'}" href="${connectUrl(n)}">${w.connect(t.network[n])}</a>`)}</div>`
+                ? html`<p>${w.startText}</p><div class="row">${offered('posts').map((n, i) => html`<a class="btn ${i === 0 ? '' : 'secondary'}" href="${connectUrl(n)}">${w.connect(t.network[n])}</a>`)}</div>`
                 : html`<p>${w.startMember}</p>`}</div></section>`
           : ''}
         ${waiting.length > 0
@@ -349,18 +375,19 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       </div>
       <aside>
         <h2>${w.accounts}</h2>
-        ${logins.length === 0 ? html`<div class="card muted">${w.notConnected}</div>` : ''}
+        ${connected ? '' : html`<div class="card muted">${w.notConnected}</div>`}
         ${logins.map(
           (c) => html`<div class="card">
             <p class="row"><strong>${t.network[c.network]}</strong><span class="spacer"></span>${statusPill(t, c.status)}</p>
             ${c.accounts.length === 0 ? html`<p class="muted">${c.network === 'meta_ig' ? w.noInstagram : w.noAccount}</p>` : ''}
-            ${c.accounts.map(
+            ${c.accounts.slice(0, ACCOUNTS_SHOWN).map(
               (a) => html`<div class="account">${a.url ? html`<a href="${a.url}" rel="noreferrer">${a.name}</a>` : html`<strong>${a.name}</strong>`}<br><span class="small">${[
                 a.followers === null ? '' : (c.network === 'youtube' ? w.subscribers : w.followers)(a.followers, number(a.followers)),
                 a.page ? w.fbPage(a.page) : '',
                 a.about,
               ].filter(Boolean).join(', ')}</span></div>`,
             )}
+            ${c.accounts.length > ACCOUNTS_SHOWN ? html`<p class="small muted" style="margin-top:14px">${w.more(c.accounts.length - ACCOUNTS_SHOWN)}</p>` : ''}
             ${c.missing.length > 0 ? html`<p class="small muted" style="margin-top:12px">${w.missingPermissions(c.missing.join(', '))}</p>` : ''}
             <p class="small muted" style="margin-top:14px">${w.login(c.name)}${c.endsAt ? html`<br>${w.loginEnds(day(c.endsAt))}` : ''}</p>
             ${isOwner
@@ -368,13 +395,15 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
                 <form method="post" action="/app/w/${wsId}/connections/${c.id}/delete">${csrfField(s)}<button class="secondary slim" type="submit" aria-label="${w.disconnectName(t.network[c.network])}">${w.disconnect}</button></form></div>`
               : ''}</div>`,
         )}
-        ${logins.length === 0
-          ? ''
-          : isOwner
-            ? open.length > 0
-              ? html`<div class="card"><table>${open.map((n) => html`<tr><td>${t.network[n]}</td><td><a class="btn secondary slim" href="${connectUrl(n)}" aria-label="${w.connect(t.network[n])}">${w.connectShort}</a></td></tr>`)}</table></div>`
-              : ''
-            : html`<p class="muted small">${w.ownersConnect}</p>`}
+        ${isOwner
+          ? open.length > 0
+            ? html`<div class="card">${open.map(
+                ({ g, items }, i) => html`<details${i === 0 ? raw(' open') : ''}><summary>${w.group[g]}</summary><table>${items.map((n) => html`<tr><td>${t.network[n]}</td><td><a class="btn secondary slim" href="${connectUrl(n)}" aria-label="${w.connect(t.network[n])}">${w.connectShort}</a></td></tr>`)}</table></details>`,
+              )}</div>`
+            : ''
+          : connected
+            ? html`<p class="muted small">${w.ownersConnect}</p>`
+            : ''}
 
         <h2>${w.aiClient}</h2>
         <div class="card"><p class="small">${w.mcpUrl}<br><span class="mono">${ctx.cfg.mcpUrl}</span></p>
@@ -444,15 +473,74 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   });
 
   // ---------- Connecting accounts ----------
-  r.get('/app/w/:ws/connect/:source', requireLogin, (req, res) => {
-    const s = currentSession(res)!;
+  /** Who may connect what the address names, or undefined after an answer that says why not. */
+  const toConnect = (req: Request, res: Response): { wsId: string; provider: ProviderId } | undefined => {
     const wsId = String(req.params['ws']);
     const role = membership(req, res, wsId);
-    if (!role) return;
+    if (!role) return undefined;
     const { t } = tr(res);
-    const network = networkOfSource(String(req.params['source']));
-    if (!network) return errorPage(res, 404, t.error.notFound, t.error.noSuchNetwork);
-    if (role !== 'owner') return errorPage(res, 403, t.error.notAllowed, t.workspace.ownersConnect);
+    const provider = providerOfSource(String(req.params['source']));
+    if (!provider) errorPage(res, 404, t.error.notFound, t.error.noSuchNetwork);
+    else if (role !== 'owner') errorPage(res, 403, t.error.notAllowed, t.workspace.ownersConnect);
+    else return { wsId, provider };
+    return undefined;
+  };
+
+  const keyPage = (res: Response, wsId: string, service: KeyService, values: Record<string, string> = {}, problem?: string): void => {
+    const { t } = tr(res);
+    const labels: Record<string, string> = t.keys.field[service];
+    const title = t.workspace.connect(t.network[service]);
+    page(
+      res,
+      title,
+      html`<div class="card"><h1 style="margin-top:0">${title}</h1><p>${t.keys.help[service]}</p>
+      ${problem ? html`<div class="flash error" role="alert">${problem}</div>` : ''}
+      <form method="post" action="/app/w/${wsId}/connect/${SOURCES[service]}">${csrfField(currentSession(res)!)}
+      ${Object.entries(KEY_LOGINS[service].fields).map(([name, kind]) =>
+        // "new-password" keeps browsers from filling in the password for Tern.
+        html`<label for="${name}">${labels[name]}</label><input id="${name}" name="${name}" required maxlength="2000" spellcheck="false" autocapitalize="none" ${
+          kind === 'secret' ? raw('type="password" autocomplete="new-password"') : html`type="text" autocomplete="off" value="${values[name] ?? ''}"`
+        }>`,
+      )}
+      <p class="small muted" style="margin:14px 0 20px">${t.keys.stored}</p>
+      <div class="row"><button type="submit">${t.workspace.connectShort}</button><a href="/app/w/${wsId}">${t.keys.cancel}</a></div></form></div>`,
+      problem ? 422 : 200,
+      undefined,
+      'center',
+    );
+  };
+
+  r.post('/app/w/:ws/connect/:source', form, requireLogin, csrf, async (req, res) => {
+    const asked = toConnect(req, res);
+    if (!asked) return;
+    const { wsId, provider } = asked;
+    const { t } = tr(res);
+    if (!usesKeys(provider)) return errorPage(res, 404, t.error.notFound, t.error.noSuchNetwork);
+    const { fields, login } = KEY_LOGINS[provider];
+    const values = Object.fromEntries(Object.keys(fields).map((f) => [f, String(req.body?.[f] ?? '').trim()]));
+    const again = (problem: string) => keyPage(res, wsId, provider, values, problem);
+    if (Object.values(values).some((v) => !v)) return again(t.keys.fillIn);
+    if (Object.entries(values).some(([f, v]) => fields[f] === 'secret' && !/^[\x20-\x7e]+$/.test(v))) return again(t.keys.odd);
+    try {
+      const { tokens, found } = await login(ctx, values);
+      if (!found.account.id || found.channels.length === 0) return again(t.keys.noAccount);
+      saveConnection(ctx.db, ctx.keys, { workspaceId: wsId, userId: currentSession(res)!.user.id, network: provider, tokens, found });
+      res.redirect(303, `/app/w/${wsId}?msg=connected_service`);
+    } catch (err) {
+      if (err instanceof LoginProblem) return again(t.keys.problem[err.problem]);
+      ctx.log.warn('connect failed', { network: provider, err: String(err) });
+      if (!(err instanceof ApiError)) return again(t.error.crashed);
+      again(err.kind === 'transient' ? t.keys.noAnswer(t.network[provider]) : t.keys.refused(t.network[provider], err.message));
+    }
+  });
+
+  r.get('/app/w/:ws/connect/:source', requireLogin, (req, res) => {
+    const s = currentSession(res)!;
+    const asked = toConnect(req, res);
+    if (!asked) return;
+    const { wsId, provider: network } = asked;
+    const { t } = tr(res);
+    if (usesKeys(network)) return keyPage(res, wsId, network);
     if (!isConfigured(ctx.cfg, network)) {
       return errorPage(res, 500, t.error.notSetUp(t.network[network]), t.error.notSetUpHelp(SETTINGS[network]));
     }
@@ -476,7 +564,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const { t } = tr(res);
     const state = typeof req.query['state'] === 'string' ? req.query['state'] : '';
     const row = state
-      ? ctx.db.get<{ user_id: string; workspace_id: string; network: NetworkId; verifier_enc: string | null; expires_at: number }>(
+      ? ctx.db.get<{ user_id: string; workspace_id: string; network: PageLogin; verifier_enc: string | null; expires_at: number }>(
           'DELETE FROM connect_states WHERE state_hash = ? RETURNING user_id, workspace_id, network, verifier_enc, expires_at',
           sha256Hex(state),
         )
@@ -500,8 +588,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         if (login === 'missing_permissions') return res.redirect(303, `/app/w/${wsId}?msg=connect_missing_scopes`);
         if (login === 'nothing_found') return errorPage(res, 422, t.error.nothingFound, t.error.nothingFoundHelp[network], back);
         saveConnection(ctx.db, ctx.keys, { workspaceId: wsId, userId: s.user.id, network, ...login });
-        const incomplete = missingPermissions(network, login.tokens.scopes).length > 0;
-        return res.redirect(303, `/app/w/${wsId}?msg=${incomplete ? 'connected_missing_scopes' : 'connected'}`);
+        const incomplete = missingPermissions(ctx.cfg, network, login.tokens.scopes).length > 0;
+        return res.redirect(303, `/app/w/${wsId}?msg=${incomplete ? 'connected_missing_scopes' : isService(network) ? 'connected_service' : 'connected'}`);
       }
       const short = await ctx.metaOAuth.exchangeCode(code);
       const long = await ctx.metaOAuth.exchangeForLongLived(short.accessToken);
@@ -576,7 +664,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         }
         ctx.db.audit(wsId, s.user.id, 'meta.connect', { fbUserId: me.id, igAccounts: withIg.map((p) => p.ig!.id) });
       });
-      const missing = REQUIRED_SCOPES.filter((sc) => !debug.scopes.includes(sc));
+      const missing = missingPermissions(ctx.cfg, 'meta_ig', debug.scopes);
       const msg = withIg.length === 0 ? 'connected_no_ig' : missing.length > 0 ? 'connected_missing_scopes' : 'connected';
       res.redirect(303, `/app/w/${wsId}?msg=${msg}`);
     } catch (err) {

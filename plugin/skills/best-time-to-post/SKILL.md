@@ -1,6 +1,6 @@
 ---
 name: best-time-to-post
-description: Work out when to post from your own history, comparing your posting times (converted to your timezone) with reach and views on your Instagram, Facebook, X and YouTube posts pulled through Tern (plus GA4 visits by hour when another connector provides them), and give an honest hypothesis to hold for 4 weeks. Use when asked "what time do my posts do best", "what hour should I post at", "what day is best for me", "does posting time matter for my account", or "set my posting schedule".
+description: Work out when to post from your own history, comparing your posting times (converted to your timezone) with reach and views on the posts Tern pulls from Instagram, Facebook, X and YouTube, plus website visits by hour from GA4, and give an honest hypothesis to hold for 4 weeks. Use when asked "what time do my posts do best", "what hour should I post at", "what day is best for me", "does posting time matter for my account", or "set my posting schedule".
 license: MIT
 ---
 

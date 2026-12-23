@@ -5,20 +5,28 @@
   </picture>
 </p>
 
-# Tern: a self-hosted social media marketing MCP server
+# Tern: a self-hosted marketing MCP server
 
 **English** | [Deutsch](README.de.md)
 
-Tern is a self-hosted replacement for the hosted Otto MCP connector. It connects Claude to Instagram, Facebook Pages, X, YouTube, LinkedIn and Google Business Profile. It has two parts:
+Tern is a self-hosted replacement for the hosted Otto MCP connector. It connects Claude to:
 
-- **`server/`**: an MCP server and small web app (TypeScript, Node 22.13+). It reads your posts, numbers, comments and reviews, replies to and hides comments, publishes posts, photos and videos, keeps a media library, and schedules posts that a workspace owner approves in the browser. It uses only the networks' official APIs, with developer apps of your own.
-- **`plugin/`**: a Claude Code plugin with 37 marketing skills (weekly review, reel diagnosis, caption writer, carousel designer, posting plan and more). 36 of them are adapted from the MIT-licensed Otto Content Skills and pointed at Tern's tools. `reel-editor` is Tern's own: it cuts your filmed clips into a finished reel.
+- **Social networks:** Instagram, Facebook Pages, X, YouTube, LinkedIn and Google Business Profile
+- **Numbers:** Google Analytics, Search Console, Tag Manager and Google Sheets
+- **Ads:** Meta, Google, LinkedIn, X and ChatGPT
+- **Websites and shops:** WordPress, Shopify, GitHub and Vercel
+- **Research:** web pages, page speed, Meta's Ad Library and Reddit
+
+You connect only what you use. Tern has two parts:
+
+- **`server/`**: an MCP server and small web app (TypeScript, Node 22.13+). It reads your posts, numbers, comments and reviews, replies to and hides comments, publishes posts, photos and videos, keeps a media library, and schedules posts that a workspace owner approves in the browser. It also reads your website's numbers and your ad results, prepares ads that start switched off, and drafts posts and products for your website. It uses only official APIs, with developer apps and keys of your own.
+- **`plugin/`**: a Claude Code plugin with 39 marketing skills (weekly review, reel diagnosis, caption writer, carousel designer, LinkedIn posts, campaign plans, what people search for and more). 38 of them are adapted from the MIT-licensed Otto Content Skills and pointed at Tern's tools. `reel-editor` is Tern's own: it cuts your filmed clips into a finished reel.
 
 Otto's server is closed source, so Tern is a clean implementation, not a copy. Its tool names and arguments follow what Otto's skills expect. The `otto_*` tools are renamed `tern_*`, and the Otto name and logo are not used (see `plugin/NOTICE`).
 
 ```
-AI client (Claude Code, claude.ai, ...)  ──MCP over HTTPS + OAuth 2.1──▶  Tern server  ──official APIs──▶  Instagram, Facebook, X, YouTube,
-                                                                            │  SQLite (tokens encrypted)      LinkedIn, Google Business Profile
+AI client (Claude Code, claude.ai, ...)  ──MCP over HTTPS + OAuth 2.1──▶  Tern server  ──official APIs──▶  social networks, Google, ads,
+                                                                            │  SQLite (tokens encrypted)      websites and shops
 Workspace owner's browser  ──sign in, connect accounts, approve posts───▶  ┘  media files on disk
 ```
 
@@ -31,11 +39,11 @@ Workspace owner's browser  ──sign in, connect accounts, approve posts──�
 
    For reading only, `http://localhost` works with Claude Code on the same machine.
 2. **For Instagram, a professional account** (Business or Creator) linked to a Facebook Page. The person who connects it must be able to manage that Page.
-3. **A developer app** for each network you want to use, described below.
+3. **A developer app or key** for each network and service you want to use, described below.
 
 ## 1. Create the developer apps
 
-Tern uses apps of your own to talk to the networks. For Instagram, create a Meta app; the same app also covers Facebook Pages. X, YouTube, Google Business Profile and LinkedIn are optional and each need an app with the network. A network without keys isn't offered anywhere in Tern.
+Tern uses apps of your own to talk to the networks. For Instagram, create a Meta app; the same app also covers Facebook Pages. The same Meta app can also cover Meta Ads, and one Google app covers everything from Google. X and LinkedIn need apps of their own. Everything is optional, and a network without keys isn't offered anywhere in Tern. ChatGPT Ads, WordPress, Shopify, GitHub and Vercel need no app here: you paste a key in the browser.
 
 **[Setting up connections](docs/connections.md)** has the steps for each one, the redirect address to enter and what the network charges or limits.
 
@@ -68,7 +76,7 @@ npm run build && npm start
 
 Tern's web app speaks English, German and Polish. It follows the browser's language; the links at the bottom of each page switch it. Claude answers in the language you write in either way.
 
-Open `https://YOUR-HOST`, sign in, and connect each network on the workspace page. The network asks what to share; keep every permission switched on. The workspace page then lists the accounts. Tokens are stored encrypted, and Tern renews them by itself. LinkedIn is the exception: its logins end after 60 days, and the workspace page shows when. If a network rejects a login later, Tern flags the connection and tools reply `reconnect_required` with the link to fix it.
+Open `https://YOUR-HOST`, sign in, and connect each network and service on the workspace page. The network asks what to share; keep every permission switched on. For WordPress, Shopify, GitHub, Vercel and ChatGPT Ads, Tern asks for a key instead and tries it out before storing it. The workspace page then lists the accounts. Tokens are stored encrypted, and Tern renews them by itself. LinkedIn and Meta Ads are the exceptions: their logins end after about 60 days, and the workspace page shows when. If a network rejects a login later, Tern flags the connection and tools reply `reconnect_required` with the link to fix it.
 
 ## 4. Connect Claude
 
@@ -203,6 +211,8 @@ sudo journalctl -u tern -f         # follow the log
 
 ## Tools
 
+Claude sees only the tools it can use. With only the Meta app set up there are 41; with everything connected, 223. The tools for numbers, ads and websites appear once a workspace has connected the service.
+
 | Tool | What it does |
 |---|---|
 | `tern_list_workspaces`, `tern_list_connections`, `tern_connect_link`, `tern_health` | Workspace, connection status, connect link, health check |
@@ -213,29 +223,50 @@ sudo journalctl -u tern -f         # follow the log
 | `meta_ig_account_insights` | Daily or total account metrics. Windows over 30 days are split automatically; the end date is exclusive |
 | `meta_ig_list_comments` | Comments with replies (up to 200 per comment) |
 | `meta_ig_business_discovery` | Public numbers and recent posts of another business or creator account |
-| `meta_ig_reply_comment`, `meta_ig_set_comment_hidden` | Public reply or hide; needs `confirm: true` |
+| `meta_ig_reply_comment`, `meta_ig_set_comment_hidden`, `meta_ig_delete_comment` | Public reply, hide or delete; needs `confirm: true` |
 | `meta_ig_publish_image`, `meta_ig_publish_carousel`, `meta_ig_publish_reel` | Publish now; needs `confirm: true` and a workspace owner (members only if the workspace auto-approves); returns the permalink |
+| `meta_ig_delete_media` | Delete a post; only with `INSTAGRAM_DELETE_POSTS=true` |
 | **Facebook Pages** | |
 | `meta_page_posts`, `meta_page_post_insights`, `meta_page_insights` | Posts, numbers per post, daily numbers of the Page |
-| `meta_page_list_comments`, `meta_page_reply_comment`, `meta_page_set_comment_hidden` | Read, answer and hide comments |
+| `meta_page_list_comments`, `meta_page_reply_comment`, `meta_page_set_comment_hidden`, `meta_page_delete_comment` | Read, answer, hide and delete comments |
 | `meta_page_create_post`, `meta_page_publish_video` | Publish text, a link, photos, a reel or a video |
+| `meta_page_update_post`, `meta_page_delete_post` | Change the text of a post, or delete it |
 | **X** | |
 | `x_list_accounts`, `x_list_posts`, `x_list_mentions`, `x_list_replies` | Followers, posts with their numbers, mentions, replies of the last 7 days |
 | `x_reply_post`, `x_set_reply_hidden`, `x_create_post` | Answer mentions, hide replies, publish text, photos or a video |
 | **YouTube** | |
 | `youtube_list_channels`, `youtube_list_recent_videos`, `youtube_top_videos` | Channels, uploads, most viewed videos |
-| `youtube_channel_analytics`, `youtube_traffic_sources`, `youtube_demographics`, `youtube_geo_countries` | YouTube Analytics reports |
+| `youtube_channel_analytics`, `youtube_daily_overview`, `youtube_traffic_sources`, `youtube_demographics`, `youtube_geo_countries`, `youtube_devices`, `youtube_playback_locations`, `youtube_subscriber_status` | YouTube Analytics reports |
 | `youtube_list_comments`, `youtube_reply_comment`, `youtube_set_comment_hidden` | Read, answer and hide comments |
 | `youtube_upload_video` | Upload a video or Short |
 | **LinkedIn** | |
 | `linkedin_page_list`, `linkedin_page_posts`, `linkedin_page_insights` | Company Pages, their posts, daily numbers |
 | `linkedin_page_list_comments`, `linkedin_page_reply_comment` | Read and answer comments |
 | `linkedin_page_create_post`, `linkedin_profile_create_post` | Publish on a company Page or a personal profile |
+| `linkedin_page_delete_post` | Delete a post of the Page |
 | **Google Business Profile** | |
-| `gbp_list_locations`, `gbp_daily_metrics`, `gbp_search_keywords`, `gbp_list_local_posts` | Locations, daily numbers, searches that showed the profile, posts |
-| `gbp_list_reviews`, `gbp_reply_review` | Read and answer reviews |
-| `gbp_create_local_post` | Publish a post, an event or an offer |
-| **For all networks** | |
+| `gbp_list_locations`, `gbp_location_details`, `gbp_daily_metrics`, `gbp_search_keywords`, `gbp_list_local_posts` | Locations, what the profile says, daily numbers, searches that showed the profile, posts |
+| `gbp_list_reviews`, `gbp_reply_review`, `gbp_delete_review_reply` | Read and answer reviews, take a reply back |
+| `gbp_create_local_post`, `gbp_update_local_post`, `gbp_delete_local_post` | Publish, change and delete a post, an event or an offer |
+| **Numbers** | |
+| `ga4_*` (16) | Google Analytics: any report, ready-made ones for traffic sources, landing pages, events, places, devices and the shop funnel, and the property's setup. Can add key events and custom dimensions |
+| `gsc_*` (9) | Search Console: what people search, whether Google has a page, sitemaps |
+| `gtm_*` (2) | Tag Manager: the published tags, triggers and variables. Read-only |
+| `sheets_*` (3) | Google Sheets: tabs, values, add rows below a table |
+| **Ads** | |
+| `meta_list_*`, `meta_*_insights`, `meta_create_*`, `meta_update_*`, `meta_ads_search_targeting` (17) | Meta Ads: accounts, campaigns, ad sets, ads and creatives with their results; create and change them |
+| `ad_library_*` (3) | Public ads of other companies in Meta's Ad Library |
+| `google_ads_*` (15) | Google Ads: results, any GAQL report, Search campaigns with keywords and responsive ads |
+| `linkedin_ads_*` (9) | LinkedIn Ads: results, campaigns and ad sets with their audience |
+| `x_ads_*` (13) | X Ads: results, reach, campaigns and line items |
+| `chatgpt_ads_*` (19) | ChatGPT Ads: results, campaigns, ad groups and ads |
+| **Websites and shops** | |
+| `wordpress_*` (18) | Posts, pages, media, categories, tags, comments and revisions. New texts are drafts |
+| `shopify_*` (11) | Orders with the visits that led to them, products, stock, customers. New products are drafts |
+| `github_*` (4), `vercel_*` (4) | Read files and propose changes as pull requests; follow and repeat deployments |
+| **Research** | |
+| `voc_fetch_url`, `voc_search_reddit`, `pagespeed_analyze` | The text of a web page, Reddit posts, how fast a page is |
+| **For all social networks** | |
 | `tern_publish_status` | Follow a publish job that was still processing |
 | `media_create_upload`, `media_complete`, `media_list`, `media_get` | Media library. Direct or multipart upload; PNG and WebP become JPEG |
 | `channel_submit_plan` | Schedule a post; an owner approves it at `approveUrl` (or the workspace auto-approves). Images given by URL are copied into the media library |
@@ -243,7 +274,10 @@ sudo journalctl -u tern -f         # follow the log
 
 ## Safety model
 
-- **Two layers on public actions.** Every public write (reply, hide, publish) needs `confirm: true` in the tool call. Scheduled posts also wait for a workspace **owner** to approve them in the web app, unless you turn on auto-approve. Without auto-approve, members can draft and schedule, but not approve or publish directly.
+- **Two layers on public actions.** Every public write (reply, hide, publish, delete) needs `confirm: true` in the tool call. Scheduled posts also wait for a workspace **owner** to approve them in the web app, unless you turn on auto-approve. Without auto-approve, members can draft and schedule, but not approve or publish directly.
+- **Ads can't start by accident.** Tern creates campaigns, ad sets and ads switched off, and only for workspace owners, even with auto-approve. Turning something on, changing a budget and deleting also need `confirm: true`. Switching off is always possible for an owner without it.
+- **Websites get drafts.** New posts, pages and products are drafts. Putting one live, or changing what is live, takes an owner and `confirm: true`. Changes to a repository become pull requests that Tern never merges.
+- **Deleting takes an owner.** Only owners can delete a published post, and Claude has to show it first.
 - **Owners approve what they see.** If a post is moved while an owner has its page open, their approval is refused and they are asked to look again. Images given by URL are copied when the post is scheduled, so they can't change after the approval.
 - **MCP auth.** OAuth 2.1 with PKCE, dynamic client registration, and tokens bound to this server's `/mcp` resource. A connected app can use only the workspace picked at sign-in, unless the user allows all of theirs. Refresh tokens rotate, and reusing an old one revokes the whole grant. Removing someone from a workspace or changing their password revokes their tokens.
 - **Tokens.** Encrypted with AES-256-GCM and never logged. Calls to Meta carry `appsecret_proof`. Every id that goes into the address of an API call is validated first.
@@ -260,7 +294,7 @@ sudo journalctl -u tern -f         # follow the log
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 151 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network, every read tool, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 216 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Logo
 
@@ -270,7 +304,8 @@ Tern has two marks. The tick, a diving tern that is also a check mark, stands fo
 
 - **Not yet run against the live networks.** That needs your developer apps. The code follows the networks' documentation as of December 2026. For a first live check of each network: `tern_list_connections`, then a read, then publish to a test account.
 - **Facebook Login only.** The Instagram account must be linked to a Page. Instagram Login (no Page) is not implemented; it also lacks business discovery and `media_product_type`.
-- **Not supported:** Stories, DMs, hashtag search, threads and polls on X, and anything on TikTok. GA4, Search Console and ads are left to other connectors; the skills handle their absence.
+- **Not supported:** Stories, DMs, hashtag search, threads and polls on X, and anything on TikTok. For LinkedIn and X Ads, the ads themselves are added in their ads managers.
+- **Reddit and the Ad Library** depend on Reddit approving your app and Meta confirming your identity. The skills handle their absence.
 - **Limits set by the networks:** no numbers per post on LinkedIn and Google Business Profile, nothing to read on personal LinkedIn profiles, and replies on X only to people who mentioned or quoted you.
 - **`follower_count`.** Otto's skills use this account metric, but it no longer appears in Meta's metric table. Tern passes it through and lists it under `errors` if Meta refuses it.
 - **`ig_reels_avg_watch_time` units.** Meta's reference gives no unit. Tern reports milliseconds, as Otto observed on live accounts.

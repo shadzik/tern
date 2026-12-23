@@ -71,7 +71,7 @@ describe('web pages', () => {
     const read = (file: string) => fs.readFileSync(repo + file, 'utf8');
     for (const [name, content] of Object.entries(assetFiles())) expect([name, read(`assets/${name}`)]).toEqual([name, `${content}\n`]);
     const reports = fs.globSync('plugin/skills/*/*.html', { cwd: repo }).filter((f) => read(f).includes('class="brand"'));
-    expect(reports.length).toBe(12);
+    expect(reports.length).toBe(13);
     for (const file of [...reports, 'plugin/porting/port_skills.py']) expect([file, read(file).split(reportLogo()).length]).toEqual([file, 2]);
   });
 });
@@ -134,10 +134,11 @@ describe('languages', () => {
   it('translates every text and keeps what is filled in', () => {
     const en = new Map(allTexts(translation('en').t));
     // Names and words that are the same in both languages.
-    const names = ['network.meta_ig', 'network.meta_pages', 'network.x', 'network.youtube'];
+    const services = ['chatgpt_ads', 'ga4', 'github', 'google_ads', 'gsc', 'linkedin_ads', 'meta_ads', 'shopify', 'vercel', 'wordpress', 'x_ads'];
+    const names = [...['meta_ig', 'meta_pages', 'x', 'youtube', ...services].map((n) => `network.${n}`), 'keys.field.github.token', 'keys.field.vercel.token'];
     const same = {
-      de: [...names, 'workspaces.title', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags'],
-      pl: [...names, 'post.detail.format', 'post.detail.link'],
+      de: [...names, 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags'],
+      pl: [...names, 'keys.field.shopify.clientId', 'keys.field.shopify.clientSecret', 'post.detail.format', 'post.detail.link'],
     };
     for (const lang of OTHERS) {
       const texts = allTexts(translation(lang).t).filter(([place]) => !place.startsWith('stored.'));

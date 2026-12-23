@@ -1,8 +1,8 @@
 import { ConnectionError, type AppContext } from '../context.js';
 import { ApiError, callApi, type ApiRequest, type ApiResponse } from './http.js';
-import { refreshTokens } from './oauth.js';
+import { refreshTokens, shopifyTokens, type PlainNetwork } from './oauth.js';
 import { getNetworkConnection, markNetworkConnection, saveTokens } from './store.js';
-import { LABELS, type Channel, type Connection, type OtherNetwork } from './types.js';
+import { LABELS, type Channel, type Connection } from './types.js';
 
 /** X replaces the refresh token with each use, so two refreshes at once would end the login. */
 const refreshing = new Map<string, Promise<string>>();
@@ -50,7 +50,9 @@ async function accessToken(ctx: AppContext, channel: Channel, refused?: string):
 async function refresh(ctx: AppContext, conn: Connection, refused: string | undefined): Promise<string> {
   if (!conn.refreshEnc) throw loginFailed(ctx, conn, refused ? 'the login was revoked or has ended' : 'the login has ended');
   try {
-    const t = await refreshTokens(ctx.fetch, ctx.cfg, conn.network as Exclude<OtherNetwork, 'meta_pages'>, ctx.keys.decrypt(conn.refreshEnc));
+    const secret = ctx.keys.decrypt(conn.refreshEnc);
+    // Whatever else is connected with keys, or at Meta, has no refresh token.
+    const t = conn.network === 'shopify' ? await shopifyTokens(ctx.fetch, conn.externalId, secret) : await refreshTokens(ctx.fetch, ctx.cfg, conn.network as PlainNetwork, secret);
     saveTokens(ctx.db, ctx.keys, conn.id, t);
     return t.accessToken;
   } catch (err) {
@@ -70,17 +72,17 @@ export class Session {
   ) {}
 
   async call(req: ApiRequest): Promise<ApiResponse> {
-    const send = (token: string) => callApi(this.ctx.fetch, this.channel.network, { ...req, token });
+    const send = (token: string) => callApi(this.channel.network === 'wordpress' ? this.ctx.publicFetch : this.ctx.fetch, this.channel.network, { ...req, token });
     const token = await accessToken(this.ctx, this.channel);
     try {
       return await send(token);
     } catch (err) {
-      if (!(err instanceof ApiError) || err.httpStatus !== 401) throw err;
+      if (!(err instanceof ApiError) || err.kind !== 'auth') throw err;
       const next = await accessToken(this.ctx, this.channel, token);
       try {
         return await send(next);
       } catch (again) {
-        if (again instanceof ApiError && again.httpStatus === 401) throw loginFailed(this.ctx, connectionOf(this.ctx, this.channel), again.message);
+        if (again instanceof ApiError && again.kind === 'auth') throw loginFailed(this.ctx, connectionOf(this.ctx, this.channel), again.message);
         throw again;
       }
     }

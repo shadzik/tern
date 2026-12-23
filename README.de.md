@@ -5,20 +5,28 @@
   </picture>
 </p>
 
-# Tern: ein selbst gehosteter MCP-Server für Social-Media-Marketing
+# Tern: ein selbst gehosteter MCP-Server für Marketing
 
 [English](README.md) | **Deutsch**
 
-Tern ist ein selbst gehosteter Ersatz für den gehosteten MCP-Connector von Otto. Es verbindet Claude mit Instagram, Facebook-Seiten, X, YouTube, LinkedIn und dem Google Unternehmensprofil. Es besteht aus zwei Teilen:
+Tern ist ein selbst gehosteter Ersatz für den gehosteten MCP-Connector von Otto. Es verbindet Claude mit:
 
-- **`server/`**: ein MCP-Server mit einer kleinen Web-App (TypeScript, Node 22.13+). Er liest deine Beiträge, Zahlen, Kommentare und Rezensionen, beantwortet und verbirgt Kommentare, veröffentlicht Beiträge, Fotos und Videos, verwaltet eine Medienbibliothek und plant Beiträge, die ein Workspace-Inhaber im Browser freigibt. Er nutzt nur die offiziellen APIs der Netzwerke, mit Entwickler-Apps, die dir gehören.
-- **`plugin/`**: ein Claude-Code-Plugin mit 37 Marketing-Skills (Wochenrückblick, Reel-Diagnose, Caption-Texter, Karussell-Designer, Posting-Plan und mehr). 36 davon stammen aus den MIT-lizenzierten Otto Content Skills und sind auf die Tools von Tern umgestellt. `reel-editor` ist eine Eigenentwicklung von Tern: Der Skill schneidet deine gefilmten Clips zu einem fertigen Reel.
+- **Sozialen Netzwerken:** Instagram, Facebook-Seiten, X, YouTube, LinkedIn und dem Google Unternehmensprofil
+- **Zahlen:** Google Analytics, Search Console, Tag Manager und Google Sheets
+- **Werbung:** Meta, Google, LinkedIn, X und ChatGPT
+- **Websites und Shops:** WordPress, Shopify, GitHub und Vercel
+- **Recherche:** Webseiten, Ladezeiten, Metas Werbebibliothek und Reddit
+
+Du verbindest nur, was du nutzt. Tern besteht aus zwei Teilen:
+
+- **`server/`**: ein MCP-Server mit einer kleinen Web-App (TypeScript, Node 22.13+). Er liest deine Beiträge, Zahlen, Kommentare und Rezensionen, beantwortet und verbirgt Kommentare, veröffentlicht Beiträge, Fotos und Videos, verwaltet eine Medienbibliothek und plant Beiträge, die ein Workspace-Inhaber im Browser freigibt. Außerdem liest er die Zahlen deiner Website und die Ergebnisse deiner Anzeigen, bereitet Anzeigen vor, die zunächst ausgeschaltet sind, und entwirft Beiträge und Produkte für deine Website. Er nutzt nur offizielle APIs, mit Entwickler-Apps und Schlüsseln, die dir gehören.
+- **`plugin/`**: ein Claude-Code-Plugin mit 39 Marketing-Skills (Wochenrückblick, Reel-Diagnose, Caption-Texter, Karussell-Designer, LinkedIn-Beiträge, Kampagnenpläne, wonach Leute suchen und mehr). 38 davon stammen aus den MIT-lizenzierten Otto Content Skills und sind auf die Tools von Tern umgestellt. `reel-editor` ist eine Eigenentwicklung von Tern: Der Skill schneidet deine gefilmten Clips zu einem fertigen Reel.
 
 Ottos Server ist nicht quelloffen, daher ist Tern eine eigenständige Neuimplementierung und keine Kopie. Die Namen und Argumente der Tools folgen dem, was Ottos Skills erwarten. Die `otto_*`-Tools heißen hier `tern_*`, und Name und Logo von Otto werden nicht verwendet (siehe `plugin/NOTICE`).
 
 ```
-KI-Client (Claude Code, claude.ai, ...)  ───────MCP über HTTPS + OAuth 2.1───────▶  Tern-Server  ──offizielle APIs──▶  Instagram, Facebook, X, YouTube,
-                                                                                      │  SQLite (Tokens verschlüsselt)     LinkedIn, Google Unternehmensprofil
+KI-Client (Claude Code, claude.ai, ...)  ───────MCP über HTTPS + OAuth 2.1───────▶  Tern-Server  ──offizielle APIs──▶  soziale Netzwerke, Google, Werbung,
+                                                                                      │  SQLite (Tokens verschlüsselt)     Websites und Shops
 Browser des Workspace-Inhabers  ──anmelden, Konten verbinden, Beiträge freigeben──▶  ┘  Mediendateien auf der Festplatte
 ```
 
@@ -31,13 +39,13 @@ Browser des Workspace-Inhabers  ──anmelden, Konten verbinden, Beiträge frei
 
    Nur zum Lesen reicht `http://localhost` mit Claude Code auf demselben Rechner.
 2. **Für Instagram ein professionelles Konto** (Business oder Creator), das mit einer Facebook-Seite verknüpft ist. Wer es verbindet, muss diese Seite verwalten können.
-3. **Eine Entwickler-App** für jedes Netzwerk, das du nutzen willst, siehe unten.
+3. **Eine Entwickler-App oder einen Schlüssel** für jedes Netzwerk und jeden Dienst, den du nutzen willst, siehe unten.
 
 Menü- und Schaltflächennamen der Netzwerke und von Claude stehen in dieser Anleitung auf Englisch, so wie sie in den englischsprachigen Portalen und in Claude heißen. Die Web-App von Tern gibt es auf Deutsch, Englisch und Polnisch; hier stehen die deutschen Namen.
 
 ## 1. Die Entwickler-Apps anlegen
 
-Tern spricht mit den Netzwerken über Apps, die dir gehören. Für Instagram legst du eine Meta-App an; dieselbe App gilt auch für Facebook-Seiten. X, YouTube, Google Unternehmensprofil und LinkedIn sind optional und brauchen jeweils eine App beim Netzwerk. Ein Netzwerk ohne Schlüssel taucht in Tern nirgends auf.
+Tern spricht mit den Netzwerken über Apps, die dir gehören. Für Instagram legst du eine Meta-App an; dieselbe App gilt auch für Facebook-Seiten. Sie kann auch Meta Ads abdecken, und eine Google-App reicht für alles von Google. X und LinkedIn brauchen eigene Apps. Alles ist optional, und ein Netzwerk ohne Schlüssel taucht in Tern nirgends auf. ChatGPT Ads, WordPress, Shopify, GitHub und Vercel brauchen hier keine App: Dort fügst du im Browser einen Schlüssel ein.
 
 **[Verbindungen einrichten](docs/connections.de.md)** beschreibt für jedes Netzwerk die Schritte, die Redirect-Adresse, die du eintragen musst, und was das Netzwerk berechnet oder begrenzt.
 
@@ -70,7 +78,7 @@ npm run build && npm start
 
 Die Web-App von Tern richtet sich nach der Sprache des Browsers; über die Links unten auf jeder Seite stellst du sie um. Claude antwortet unabhängig davon in der Sprache, in der du schreibst.
 
-Öffne `https://DEIN-HOST`, melde dich an und verbinde auf der Workspace-Seite jedes Netzwerk. Das Netzwerk fragt, was du freigeben willst; lass alle Berechtigungen eingeschaltet. Danach listet die Workspace-Seite die Konten auf. Tokens werden verschlüsselt gespeichert, und Tern erneuert sie selbst. Die Ausnahme ist LinkedIn: Dort endet die Anmeldung nach 60 Tagen, und die Workspace-Seite zeigt, wann. Lehnt ein Netzwerk eine Anmeldung später ab, markiert Tern die Verbindung, und die Tools antworten mit `reconnect_required` und dem Link, über den du sie wiederherstellst.
+Öffne `https://DEIN-HOST`, melde dich an und verbinde auf der Workspace-Seite jedes Netzwerk und jeden Dienst. Das Netzwerk fragt, was du freigeben willst; lass alle Berechtigungen eingeschaltet. Bei WordPress, Shopify, GitHub, Vercel und ChatGPT Ads fragt Tern stattdessen nach einem Schlüssel und probiert ihn aus, bevor es ihn speichert. Danach listet die Workspace-Seite die Konten auf. Tokens werden verschlüsselt gespeichert, und Tern erneuert sie selbst. Ausnahmen sind LinkedIn und Meta Ads: Dort endet die Anmeldung nach etwa 60 Tagen, und die Workspace-Seite zeigt, wann. Lehnt ein Netzwerk eine Anmeldung später ab, markiert Tern die Verbindung, und die Tools antworten mit `reconnect_required` und dem Link, über den du sie wiederherstellst.
 
 ## 4. Claude verbinden
 
@@ -205,6 +213,8 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 
 ## Tools
 
+Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichtet, sind es 41; ist alles verbunden, 223. Die Tools für Zahlen, Werbung und Websites erscheinen, sobald ein Workspace den Dienst verbunden hat.
+
 | Tool | Was es tut |
 |---|---|
 | `tern_list_workspaces`, `tern_list_connections`, `tern_connect_link`, `tern_health` | Workspaces, Verbindungsstatus, Verbindungslink, Health-Check |
@@ -215,29 +225,50 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 | `meta_ig_account_insights` | Tägliche oder Gesamtmetriken des Kontos. Zeiträume über 30 Tage werden automatisch aufgeteilt; das Enddatum ist exklusiv |
 | `meta_ig_list_comments` | Kommentare mit Antworten (bis zu 200 pro Kommentar) |
 | `meta_ig_business_discovery` | Öffentliche Kennzahlen und neueste Beiträge eines anderen Business- oder Creator-Kontos |
-| `meta_ig_reply_comment`, `meta_ig_set_comment_hidden` | Öffentlich antworten oder verbergen; braucht `confirm: true` |
+| `meta_ig_reply_comment`, `meta_ig_set_comment_hidden`, `meta_ig_delete_comment` | Öffentlich antworten, verbergen oder löschen; braucht `confirm: true` |
 | `meta_ig_publish_image`, `meta_ig_publish_carousel`, `meta_ig_publish_reel` | Sofort veröffentlichen; braucht `confirm: true` und einen Inhaber des Workspace (Mitglieder nur bei automatischer Freigabe); gibt den Permalink zurück |
+| `meta_ig_delete_media` | Einen Beitrag löschen; nur mit `INSTAGRAM_DELETE_POSTS=true` |
 | **Facebook-Seiten** | |
 | `meta_page_posts`, `meta_page_post_insights`, `meta_page_insights` | Beiträge, Zahlen pro Beitrag, tägliche Zahlen der Seite |
-| `meta_page_list_comments`, `meta_page_reply_comment`, `meta_page_set_comment_hidden` | Kommentare lesen, beantworten und verbergen |
+| `meta_page_list_comments`, `meta_page_reply_comment`, `meta_page_set_comment_hidden`, `meta_page_delete_comment` | Kommentare lesen, beantworten, verbergen und löschen |
 | `meta_page_create_post`, `meta_page_publish_video` | Text, einen Link, Fotos, ein Reel oder ein Video veröffentlichen |
+| `meta_page_update_post`, `meta_page_delete_post` | Den Text eines Beitrags ändern oder den Beitrag löschen |
 | **X** | |
 | `x_list_accounts`, `x_list_posts`, `x_list_mentions`, `x_list_replies` | Follower, Beiträge mit ihren Zahlen, Erwähnungen, Antworten der letzten 7 Tage |
 | `x_reply_post`, `x_set_reply_hidden`, `x_create_post` | Erwähnungen beantworten, Antworten verbergen, Text, Fotos oder ein Video veröffentlichen |
 | **YouTube** | |
 | `youtube_list_channels`, `youtube_list_recent_videos`, `youtube_top_videos` | Kanäle, Uploads, meistgesehene Videos |
-| `youtube_channel_analytics`, `youtube_traffic_sources`, `youtube_demographics`, `youtube_geo_countries` | Berichte aus YouTube Analytics |
+| `youtube_channel_analytics`, `youtube_daily_overview`, `youtube_traffic_sources`, `youtube_demographics`, `youtube_geo_countries`, `youtube_devices`, `youtube_playback_locations`, `youtube_subscriber_status` | Berichte aus YouTube Analytics |
 | `youtube_list_comments`, `youtube_reply_comment`, `youtube_set_comment_hidden` | Kommentare lesen, beantworten und verbergen |
 | `youtube_upload_video` | Ein Video oder Short hochladen |
 | **LinkedIn** | |
 | `linkedin_page_list`, `linkedin_page_posts`, `linkedin_page_insights` | Unternehmensseiten, ihre Beiträge, tägliche Zahlen |
 | `linkedin_page_list_comments`, `linkedin_page_reply_comment` | Kommentare lesen und beantworten |
 | `linkedin_page_create_post`, `linkedin_profile_create_post` | Auf einer Unternehmensseite oder einem persönlichen Profil veröffentlichen |
+| `linkedin_page_delete_post` | Einen Beitrag der Seite löschen |
 | **Google Unternehmensprofil** | |
-| `gbp_list_locations`, `gbp_daily_metrics`, `gbp_search_keywords`, `gbp_list_local_posts` | Standorte, tägliche Zahlen, Suchanfragen, die das Profil gezeigt haben, Beiträge |
-| `gbp_list_reviews`, `gbp_reply_review` | Rezensionen lesen und beantworten |
-| `gbp_create_local_post` | Einen Beitrag, eine Veranstaltung oder ein Angebot veröffentlichen |
-| **Für alle Netzwerke** | |
+| `gbp_list_locations`, `gbp_location_details`, `gbp_daily_metrics`, `gbp_search_keywords`, `gbp_list_local_posts` | Standorte, Angaben im Profil, tägliche Zahlen, Suchanfragen, die das Profil gezeigt haben, Beiträge |
+| `gbp_list_reviews`, `gbp_reply_review`, `gbp_delete_review_reply` | Rezensionen lesen und beantworten, eine Antwort zurücknehmen |
+| `gbp_create_local_post`, `gbp_update_local_post`, `gbp_delete_local_post` | Einen Beitrag, eine Veranstaltung oder ein Angebot veröffentlichen, ändern und löschen |
+| **Zahlen** | |
+| `ga4_*` (16) | Google Analytics: beliebige Berichte, fertige für Traffic-Quellen, Landingpages, Ereignisse, Orte, Geräte und den Shop-Trichter sowie die Einrichtung der Property. Kann Schlüsselereignisse und benutzerdefinierte Dimensionen anlegen |
+| `gsc_*` (9) | Search Console: wonach Leute suchen, ob Google eine Seite kennt, Sitemaps |
+| `gtm_*` (2) | Tag Manager: veröffentlichte Tags, Trigger und Variablen. Nur lesen |
+| `sheets_*` (3) | Google Sheets: Tabellenblätter, Werte, Zeilen unter einer Tabelle anfügen |
+| **Werbung** | |
+| `meta_list_*`, `meta_*_insights`, `meta_create_*`, `meta_update_*`, `meta_ads_search_targeting` (17) | Meta Ads: Konten, Kampagnen, Anzeigengruppen, Anzeigen und Creatives mit ihren Ergebnissen; anlegen und ändern |
+| `ad_library_*` (3) | Öffentliche Anzeigen anderer Unternehmen in Metas Werbebibliothek |
+| `google_ads_*` (15) | Google Ads: Ergebnisse, beliebige GAQL-Berichte, Suchkampagnen mit Keywords und responsiven Anzeigen |
+| `linkedin_ads_*` (9) | LinkedIn Ads: Ergebnisse, Kampagnen und Anzeigengruppen mit ihrer Zielgruppe |
+| `x_ads_*` (13) | X Ads: Ergebnisse, Reichweite, Kampagnen und Anzeigengruppen |
+| `chatgpt_ads_*` (19) | ChatGPT Ads: Ergebnisse, Kampagnen, Anzeigengruppen und Anzeigen |
+| **Websites und Shops** | |
+| `wordpress_*` (18) | Beiträge, Seiten, Medien, Kategorien, Schlagwörter, Kommentare und Revisionen. Neue Texte sind Entwürfe |
+| `shopify_*` (11) | Bestellungen mit den Besuchen, die zu ihnen führten, Produkte, Bestand, Kunden. Neue Produkte sind Entwürfe |
+| `github_*` (4), `vercel_*` (4) | Dateien lesen und Änderungen als Pull Request vorschlagen; Deployments verfolgen und wiederholen |
+| **Recherche** | |
+| `voc_fetch_url`, `voc_search_reddit`, `pagespeed_analyze` | Der Text einer Webseite, Beiträge auf Reddit, wie schnell eine Seite lädt |
+| **Für alle sozialen Netzwerke** | |
 | `tern_publish_status` | Status eines Veröffentlichungsauftrags abfragen, der noch in Verarbeitung war |
 | `media_create_upload`, `media_complete`, `media_list`, `media_get` | Medienbibliothek. Direkter oder mehrteiliger Upload (multipart); PNG und WebP werden zu JPEG |
 | `channel_submit_plan` | Einen Beitrag planen; ein Inhaber gibt ihn unter `approveUrl` frei (oder der Workspace gibt automatisch frei). Per URL angegebene Bilder werden in die Medienbibliothek kopiert |
@@ -245,7 +276,10 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 
 ## Sicherheitsmodell
 
-- **Zwei Sicherungen bei öffentlichen Aktionen.** Jeder öffentliche Schreibvorgang (antworten, verbergen, veröffentlichen) braucht `confirm: true` im Tool-Aufruf. Geplante Beiträge warten zusätzlich darauf, dass ein **Inhaber** des Workspace (Rolle `owner`) sie in der Web-App freigibt, außer du schaltest die automatische Freigabe ein. Ohne automatische Freigabe können Mitglieder (Rolle `member`) Entwürfe erstellen und planen, aber nicht freigeben oder direkt veröffentlichen.
+- **Zwei Sicherungen bei öffentlichen Aktionen.** Jeder öffentliche Schreibvorgang (antworten, verbergen, veröffentlichen, löschen) braucht `confirm: true` im Tool-Aufruf. Geplante Beiträge warten zusätzlich darauf, dass ein **Inhaber** des Workspace (Rolle `owner`) sie in der Web-App freigibt, außer du schaltest die automatische Freigabe ein. Ohne automatische Freigabe können Mitglieder (Rolle `member`) Entwürfe erstellen und planen, aber nicht freigeben oder direkt veröffentlichen.
+- **Anzeigen starten nie aus Versehen.** Tern legt Kampagnen, Anzeigengruppen und Anzeigen ausgeschaltet an, und nur für Inhaber des Workspace, auch bei automatischer Freigabe. Einschalten, Budgets ändern und Löschen braucht zusätzlich `confirm: true`. Ausschalten können Inhaber jederzeit ohne.
+- **Websites bekommen Entwürfe.** Neue Beiträge, Seiten und Produkte sind Entwürfe. Um einen zu veröffentlichen oder etwas Veröffentlichtes zu ändern, braucht es einen Inhaber und `confirm: true`. Änderungen an einem Repository werden zu Pull Requests, die Tern nie zusammenführt.
+- **Löschen können nur Inhaber.** Einen veröffentlichten Beitrag können nur Inhaber löschen, und Claude muss ihn vorher zeigen.
 - **Inhaber geben frei, was sie sehen.** Wird ein Beitrag verschoben, während ein Inhaber seine Seite geöffnet hat, lehnt Tern die Freigabe ab und bittet darum, ihn noch einmal anzusehen. Per URL angegebene Bilder werden beim Planen kopiert und können sich nach der Freigabe nicht mehr ändern.
 - **MCP-Authentifizierung.** OAuth 2.1 mit PKCE, Dynamic Client Registration und Tokens, die an die Ressource `/mcp` dieses Servers gebunden sind. Eine verbundene App kann nur den bei der Anmeldung gewählten Workspace nutzen, außer man erlaubt ihr alle eigenen. Refresh-Tokens rotieren; wird ein altes erneut verwendet, wird die gesamte Berechtigung widerrufen. Entfernt man jemanden aus einem Workspace oder ändert dessen Passwort, werden die zugehörigen Tokens widerrufen.
 - **Tokens.** Mit AES-256-GCM verschlüsselt und nie protokolliert. Aufrufe an Meta enthalten `appsecret_proof`. Jede ID, die in die Adresse eines API-Aufrufs eingesetzt wird, prüft Tern vorher.
@@ -262,7 +296,7 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 151 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks, jedes Lese-Tool, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 216 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Logo
 
@@ -272,7 +306,8 @@ Tern hat zwei Zeichen. Der Haken, eine herabstoßende Seeschwalbe, die zugleich 
 
 - **Noch nicht mit den echten Netzwerken getestet.** Dafür braucht es deine Entwickler-Apps. Der Code folgt der Dokumentation der Netzwerke, Stand Dezember 2026. Für eine erste Prüfung im Live-Betrieb, je Netzwerk: `tern_list_connections`, dann ein Lesezugriff, dann eine Veröffentlichung auf einem Testkonto.
 - **Nur Facebook Login.** Das Instagram-Konto muss mit einer Facebook-Seite verknüpft sein. Instagram Login (ohne Seite) ist nicht implementiert; dort fehlen außerdem Business Discovery und `media_product_type`.
-- **Nicht unterstützt:** Stories, DMs, Hashtag-Suche, Threads und Umfragen auf X und alles auf TikTok. GA4, Search Console und Werbeanzeigen bleiben anderen Connectors überlassen; die Skills kommen damit zurecht, wenn sie fehlen.
+- **Nicht unterstützt:** Stories, DMs, Hashtag-Suche, Threads und Umfragen auf X und alles auf TikTok. Bei LinkedIn und X Ads fügst du die Anzeigen selbst in deren Werbeanzeigenmanagern hinzu.
+- **Reddit und die Werbebibliothek** hängen davon ab, dass Reddit deine App freigibt und Meta deine Identität bestätigt. Die Skills kommen damit zurecht, wenn sie fehlen.
 - **Grenzen der Netzwerke:** keine Zahlen pro Beitrag bei LinkedIn und im Google Unternehmensprofil, keine lesbaren Daten aus persönlichen LinkedIn-Profilen, und Antworten auf X nur an Personen, die dich erwähnt oder zitiert haben.
 - **`follower_count`.** Ottos Skills verwenden diese Kontometrik, sie taucht aber nicht mehr in Metas Metriktabelle auf. Tern reicht sie trotzdem weiter und führt sie unter `errors` auf, wenn Meta sie ablehnt.
 - **Einheit von `ig_reels_avg_watch_time`.** Metas Referenz nennt keine Einheit. Tern gibt Millisekunden aus, wie Otto es bei echten Konten beobachtet hat.
