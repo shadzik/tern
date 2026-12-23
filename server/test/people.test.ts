@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Letter } from '../src/mail.js';
+import { languageOf } from '../src/notices.js';
 import { acceptInvitation, invitationOf, invitationToken, listInvitations } from '../src/people.js';
 import { createUser, getRole, listMembers, removeMembership, setMembership } from '../src/repo.js';
 import { nameForEmail } from '../src/web/people.js';
@@ -71,8 +72,15 @@ describe('inviting', () => {
     expect((await t.open(t.people(), t.ownerCookie)).html).not.toContain('Open invitations');
     const user = t.db.get<{ id: string }>('SELECT id FROM users WHERE email = ?', NEW)!.id;
     expect(t.events().map((e) => [e.action, e.user_id])).toEqual([['member.invite', t.owner.id], ['member.join', user]]);
+    expect(JSON.parse(t.events('member.join')[0]!.detail)).toEqual({ invitationId: expect.any(String), role: 'member', newAccount: true });
     // The log says nothing about addresses.
     expect(JSON.stringify(t.events())).not.toContain('example.test');
+  });
+
+  it('writes to a new person in the language of the page where they joined', async () => {
+    const t = await open();
+    await fetch(`${t.base}${await t.link()}`, { method: 'POST', body: new URLSearchParams({ password: NEW_PASSWORD }), headers: { 'accept-language': 'pl' }, redirect: 'manual' });
+    expect(languageOf(t.ctx, t.db.get<{ id: string }>('SELECT id FROM users WHERE email = ?', NEW)!.id)).toBe('pl');
   });
 
   it('lets somebody with an account sign in and agree first', async () => {
@@ -99,6 +107,7 @@ describe('inviting', () => {
     expect(getRole(t.db, t.a, other.id)).toBeUndefined();
     expect(where(await t.act(path, {}, cookie))).toEqual([303, `/app/w/${t.a}?msg=joined`]);
     expect(getRole(t.db, t.a, other.id)).toBe('owner');
+    expect(t.events('member.join')[0]!.detail).not.toContain('newAccount');
     expect(where(await t.act(path, {}, cookie))).toEqual([303, `/app/w/${t.a}`]);
   });
 

@@ -125,12 +125,13 @@ npm start
 | `footer` | Links at the bottom of every page, for everyone, such as your imprint and privacy policy. |
 | `signUpUrl` | Your page for creating an account. The sign-in page links to it, with the page to open afterwards in `?next=`. Pass that through `safeNext` before you redirect to it. |
 | `signUpNote` | What people agree to when they create an account, such as a link to your terms. Tern shows it on its own page for people who were invited to a workspace. Such an account does not come from your sign-up page, so don't expect a row in your tables for everyone. |
+| `exportData` | What your tables store about a person. It gets into the file with their data ("Download my data"), under `more` and the name of your extension. |
 | `beforeTool` | Runs before each tool that an AI app uses. Throw a `ToolError` to refuse the call; the app gets its message. |
 | `beforePublish` | Runs before each post goes out, scheduled or direct. Throw a `PlanError` to stop it; the post fails with that message. |
 | `onEvent` | Hears about everything that is written to the activity log. |
 | `start`, `stop` | For your own timers and connections. |
 
-If `beforeTool` or `beforePublish` fails for another reason, the call or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. A mistake in `menu`, `footer` or `onEvent` is logged and stops nothing.
+If `beforeTool` or `beforePublish` fails for another reason, the call or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. If `exportData` fails, the download fails, so nobody gets half of their data. A mistake in `menu`, `footer` or `onEvent` is logged and stops nothing.
 
 Change Tern's data with the functions that `tern-server` exports, such as `createUser` and `setMembership`, and only read its tables directly. Tern's tables can change with a new version; `migrations` that refer to them should use nothing but their `id`.
 
@@ -153,7 +154,7 @@ An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives af
 | `connection.broken` | A login stopped working and has to be connected again. |
 | `network.connect`, `meta.connect`, `network.disconnect`, `meta.disconnect` | An account was connected or disconnected. `meta` is Instagram. Logins that go because somebody leaves, or because a workspace or an account is deleted, are not announced one by one. `detail.expired` is true if Tern removed a YouTube login that Google had not confirmed for 4 weeks. |
 | `member.invite`, `member.invite_withdraw` | An owner invited someone to the workspace or took the invitation back. The address is not in the event. |
-| `member.join`, `member.leave` | Someone accepted an invitation or left the workspace: `userId`. |
+| `member.join`, `member.leave` | Someone accepted an invitation or left the workspace: `userId`. `detail.newAccount` is true if they created their account with the invitation. |
 | `member.role`, `member.remove` | An owner changed someone's role or removed them. `detail.userId` is the person it was done to. |
 | `workspace.create`, `workspace.rename` | Someone created a workspace on the website, or an owner renamed it: `detail.from` and `detail.to`. Workspaces from the command line or your own code are not announced. |
 | `workspace.delete` | An owner deleted a workspace. `workspaceId` is `null`, and `detail.workspaceId` has the id. |
@@ -181,7 +182,7 @@ await ctx.mail?.send('someone@example.com', {
 });
 ```
 
-`items` adds a list, each entry with a `title` and a `text`. For `lang`, `languageOf(ctx, userId)` gives the language that the person last used on the website, or `undefined`.
+`items` adds a list, each entry with a `title` and a `text`. `attachments` adds text files, each with a `name`, a `type` such as `text/html` and its `content`. For `lang`, `languageOf(ctx, userId)` gives the language that the person last used on the website, or `undefined`.
 
 It resolves when the mail server has taken the email and throws if it refused it. Some servers check an email for minutes before they answer, so don't make a visitor wait for it. Pass only addresses that you have checked, and limit how often a visitor can make your server write to an address that they typed in; `LoginLimiter` and `networkOf` help with that. Never put a page that a visitor can choose, such as `?next=`, into an email to somebody else: keep it in the visitor's browser with `keepNext`, and read it with `takeNext` once the link in the email was opened. For forms that people send before they are signed in, use `ownFormsOnly` in place of `requireCsrf`. In tests, hand `createContext` your own `mail` to catch the emails.
 

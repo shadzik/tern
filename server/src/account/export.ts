@@ -125,6 +125,7 @@ export function prepareExport(ctx: AppContext, userId: string): { fileName: stri
   const workspaces = listMemberships(db, userId);
   const nameOf = (id: unknown): unknown => workspaces.find((w) => w.id === id)?.name ?? id;
   const twoFactor = twoFactorOf(db, userId);
+  const more = ctx.extensions.exportData(userId);
   const data = {
     about: `Everything that Tern at ${ctx.cfg.publicBaseUrl} stores about this account. Times are in UTC.`,
     exportedAt: now.toISOString(),
@@ -150,6 +151,7 @@ export function prepareExport(ctx: AppContext, userId: string): { fileName: stri
       workspace: nameOf(r['workspace_id']),
       detail: JSON.parse(String(r['detail'])),
     })),
+    ...(Object.keys(more).length > 0 ? { more } : {}),
   };
   const json = Buffer.from(JSON.stringify(data, null, 2));
   const entries: ZipEntry[] = [{ name: 'data.json', size: json.length, read: () => [json] }, ...files];

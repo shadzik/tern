@@ -102,12 +102,12 @@ export function withdrawInvitation(db: Db, workspaceId: string, id: string, owne
 }
 
 /** Lets a person in. The caller has checked the link and that the account has the invited address. */
-export function acceptInvitation(db: Db, i: Invitation, userId: string): void {
+export function acceptInvitation(db: Db, i: Invitation, userId: string, newAccount = false): void {
   db.transaction(() => {
     if (db.run('UPDATE invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL', Date.now(), i.id).changes === 0) return;
     // Somebody may have made them an owner in the meantime.
     if (getRole(db, i.workspaceId, userId) !== 'owner') setMembership(db, i.workspaceId, userId, i.role);
-    db.audit(i.workspaceId, userId, 'member.join', { invitationId: i.id, role: i.role });
+    db.audit(i.workspaceId, userId, 'member.join', { invitationId: i.id, role: i.role, ...(newAccount ? { newAccount } : {}) });
   });
 }
 

@@ -21,7 +21,7 @@ import { withdrawGoogle } from '../networks/withdraw.js';
 import { createUser, getUserByEmail, getWorkspace, listMembers, type Role } from '../repo.js';
 import { youtubeNote } from './disconnect.js';
 import { html, raw, type Raw } from './html.js';
-import { tr } from './i18n/index.js';
+import { tr, type Lang } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, ownFormsOnly, page } from './page.js';
 import { LoginLimiter, createSession, currentSession, networkOf, requireCsrf, requireLogin } from './session.js';
 
@@ -299,12 +299,12 @@ export function invitationPages(r: Router, ctx: AppContext): void {
   /** Accounts created in the last seconds, by link: after a double click, the second one must not end on an error. */
   const created = new Map<string, Promise<string | undefined>>();
 
-  const createAccount = async (token: string, i: Invitation, password: string): Promise<string | undefined> => {
-    const { id } = await createUser(db, i.email, password);
+  const createAccount = async (token: string, i: Invitation, password: string, lang: Lang): Promise<string | undefined> => {
+    const { id } = await createUser(db, i.email, password, '', lang);
     // The invitation may have been withdrawn while the password was being saved. Then there was never an account.
     const still = invitationOf(ctx, token);
     if (!still) db.run('DELETE FROM users WHERE id = ?', id);
-    else acceptInvitation(db, still, id);
+    else acceptInvitation(db, still, id, true);
     return still && id;
   };
 
@@ -323,12 +323,12 @@ export function invitationPages(r: Router, ctx: AppContext): void {
         return res.redirect(303, `${workspace}?msg=joined`);
       }
       if (getUserByEmail(db, i.email)) return show(res, i, token);
-      const { t } = tr(res);
+      const { t, lang } = tr(res);
       const password = String(req.body?.password ?? '');
       const problem = password.length < 10 ? t.password.short : password.length > 200 ? t.password.long : undefined;
       if (problem) return show(res, i, token, problem);
       if (!byNetwork.allow(networkOf(`${req.ip}`))) return show(res, i, token, t.password.tooMany, 429);
-      creating = createAccount(token, i, password);
+      creating = createAccount(token, i, password, lang);
       created.set(token, creating);
       const forget = () => created.delete(token);
       creating.then(() => setTimeout(forget, 10_000).unref(), forget);

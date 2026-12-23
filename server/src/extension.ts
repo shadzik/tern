@@ -43,6 +43,8 @@ export interface Extension {
   menu?(who: { user: User; lang: Lang }, ctx: AppContext): MenuItem[];
   /** Links for the bottom of every page, for everyone, such as the privacy policy. If it fails, the page is shown without them. */
   footer?(lang: Lang, ctx: AppContext): MenuItem[];
+  /** What this extension stores about a person, for the download of their data. If it fails, so does the download: it has to be complete. */
+  exportData?(userId: string, ctx: AppContext): Record<string, unknown> | undefined;
   /** Runs before each tool. Throw a ToolError to refuse the call. Any other error refuses it too, and is logged. */
   beforeTool?(call: ToolCall, ctx: AppContext): void | Promise<void>;
   /** Runs before each post goes out, scheduled or not. Throw a PlanError to stop it: the post fails with that message. */
@@ -96,6 +98,11 @@ export class Extensions {
         return [];
       }
     });
+  }
+
+  /** By the name of the extension. */
+  exportData(userId: string): Record<string, unknown> {
+    return Object.fromEntries(this.list.map((e) => [e.name, e.exportData?.(userId, this.ctx())] as const).filter(([, data]) => data !== undefined));
   }
 
   async beforeTool(call: ToolCall): Promise<void> {

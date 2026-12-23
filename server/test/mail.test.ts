@@ -144,6 +144,17 @@ describe('sending', () => {
     expect(mail.parts['text/html']!.trim()).toBe(letterHtml(LETTER, 'https://tern.example.test').trim());
   });
 
+  it('brings text files along', async () => {
+    const server = await mailServer();
+    const mailer = createMailer(settings({ SMTP_HOST: '127.0.0.1', SMTP_PORT: server.port, MAIL_FROM: 'a@example.test' }))!;
+    await mailer.send('someone@example.test', { ...LETTER, attachments: [{ name: 'Umowa.html', type: 'text/html', content: '<p>Zażółć</p>' }] });
+    const [head, body] = server.messages[0]!.split('Content-Disposition: attachment; filename=Umowa.html');
+    expect(head).toMatch(/Content-Type: text\/html; charset=utf-8; name=Umowa\.html\r\n(?:Content-Transfer-Encoding: base64\r\n)?$/);
+    expect(Buffer.from(body!.split('\r\n\r\n')[1]!.split('--')[0]!, 'base64').toString()).toBe('<p>Zażółć</p>');
+    // The letter itself is still there.
+    expect(head).toContain('multipart/alternative');
+  });
+
   it('fails if the server refuses the address or cannot be reached', async () => {
     const env = (port: string) => settings({ SMTP_HOST: '127.0.0.1', SMTP_PORT: port, MAIL_FROM: 'a@example.test' });
     await expect(createMailer(env((await mailServer({ refuse: true })).port))!.send('x@example.test', LETTER)).rejects.toThrow('550');

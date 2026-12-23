@@ -15,6 +15,8 @@ export interface Letter {
   button?: { label: string; href: string };
   /** Small print below the button. */
   after?: string[];
+  /** Text files, such as a contract that somebody has to be able to keep. */
+  attachments?: Array<{ name: string; type: string; content: string }>;
 }
 
 export interface Mailer {
@@ -90,6 +92,7 @@ export function createMailer(cfg: Config, patienceMs = PATIENCE_MS): Mailer | un
         subject: letter.subject,
         text: letterText(letter, cfg.publicBaseUrl),
         html: letterHtml(letter, cfg.publicBaseUrl),
+        attachments: (letter.attachments ?? []).map(({ name, type, content }) => ({ filename: name, contentType: `${type}; charset=utf-8`, content })),
         // Keeps out-of-office replies away.
         headers: { 'Auto-Submitted': 'auto-generated' },
       }).catch(explain);

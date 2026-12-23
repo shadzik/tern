@@ -6,9 +6,10 @@ import { promisify } from 'node:util';
 import { crc32 } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { zip, zipSize, type ZipEntry } from '../src/account/zip.js';
+import type { Extension } from '../src/extension.js';
 import type { Letter } from '../src/mail.js';
 import { invite } from '../src/people.js';
-import { createUser, createWorkspace, setMembership } from '../src/repo.js';
+import { createUser, createWorkspace, getUserById, setMembership } from '../src/repo.js';
 import { DAY, IG_A, PASSWORD, sleep, startTern, tmpDir } from './support.js';
 
 const MEMBER = 'member@example.test';
@@ -176,6 +177,17 @@ describe('taking the data along', () => {
     const { password_hash } = t.db.get<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', t.owner.id)!;
     const sessions = t.db.all<{ id_hash: string; csrf_token: string }>('SELECT id_hash, csrf_token FROM web_sessions').flatMap((s) => [s.id_hash, s.csrf_token]);
     for (const secret of ['secret', '"v1.', 'hash-', 'scrypt', password_hash, 'App of the member', ...sessions]) expect(text, secret).not.toContain(secret);
+  });
+
+  it('contains what an extension stores about the person, and nothing if that fails', async () => {
+    const extension = (exportData: Extension['exportData']) => ({ extensions: [{ name: 'quiet' }, { name: 'shop', exportData }, { name: 'none', exportData: () => undefined }] });
+    const t = await open(extension((id, ctx) => ({ customer: getUserById(ctx.db, id)!.email })));
+    expect((await t.exported(await t.login())).data.more).toEqual({ shop: { customer: 'owner@example.test' } });
+    const without = await open();
+    expect((await without.exported(await without.login())).data).not.toHaveProperty('more');
+
+    const broken = await open(extension(() => { throw new Error('no table'); }));
+    expect((await broken.download(await broken.login())).status).toBe(500);
   });
 
   it('gives a member only what they added themselves', async () => {

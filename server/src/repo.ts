@@ -1,5 +1,6 @@
 import type { Db } from './db.js';
 import { hashPassword, newId } from './crypto.js';
+import type { Lang } from './web/i18n/index.js';
 
 export type Role = 'owner' | 'member';
 
@@ -58,17 +59,19 @@ export function normalizeEmail(email: string): string {
   return e;
 }
 
-export async function createUser(db: Db, email: string, password: string, name = ''): Promise<User> {
+/** `lang` is the language of the emails that Tern sends them, until they open a page in another one. */
+export async function createUser(db: Db, email: string, password: string, name = '', lang?: Lang): Promise<User> {
   if (password.length < 10) throw new Error('Password must be at least 10 characters.');
   const e = normalizeEmail(email);
   if (db.get('SELECT 1 FROM users WHERE email = ?', e)) throw new Error(`A user with email ${e} already exists.`);
   const user: User = { id: newId('usr'), email: e, name: name.trim() };
   db.run(
-    'INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO users (id, email, name, password_hash, lang, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     user.id,
     user.email,
     user.name,
     await hashPassword(password),
+    lang ?? null,
     Date.now(),
   );
   return user;
