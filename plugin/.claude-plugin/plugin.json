@@ -1,6 +1,6 @@
 {
   "name": "tern",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "37 Instagram marketing skills (reviews, reel diagnosis, reel editing, captions, carousels, posting plans, comment replies) backed by your self-hosted Tern MCP server. Set TERN_MCP_URL to your server's /mcp URL.",
   "author": {
     "name": "Tern (self-hosted)"

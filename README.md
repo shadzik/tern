@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="Tern" height="80">
+  </picture>
+</p>
+
 # Tern: a self-hosted Instagram marketing MCP server
 
 **English** | [Deutsch](README.de.md)
@@ -233,7 +240,11 @@ sudo journalctl -u tern -f         # follow the log
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 85 tests: unit tests, a regression test for every bug fixed after a code review, and an end-to-end suite that runs the real server against a fake Graph API. The fake enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suite covers the OAuth flow (including code replay and refresh-token reuse), connecting Instagram, every read tool, uploads (including multipart and PNG→JPEG), publishing all three formats, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 89 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages, and an end-to-end suite that runs the real server against a fake Graph API. The fake enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suite covers the OAuth flow (including code replay and refresh-token reuse), connecting Instagram, every read tool, uploads (including multipart and PNG→JPEG), publishing all three formats, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+
+## Logo
+
+Tern has two marks. The tick, a diving tern that is also a check mark, stands for the app. The glide, a tern from the side, stands for reports and pictures. Both are in `assets/`; files ending in `-dark` are for dark backgrounds. The drawings are made in `server/src/web/brand.ts`. After changing one, run `npm run assets` in `server/`: it updates the files and the reports.
 
 ## Known limits
 

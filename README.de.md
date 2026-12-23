@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="Tern" height="80">
+  </picture>
+</p>
+
 # Tern: ein selbst gehosteter MCP-Server für Instagram-Marketing
 
 [English](README.md) | **Deutsch**
@@ -235,7 +242,11 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 85 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler und eine End-to-End-Suite, die den echten Server gegen eine nachgebildete Graph API laufen lässt. Die Nachbildung erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suite deckt den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden von Instagram, jedes Lese-Tool, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in allen drei Formaten, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 89 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten und eine End-to-End-Suite, die den echten Server gegen eine nachgebildete Graph API laufen lässt. Die Nachbildung erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suite deckt den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden von Instagram, jedes Lese-Tool, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in allen drei Formaten, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+
+## Logo
+
+Tern hat zwei Zeichen. Der Haken, eine herabstoßende Seeschwalbe, die zugleich ein Häkchen ist, steht für die App. Der Gleitflug, eine Seeschwalbe von der Seite, steht für Berichte und Bilder. Beide liegen in `assets/`; Dateien mit der Endung `-dark` sind für dunkle Hintergründe. Gezeichnet werden sie in `server/src/web/brand.ts`. Führe nach einer Änderung in `server/` den Befehl `npm run assets` aus: Er aktualisiert die Dateien und die Berichte.
 
 ## Bekannte Einschränkungen
 

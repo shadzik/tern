@@ -1,5 +1,5 @@
 /**
- * One test per bug found in the December 2026 code review. Each app here is a real Tern on its own data folder;
+ * One test per bug found in the December 2026 code review, and at the end tests of the web pages. Each app here is a real Tern on its own data folder;
  * only Meta is replaced, by a small function the test controls.
  */
 import { spawn } from 'node:child_process';
@@ -27,6 +27,7 @@ import { listComments } from '../src/meta/instagram.js';
 import { publishContainer, waitForContainer } from '../src/meta/publish.js';
 import { createUser, createWorkspace, setAutoApprove, setMembership, setUserPassword } from '../src/repo.js';
 import { endOfDayInZone, parseDateTimeInZone } from '../src/time.js';
+import { assetFiles, reportLogo } from '../src/web/brand.js';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -734,5 +735,69 @@ describe('publish times', () => {
     expect(endOfDayInZone('2027-12-31', 'UTC')).toBe(Date.parse('2028-01-01T00:00:00Z'));
     // Clocks go forward that night: the day has 23 hours.
     expect(endOfDayInZone('2027-03-28', 'Europe/Berlin')).toBe(Date.parse('2027-03-28T22:00:00Z'));
+  });
+});
+
+describe('web pages', () => {
+  it('puts posts that wait for an owner first, and only for owners', async () => {
+    const t = await startTern();
+    const rec = await t.image();
+    const waiting = await t.plan(rec.id, { approve: false });
+    const scheduled = await t.plan(rec.id);
+    const owner = (await t.open(`/app/w/${t.a}`, await t.login())).html;
+    const [first, upcoming] = [owner.indexOf('Waiting for your approval'), owner.indexOf('<h2>Upcoming</h2>')];
+    expect(first).toBeGreaterThan(0);
+    expect(owner.slice(first, upcoming)).toContain(`/app/plans/${waiting}" aria-label="Review`);
+    expect(owner.slice(first, upcoming)).not.toContain(scheduled);
+    expect(owner.slice(upcoming)).toContain(scheduled);
+    expect(owner.slice(upcoming)).not.toContain(waiting);
+    // The picture comes from Tern itself, through a signed address.
+    expect(owner).toContain(`<img src="${t.base}/m/${rec.id}/`);
+    const member = (await t.open(`/app/w/${t.a}`, await t.login('member@example.test'))).html;
+    expect(member).not.toContain('Waiting for your approval');
+    expect(member.slice(member.indexOf('<h2>Upcoming</h2>'))).toContain(waiting);
+  });
+
+  it('says what to do when Instagram is not connected, or no longer', async () => {
+    const t = await startTern();
+    const cookie = await t.login();
+    t.ctx.db.run("UPDATE meta_connections SET status = 'needs_reconnect', status_detail = 'The token expired' WHERE id = ?", `conn_${IG_B}`);
+    const link = `<a href="/app/w/${t.b}/connect/instagram">Reconnect Instagram</a>`;
+    const broken = (await t.open(`/app/w/${t.b}`, cookie)).html;
+    expect(broken).toContain(`stopped working: The token expired. ${link}`);
+    expect(broken).not.toContain('Connect Instagram to get started');
+    t.ctx.db.run('DELETE FROM meta_connections WHERE workspace_id = ?', t.b);
+    const empty = (await t.open(`/app/w/${t.b}`, cookie)).html;
+    expect(empty).toContain('Connect Instagram to get started');
+    expect(empty).toContain(`href="/app/w/${t.b}/connect/instagram">Connect Instagram</a>`);
+    expect((await t.open(`/app/w/${t.a}`, cookie)).html).not.toContain('stopped working');
+  });
+
+  it('serves its icons to everyone and offers one to AI apps', async () => {
+    const t = await startTern();
+    const page = (await t.open('/login', '')).html;
+    for (const [file, size] of [['favicon.ico', 48], ['apple-touch-icon.png', 180], ['icon.png', 512]] as const) {
+      const r = await fetch(`${t.base}/${file}`);
+      expect([file, r.status, r.headers.get('content-type')]).toEqual([file, 200, 'image/png']);
+      const { width, height } = await sharp(Buffer.from(await r.arrayBuffer())).metadata();
+      expect([width, height]).toEqual([size, size]);
+      if (file !== 'icon.png') expect(page).toContain(`href="/${file}"`);
+    }
+    expect((await fetch(`${t.base}/icon.svg`)).headers.get('content-type')).toContain('image/svg+xml');
+    const mcp = createMcpServer({ ctx: t.ctx, plans: t.tern.plans, executor: t.tern.executor }, { userId: t.owner.id, workspaceId: t.a, allWorkspaces: false, clientId: 'c' });
+    const [x, y] = InMemoryTransport.createLinkedPair();
+    await mcp.connect(x);
+    const client = new Client({ name: 't', version: '1' });
+    await client.connect(y);
+    expect(client.getServerVersion()?.icons).toEqual([{ src: `${t.base}/icon.png`, mimeType: 'image/png', sizes: ['512x512'] }]);
+  });
+
+  it('shows the same logo in the files, the reports and the porting script (fix: npm run assets)', () => {
+    const repo = fileURLToPath(new URL('../../', import.meta.url));
+    const read = (file: string) => fs.readFileSync(repo + file, 'utf8');
+    for (const [name, content] of Object.entries(assetFiles())) expect([name, read(`assets/${name}`)]).toEqual([name, `${content}\n`]);
+    const reports = fs.globSync('plugin/skills/*/*.html', { cwd: repo }).filter((f) => read(f).includes('class="brand"'));
+    expect(reports.length).toBe(12);
+    for (const file of [...reports, 'plugin/porting/port_skills.py']) expect([file, read(file).split(reportLogo()).length]).toEqual([file, 2]);
   });
 });

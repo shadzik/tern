@@ -14,7 +14,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "assets": "tsx scripts/write-assets.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

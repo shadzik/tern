@@ -4,7 +4,7 @@ import { DUMMY_PASSWORD_HASH, newId, randomToken, sha256Hex, verifyPassword } fr
 import { MetaApiError } from '../meta/graph.js';
 import { REQUIRED_SCOPES, buildLoginUrl } from '../meta/oauth.js';
 import type { TernOAuthProvider } from '../oauth/provider.js';
-import { PlanError, type Plan, type PlanService } from '../plans/service.js';
+import { PlanError, type Plan, type PlanService, type Step } from '../plans/service.js';
 import {
   deleteConnection,
   getRole,
@@ -18,7 +18,9 @@ import {
   type Role,
 } from '../repo.js';
 import { humanInZone } from '../time.js';
-import { html, layout, raw, type Raw } from './html.js';
+import { appIcon, glide, iconPng, iconSvg } from './brand.js';
+import { html, raw, type Raw } from './html.js';
+import { layout, type LayoutOptions } from './layout.js';
 import {
   LoginLimiter,
   createSession,
@@ -55,22 +57,32 @@ function flashFrom(req: Request) {
   return m;
 }
 
-function page(res: Response, title: string, body: Raw, status = 200, flash?: { kind: 'info' | 'error'; text: string }): void {
+function page(res: Response, title: string, body: Raw, status = 200, flash?: LayoutOptions['flash'], look?: LayoutOptions['look']): void {
   const s = currentSession(res);
   res
     .status(status)
     .type('html')
-    .send(layout({ title, body, userEmail: s?.user.email, csrf: s?.csrfToken, flash }));
+    .send(layout({ title, body, userEmail: s?.user.email, csrf: s?.csrfToken, flash, look }));
 }
 
 function errorPage(res: Response, status: number, title: string, text: string, back = { href: '/app', label: 'Back to Tern' }): void {
-  page(res, title, html`<div class="card"><h1>${title}</h1><p>${text}</p><p><a href="${back.href}">${back.label}</a></p></div>`, status);
+  page(
+    res,
+    title,
+    html`<div class="card">${glide(44, 'light')}<h1>${title}</h1><p>${text}</p><p><a class="btn" href="${back.href}">${back.label}</a></p></div>`,
+    status,
+    undefined,
+    'center',
+  );
 }
 
 /** Tells the server which version of the post the owner was looking at. */
 const versionField = (p: Plan) => html`<input type="hidden" name="version" value="${p.updatedAt}">`;
 
 const csrfField = (s: WebSession) => html`<input type="hidden" name="_csrf" value="${s.csrfToken}">`;
+
+const POST_TYPES: Record<Step['op'], string> = { ig_publish_reel: 'Reel', ig_publish_carousel: 'Carousel', ig_publish_image: 'Image post' };
+const postTypes = (p: Plan) => p.steps.map((x) => POST_TYPES[x.op]).join(', ');
 
 function statusPill(status: string): Raw {
   const cls =
@@ -103,22 +115,31 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
 
   r.get('/', (_req, res) => res.redirect(303, '/app'));
 
+  // ---------- Icons ----------
+  const icon = (res: Response) => res.set('Cache-Control', 'public, max-age=86400');
+  r.get('/icon.svg', (_req, res) => void icon(res).type('image/svg+xml').send(iconSvg(22)));
+  // Browsers accept a PNG under the name favicon.ico.
+  r.get('/favicon.ico', async (_req, res) => void icon(res).type('png').send(await iconPng(48, 22)));
+  r.get('/icon.png', async (_req, res) => void icon(res).type('png').send(await iconPng(512, 22)));
+  r.get('/apple-touch-icon.png', async (_req, res) => void icon(res).type('png').send(await iconPng(180, 0)));
+
   // ---------- Login ----------
   const loginForm = (next: string, error?: string) =>
-    html`<div class="card" style="max-width:420px"><h1>Sign in</h1>
+    html`<h1>Sign in</h1><p class="muted">Review, approve and track your posts.</p>
       ${error ? html`<p class="flash error">${error}</p>` : ''}
       <form method="post" action="/login">
         <input type="hidden" name="next" value="${next}">
         <label for="email">Email</label><input id="email" type="email" name="email" autocomplete="username" required>
         <label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required>
-        <p><button type="submit">Sign in</button></p>
+        <button type="submit">Sign in</button>
       </form>
-      <p class="muted small">Accounts are created by the server admin with <span class="mono">npm run cli -- user:add</span>.</p></div>`;
+      <p class="muted small">Accounts are created by the server admin with <span class="mono">npm run cli -- user:add</span>.</p>`;
+  const signIn = (res: Response, next: string, error?: string, status = 200) => page(res, 'Sign in', loginForm(next, error), status, undefined, 'signin');
 
   r.get('/login', (req, res) => {
     const next = safeNext(req.query['next']);
     if (currentSession(res)) return res.redirect(303, next);
-    page(res, 'Sign in', loginForm(next));
+    signIn(res, next);
   });
 
   r.post('/login', form, async (req, res) => {
@@ -129,10 +150,10 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const password = String(req.body?.password ?? '');
     const ipKey = `${req.ip}`;
     const emailKey = email.trim().toLowerCase().slice(0, 254);
-    if (!attemptsByIp.allow(ipKey) || !attemptsByEmail.allow(emailKey)) return page(res, 'Sign in', loginForm(next, 'Too many attempts. Wait 15 minutes and try again.'), 429);
+    if (!attemptsByIp.allow(ipKey) || !attemptsByEmail.allow(emailKey)) return signIn(res, next, 'Too many attempts. Wait 15 minutes and try again.', 429);
     const user = getUserByEmail(ctx.db, email);
     const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
-    if (!user || !ok) return page(res, 'Sign in', loginForm(next, 'Wrong email or password.'), 401);
+    if (!user || !ok) return signIn(res, next, 'Wrong email or password.', 401);
     attemptsByIp.release(ipKey);
     attemptsByEmail.reset(emailKey);
     createSession(ctx, res, user.id);
@@ -146,6 +167,19 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   });
 
   // ---------- Dashboard ----------
+  /** A small picture of the post: its cover or first image, or a symbol for a reel without a cover. */
+  const thumb = (p: Plan): Raw => {
+    const ids = p.steps.flatMap((st) =>
+      st.op === 'ig_publish_reel' ? [st.args.coverMediaId] : st.op === 'ig_publish_carousel' ? (st.args.mediaIds ?? []) : [st.args.mediaId],
+    );
+    for (const id of ids) {
+      const rec = id ? ctx.media.get(p.workspaceId, id) : undefined;
+      if (rec?.status === 'ready' && rec.kind === 'image') return html`<span class="thumb"><img src="${ctx.media.signedUrl(rec, 3600)}" alt="" loading="lazy"></span>`;
+    }
+    const shape = p.steps[0]?.op === 'ig_publish_reel' ? '<path d="M8 5v14l11-7z"/>' : '<path d="M4 5h16v14H4zm2 11h12l-4-5-3 3.5-2-2z" fill-rule="evenodd"/>';
+    return html`<span class="thumb" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">${raw(shape)}</svg></span>`;
+  };
+
   r.get('/app', requireLogin, (req, res) => {
     const s = currentSession(res)!;
     const ws = listMemberships(ctx.db, s.user.id);
@@ -161,12 +195,12 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       'Workspaces',
       html`<h1>Workspaces</h1>
       ${ws.length === 0 ? html`<div class="card">You are not in any workspace yet. Ask the admin to run <span class="mono">npm run cli -- workspace:add</span>.</div>` : ''}
-      ${ws.map((w) => html`<div class="card row"><a href="/app/w/${w.id}"><strong>${w.name}</strong></a><span class="pill">${w.role}</span></div>`)}
       ${pending.length > 0
-        ? html`<h2>Waiting for your approval</h2>${pending.map(
-            (p) => html`<div class="card row"><a href="/app/plans/${p.id}">${p.summary || 'Scheduled post'}</a><span class="spacer"></span><span class="muted small">${humanInZone(p.publish_at, p.time_zone)}</span></div>`,
-          )}`
-        : ''}`,
+        ? html`<section class="waiting"><h2>Waiting for your approval <span class="count">${pending.length}</span></h2>${pending.map(
+            (p) => html`<div class="card row"><span><strong>${p.summary || 'Scheduled post'}</strong><br><span class="muted small">${ws.find((w) => w.id === p.workspace_id)?.name}, ${humanInZone(p.publish_at, p.time_zone)}</span></span><span class="spacer"></span><a class="btn slim" href="/app/plans/${p.id}">Review</a></div>`,
+          )}</section><h2>All workspaces</h2>`
+        : ''}
+      ${ws.map((w) => html`<div class="card row"><a href="/app/w/${w.id}"><strong>${w.name}</strong></a><span class="spacer"></span><span class="pill">${w.role}</span></div>`)}`,
       200,
       flashFrom(req),
     );
@@ -193,73 +227,93 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       Date.now(),
     );
     const isOwner = role === 'owner';
-    const planRow = (p: Plan) =>
-      html`<tr><td><a href="/app/plans/${p.id}">${p.summary || p.steps.map((x) => x.op.replace('ig_publish_', '')).join(', ')}</a>
-        ${p.source === 'direct' ? html` <span class="muted small">(published from chat)</span>` : ''}</td>
-        <td class="small">${humanInZone(p.publishAt, p.timeZone)}</td><td>${statusPill(p.status)}</td></tr>`;
+    const waiting = isOwner ? pending.filter((p) => p.status === 'pending_approval') : [];
+    const upcoming = pending.filter((p) => !waiting.includes(p));
+    const broken = conns.filter((c) => c.status === 'needs_reconnect');
+    const connectUrl = `/app/w/${wsId}/connect/instagram`;
+    const postRow = (p: Plan) => {
+      const account = accounts.find((a) => a.igUserId === p.steps[0]?.args.igAccountId);
+      return html`<li>${thumb(p)}<div><a class="name" href="/app/plans/${p.id}">${p.summary || postTypes(p)}</a>
+        <span class="small muted">${postTypes(p)}${account ? ` to @${account.username}` : ''}${p.source === 'direct' ? ' (published from chat)' : ''}</span>
+        <span class="small muted">${humanInZone(p.publishAt, p.timeZone)}</span></div>
+        <div class="end">${waiting.includes(p) ? html`<a class="btn slim" href="/app/plans/${p.id}" aria-label="Review ${p.summary || postTypes(p)}">Review</a>` : statusPill(p.status)}</div></li>`;
+    };
     page(
       res,
       ws.name,
       html`<h1>${ws.name}</h1>
-      <h2>Instagram</h2>
-      ${conns.length === 0 ? html`<div class="card">No Instagram account connected yet.</div>` : ''}
-      ${conns.map((c) => {
-        const missing = REQUIRED_SCOPES.filter((sc) => !c.scopes.includes(sc));
-        const mine = accounts.filter((a) => a.connectionId === c.id);
-        return html`<div class="card">
-          <div class="row"><strong>Meta login: ${c.fbUserName || c.fbUserId}</strong>${statusPill(c.status)}<span class="spacer"></span>
+      ${broken.map((c) => html`<div class="flash error">The Meta login ${c.fbUserName || c.fbUserId} stopped working: ${c.statusDetail || 'Meta refused it'}. ${isOwner ? html`<a href="${connectUrl}">Reconnect Instagram</a>` : 'An owner needs to reconnect it.'}</div>`)}
+      <div class="columns"><div>
+        ${conns.length === 0
+          ? html`<section class="card start">${glide(72, 'light')}<div><h2>Connect Instagram to get started</h2>
+              ${isOwner
+                ? html`<p>Tern then reads your posts and numbers, and publishes what you approve.</p><a class="btn" href="${connectUrl}">Connect Instagram</a>`
+                : html`<p>Only workspace owners can connect accounts. Ask one of them to do it here.</p>`}</div></section>`
+          : ''}
+        ${waiting.length > 0
+          ? html`<section class="waiting"><h2>Waiting for your approval <span class="count">${waiting.length}</span></h2><ul class="posts">${waiting.map(postRow)}</ul></section>`
+          : ''}
+        <section><h2>Upcoming</h2>
+          ${upcoming.length === 0 ? html`<div class="card muted">Nothing scheduled${waiting.length > 0 ? ' yet' : ''}. Ask Claude to plan a post, and it shows up here.</div>` : html`<ul class="posts">${upcoming.map(postRow)}</ul>`}</section>
+        <section><h2>Recent</h2>
+          ${past.length === 0 ? html`<div class="card muted">Published posts show up here.</div>` : html`<ul class="posts">${past.map(postRow)}</ul>`}</section>
+      </div>
+      <aside>
+        <h2>Instagram</h2>
+        ${conns.length === 0 ? html`<div class="card muted">Not connected yet.</div>` : ''}
+        ${conns.map((c) => {
+          const missing = REQUIRED_SCOPES.filter((sc) => !c.scopes.includes(sc));
+          const mine = accounts.filter((a) => a.connectionId === c.id);
+          return html`<div class="card">
+            ${mine.length === 0 ? html`<p class="muted">No Instagram professional account found on this login's Pages.</p>` : ''}
+            ${mine.map(
+              (a) => html`<div class="account"><strong>@${a.username}</strong><br><span class="small">${a.followersCount === null ? '' : `${a.followersCount.toLocaleString('en-US')} followers, `}Page: ${a.pageName}</span>
+                <br><span class="muted mono">${a.igUserId}</span></div>`,
+            )}
+            ${missing.length > 0 ? html`<p class="small muted" style="margin-top:12px">Permissions not granted: ${missing.join(', ')}</p>` : ''}
+            <p class="small muted row" style="margin-top:14px">Meta login: ${c.fbUserName || c.fbUserId} ${statusPill(c.status)}</p>
+            ${isOwner
+              ? html`<form method="post" action="/app/w/${wsId}/connections/${c.id}/delete">${csrfField(s)}<button class="secondary slim" type="submit">Disconnect</button></form>`
+              : ''}</div>`;
+        })}
+        ${conns.length === 0
+          ? ''
+          : isOwner
+            ? html`<p><a class="btn secondary slim" href="${connectUrl}">Reconnect or add accounts</a></p>`
+            : html`<p class="muted small">Only workspace owners can connect accounts.</p>`}
+
+        <h2>Connect an AI client</h2>
+        <div class="card"><p class="small">MCP server URL:<br><span class="mono">${ctx.cfg.mcpUrl}</span></p>
+          <p class="small">Claude Code:<br><span class="mono">claude mcp add --transport http tern ${ctx.cfg.mcpUrl}</span><br>Then run /mcp to sign in.</p>
+          ${grants.length > 0
+            ? html`<table><tr><th>Your connected apps</th><th></th></tr>${grants.map((g) => {
+                let name = g.client_id;
+                try {
+                  name = (JSON.parse(g.data ?? '{}').client_name as string) || g.client_id;
+                } catch {
+                  /* keep id */
+                }
+                return html`<tr><td>${name}${g.all_workspaces ? html` <span class="muted small">(all your workspaces)</span>` : ''}<br><span class="muted small">since ${new Date(g.created_at).toISOString().slice(0, 10)}</span></td>
+                  <td><form method="post" action="/app/grants/${g.family_id}/revoke">${csrfField(s)}<input type="hidden" name="ws" value="${wsId}"><button class="secondary slim" type="submit" aria-label="Revoke ${name}">Revoke</button></form></td></tr>`;
+              })}</table>`
+            : html`<p class="small muted">No apps connected yet.</p>`}
+        </div>
+
+        <h2>Settings</h2>
+        <div class="card">
           ${isOwner
-            ? html`<form method="post" action="/app/w/${wsId}/connections/${c.id}/delete">${csrfField(s)}<button class="secondary" type="submit">Disconnect</button></form>`
-            : ''}</div>
-          ${c.status === 'needs_reconnect' ? html`<p class="flash error">This connection stopped working: ${c.statusDetail ?? ''}. Reconnect it.</p>` : ''}
-          ${missing.length > 0 ? html`<p class="small muted">Permissions not granted: ${missing.join(', ')}</p>` : ''}
-          ${mine.length === 0 ? html`<p class="muted">No Instagram professional account found on this login's Pages.</p>` : ''}
-          <table>${mine.map(
-            (a) => html`<tr><td><strong>@${a.username}</strong> <span class="muted small">${a.name}</span></td>
-              <td class="small">Page: ${a.pageName}</td><td class="small">${a.followersCount ?? '?'} followers</td>
-              <td class="mono small">${a.igUserId}</td></tr>`,
-          )}</table></div>`;
-      })}
-      ${isOwner
-        ? html`<p><a class="btn" href="/app/w/${wsId}/connect/instagram">${conns.length ? 'Reconnect or add accounts' : 'Connect Instagram'}</a></p>`
-        : html`<p class="muted small">Only workspace owners can connect accounts.</p>`}
+            ? html`<form method="post" action="/app/w/${wsId}/settings">${csrfField(s)}
+              <label class="check"><input type="checkbox" name="auto_approve" value="1" ${ws.autoApprove ? raw('checked') : ''}> Auto-approve posts scheduled from chat</label>
+              <p class="small muted">Off (recommended): every scheduled post waits for an owner to approve it here, and only owners can publish directly from chat. On: members can do both without an owner. Posts published directly from chat always need an explicit yes in the conversation.</p>
+              <button class="secondary slim" type="submit">Save</button></form>`
+            : html`<p>Auto-approve: ${ws.autoApprove ? 'on' : 'off'}</p>`}
+        </div>
 
-      <h2>Upcoming</h2>
-      ${pending.length === 0 ? html`<div class="card muted">Nothing scheduled.</div>` : html`<div class="card"><table>${pending.map(planRow)}</table></div>`}
-      <h2>Recent</h2>
-      ${past.length === 0 ? html`<div class="card muted">Nothing yet.</div>` : html`<div class="card"><table>${past.map(planRow)}</table></div>`}
-
-      <h2>Settings</h2>
-      <div class="card">
-        ${isOwner
-          ? html`<form method="post" action="/app/w/${wsId}/settings">${csrfField(s)}
-            <label><input type="checkbox" name="auto_approve" value="1" ${ws.autoApprove ? raw('checked') : ''}> Auto-approve posts scheduled from chat</label>
-            <p class="small muted">Off (recommended): every scheduled post waits for an owner to approve it here, and only owners can publish directly from chat. On: members can do both without an owner. Posts published directly from chat always need an explicit yes in the conversation.</p>
-            <button type="submit">Save</button></form>`
-          : html`<p>Auto-approve: ${ws.autoApprove ? 'on' : 'off'}</p>`}
-      </div>
-
-      <h2>Connect an AI client</h2>
-      <div class="card"><p>MCP server URL: <span class="mono">${ctx.cfg.mcpUrl}</span></p>
-        <p class="small muted">Claude Code: <span class="mono">claude mcp add --transport http tern ${ctx.cfg.mcpUrl}</span>, then run /mcp to sign in.</p>
-        ${grants.length > 0
-          ? html`<table><tr><th>Your connected apps</th><th>Since</th><th></th></tr>${grants.map((g) => {
-              let name = g.client_id;
-              try {
-                name = (JSON.parse(g.data ?? '{}').client_name as string) || g.client_id;
-              } catch {
-                /* keep id */
-              }
-              return html`<tr><td>${name}${g.all_workspaces ? html` <span class="muted small">(all your workspaces)</span>` : ''}</td><td class="small">${new Date(g.created_at).toISOString().slice(0, 10)}</td>
-                <td><form method="post" action="/app/grants/${g.family_id}/revoke">${csrfField(s)}<input type="hidden" name="ws" value="${wsId}"><button class="secondary" type="submit">Revoke</button></form></td></tr>`;
-            })}</table>`
-          : html`<p class="small muted">No apps connected yet.</p>`}
-      </div>
-
-      <h2>Members</h2>
-      <div class="card"><table>${members.map((m) => html`<tr><td>${m.email}</td><td>${m.role}</td></tr>`)}</table>
-      <p class="small muted">Add people with <span class="mono">npm run cli -- workspace:member</span>.</p></div>
-      <p class="small muted">Workspace id: <span class="mono">${wsId}</span></p>`,
+        <h2>Members</h2>
+        <div class="card"><table>${members.map((m) => html`<tr><td>${m.email}</td><td class="muted small">${m.role}</td></tr>`)}</table>
+        <p class="small muted" style="margin-top:12px">Add people with <span class="mono">npm run cli -- workspace:member</span>.</p></div>
+        <p class="small muted">Workspace id: <span class="mono">${wsId}</span></p>
+      </aside></div>`,
       200,
       flashFrom(req),
     );
@@ -430,12 +484,12 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     return role ? { plan, role } : undefined;
   };
 
-  const mediaPreview = (wsId: string, ids: string[]) =>
-    html`<div class="media">${ids.map((id) => {
+  const mediaPreview = (wsId: string, ids: string[], kind = ids.length > 1 ? 'many' : '') =>
+    html`<div class="media ${kind}">${ids.map((id) => {
       const rec = ctx.media.get(wsId, id);
       if (!rec || rec.status !== 'ready') return html`<span class="pill bad">missing media ${id}</span>`;
       const url = ctx.media.signedUrl(rec, 3600);
-      return rec.kind === 'video' ? html`<video src="${url}" controls preload="metadata"></video>` : html`<img src="${url}" alt="">`;
+      return rec.kind === 'video' ? html`<video src="${url}" controls playsinline preload="metadata"></video>` : html`<img src="${url}" alt="">`;
     })}</div>`;
 
   r.get('/app/plans/:id', requireLogin, (req, res) => {
@@ -445,11 +499,14 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const { plan, role } = loaded;
     const accounts = listIgAccounts(ctx.db, plan.workspaceId);
     const overdue = plan.publishAt < Date.now();
+    const open = plan.status === 'pending_approval' || plan.status === 'approved' || plan.status === 'publishing';
+    const when = !open ? 'Planned for' : plan.status === 'pending_approval' && overdue ? 'Was due' : 'Publishes';
     page(
       res,
       'Review post',
-      html`<h1>${plan.summary || 'Review post'}</h1>
-      <div class="card"><div class="row"><span>Publishes</span><strong>${humanInZone(plan.publishAt, plan.timeZone)}</strong>
+      html`<p class="crumb"><a href="/app/w/${plan.workspaceId}">Back to ${getWorkspace(ctx.db, plan.workspaceId)?.name ?? 'workspace'}</a></p>
+      <h1>${plan.summary || 'Review post'}</h1>
+      <div class="card"><div class="row"><span>${when} <strong>${humanInZone(plan.publishAt, plan.timeZone)}</strong></span>
         <span class="spacer"></span>${statusPill(plan.status)}</div>
         ${plan.status === 'pending_approval' && overdue
           ? html`<p class="flash error">This was due ${humanInZone(plan.publishAt, plan.timeZone)}. Approving now publishes it right away.</p>`
@@ -459,7 +516,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         const acc = accounts.find((a) => a.igUserId === st.args.igAccountId);
         const ids =
           st.op === 'ig_publish_reel'
-            ? [st.args.mediaId, ...(st.args.coverMediaId ? [st.args.coverMediaId] : [])]
+            ? [st.args.mediaId]
             : st.op === 'ig_publish_carousel'
               ? (st.args.mediaIds ?? [])
               : st.args.mediaId
@@ -467,24 +524,22 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
                 : [];
         const urls = st.op === 'ig_publish_carousel' ? (st.args.imageUrls ?? []) : st.op === 'ig_publish_image' && st.args.imageUrl ? [st.args.imageUrl] : [];
         const result = plan.results.find((x) => x.stepId === st.id);
-        return html`<div class="card">
-          <div class="row"><strong>${st.op === 'ig_publish_reel' ? 'Reel' : st.op === 'ig_publish_carousel' ? 'Carousel' : 'Image post'}</strong>
-            <span class="muted">to @${acc?.username ?? st.args.igAccountId}</span></div>
-          ${mediaPreview(plan.workspaceId, ids)}
+        return html`<div class="card review ${ids.length > 0 ? '' : 'plain'}">
+          ${ids.length > 0 ? mediaPreview(plan.workspaceId, ids) : ''}
+          <div><h2>${POST_TYPES[st.op]} <span class="muted">to @${acc?.username ?? st.args.igAccountId}</span></h2>
           ${urls.length > 0 ? html`<p class="small">External images. Instagram loads them from these addresses when the post goes out, so they can still change after you approve:</p><ul>${urls.map((u) => html`<li class="mono">${u}</li>`)}</ul>` : ''}
-          ${st.op === 'ig_publish_reel' && st.args.coverMediaId ? html`<p class="small muted">Last image above is the cover.</p>` : ''}
           ${st.op === 'ig_publish_reel' && st.args.thumbOffsetMs !== undefined ? html`<p class="small muted">Cover frame at ${st.args.thumbOffsetMs} ms.</p>` : ''}
-          <p class="small muted">Caption</p><div class="caption">${st.args.caption ?? ''}</div>
+          <p class="small muted">Caption</p><div class="caption">${st.args.caption || html`<span class="muted">No caption</span>`}</div>
+          ${st.op === 'ig_publish_reel' && st.args.coverMediaId ? html`<p class="small muted">Cover</p>${mediaPreview(plan.workspaceId, [st.args.coverMediaId], 'cover')}` : ''}
           ${result ? html`<p>${statusPill(result.status)} ${result.permalink ? html`<a href="${result.permalink}" rel="noreferrer">${result.permalink}</a>` : ''} ${result.error ?? ''}</p>` : ''}
-        </div>`;
+        </div></div>`;
       })}
       ${plan.status === 'pending_approval'
         ? role === 'owner'
-          ? html`<div class="row"><form method="post" action="/app/plans/${plan.id}/approve">${csrfField(s)}${versionField(plan)}<button type="submit">Approve</button></form>
+          ? html`<div class="actions"><form method="post" action="/app/plans/${plan.id}/approve">${csrfField(s)}${versionField(plan)}<button type="submit">Approve</button></form>
               <form method="post" action="/app/plans/${plan.id}/reject">${csrfField(s)}${versionField(plan)}<button class="secondary" type="submit">Reject</button></form></div>`
           : html`<p class="muted">An owner of this workspace needs to approve this.</p>`
-        : ''}
-      <p><a href="/app/w/${plan.workspaceId}">Back to workspace</a></p>`,
+        : ''}`,
       200,
       flashFrom(req),
     );
@@ -519,18 +574,19 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     page(
       res,
       'Confirm change',
-      html`<h1>${change.kind === 'cancel' ? 'Cancel this scheduled post?' : 'Move this scheduled post?'}</h1>
-      <div class="card"><p><a href="/app/plans/${plan.id}">${plan.summary || 'Scheduled post'}</a> ${statusPill(plan.status)}</p>
-        <p>Currently: <strong>${humanInZone(plan.publishAt, plan.timeZone)}</strong></p>
-        ${change.kind === 'move' ? html`<p>New time: <strong>${humanInZone(change.new_publish_at, change.new_time_zone)}</strong></p>` : ''}
+      html`<div class="card"><h1 style="margin-top:0">${change.kind === 'cancel' ? 'Cancel this scheduled post?' : 'Move this scheduled post?'}</h1>
+        <p class="row"><a href="/app/plans/${plan.id}">${plan.summary || 'Scheduled post'}</a> ${statusPill(plan.status)}</p>
+        <dl class="times"><dt>${change.kind === 'move' && change.status === 'pending' ? 'Now' : 'Time'}</dt><dd>${humanInZone(plan.publishAt, plan.timeZone)}</dd>
+        ${change.kind === 'move' ? html`<dt>New time</dt><dd>${humanInZone(change.new_publish_at, change.new_time_zone)}</dd>` : ''}
+        <dt>Request</dt><dd>${statusPill(change.status)}</dd></dl>
         ${tooLate ? html`<p class="flash error">The proposed time has already passed, so this move can't be confirmed any more. Ask for a new time.</p>` : ''}
-        <p>Request status: ${statusPill(change.status)}</p></div>
       ${change.status === 'pending' && role === 'owner'
-        ? html`<div class="row">${tooLate ? '' : html`<form method="post" action="/app/changes/${change.id}/confirm">${csrfField(s)}<button type="submit">Confirm</button></form>`}
+        ? html`<div class="row" style="margin-top:22px">${tooLate ? '' : html`<form method="post" action="/app/changes/${change.id}/confirm">${csrfField(s)}<button type="submit">Confirm</button></form>`}
             <form method="post" action="/app/changes/${change.id}/reject">${csrfField(s)}<button class="secondary" type="submit">Keep as is</button></form></div>`
-        : ''}`,
+        : ''}</div>`,
       200,
       flashFrom(req),
+      'center',
     );
   });
 
@@ -571,7 +627,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     page(
       res,
       'Allow access',
-      html`<div class="card" style="max-width:560px"><h1>Allow ${info.client_name || 'an app'} to use Tern?</h1>
+      html`<div class="card">${appIcon(56)}<h1>Allow ${info.client_name || 'an app'} to use Tern?</h1>
         <p>It will be able to read your Instagram posts, insights and comments, upload media, and, when you confirm in the conversation, reply to comments and, where you are an owner, publish. Scheduled posts still wait for approval here unless auto-approve is on.</p>
         <p class="small muted">After you allow, you return to <span class="mono">${redirectHost}</span>. Only continue if you started this from your own AI app.</p>
         <form method="post" action="/oauth/consent">${csrfField(s)}<input type="hidden" name="req" value="${pending.id}">
@@ -579,11 +635,14 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
           <select id="ws" name="workspace">${workspaces.map((w) => html`<option value="${w.id}">${w.name} (${w.role})</option>`)}</select>
           ${workspaces.length > 1
             ? html`<p class="small muted">The app can use only this workspace, unless you tick the box.</p>
-              <label><input type="checkbox" name="all_workspaces" value="1"> Also allow all my other workspaces, including ones I join later</label>`
+              <label class="check"><input type="checkbox" name="all_workspaces" value="1"> Also allow all my other workspaces, including ones I join later</label>`
             : ''}
           <div class="row" style="margin-top:16px"><button type="submit" name="action" value="approve">Allow</button>
           <button class="secondary" type="submit" name="action" value="deny">Deny</button></div>
         </form></div>`,
+      200,
+      undefined,
+      'center',
     );
   });
 

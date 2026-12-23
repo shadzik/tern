@@ -875,7 +875,12 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
 
 export function createMcpServer(deps: ToolDeps, caller: Caller): McpServer {
   const server = new McpServer(
-    { name: SERVER_NAME, version: SERVER_VERSION, title: 'Tern (Instagram)' },
+    {
+      name: SERVER_NAME,
+      version: SERVER_VERSION,
+      title: 'Tern (Instagram)',
+      icons: [{ src: `${deps.ctx.cfg.publicBaseUrl}/icon.png`, mimeType: 'image/png', sizes: ['512x512'] }],
+    },
     { instructions: SERVER_INSTRUCTIONS, capabilities: { tools: {} } },
   );
   registerTools(server, deps, caller);

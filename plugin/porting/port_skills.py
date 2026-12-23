@@ -25,9 +25,12 @@ HEADER_RE = re.compile(
     re.S,
 )
 FOOTER_RE = re.compile(r"<footer>.*?</footer>", re.S)
+# Tern's logo. `npm run assets` in server/ writes it here from server/src/web/brand.ts.
+LOGO = '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tern" width="84" height="26" viewBox="0 0 356 110"><g transform="translate(0 11)"><path fill="#e5402f" d="M106 42C120 46 130 51 140 58.5C126 57 114 57 100 60Z"/><path fill="currentColor" d="M10 0C32 30 58 44 86 39C95 35 105 37 111 44C110.5 50 107 55 102 59C80 72 44 68 0 88C16 72 32 63 50 59C32 48 16 28 10 0Z"/></g><g transform="translate(172 44) scale(1.25) skewX(-10)" fill="none" stroke="currentColor" stroke-width="10"><path d="M11 0V33C11 42 15 46 23 46H29M0 16H28"/><path d="M37 31H70C70 21.5 63 14 53.5 14S37 21.5 37 31S44 47.5 53.5 47.5C60 47.5 65 44.5 68 40"/><path d="M84 11V51M84 33C84 21.5 91 15.5 102 16"/><path d="M113 11V51M113 31C113 21 119.5 14 128 14S142 20 142 29V51"/></g></svg>'
+
 def new_header(m: "re.Match[str]") -> str:
     # Keep what follows the logo (separator + the #reportName span the script fills in).
-    return ('<div class="brand"><strong style="font-size:20px;font-weight:800;letter-spacing:.01em;color:var(--ink)">Tern</strong>'
+    return ('<div class="brand"><b style="display:flex;color:var(--ink)">' + LOGO + "</b>"
             + m.group("rest") + "</div>")
 
 def new_footer(old: str) -> str:
