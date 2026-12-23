@@ -250,6 +250,10 @@ const MIGRATIONS: string[] = [
   );
   DROP TABLE meta_oauth_states;
   `,
+  // v4: files of deleted workspaces. They are removed right away; this is for what could not be, or came in at that moment.
+  `
+  CREATE TABLE deleted_media (id TEXT PRIMARY KEY, deleted_at INTEGER NOT NULL);
+  `,
 ];
 
 /**
@@ -297,6 +301,8 @@ export class Db {
     this.raw.exec('PRAGMA journal_mode = WAL;');
     this.raw.exec('PRAGMA foreign_keys = ON;');
     this.raw.exec('PRAGMA busy_timeout = 5000;');
+    // Deleted means gone: SQLite would otherwise leave the old content in the file until the space is needed.
+    this.raw.exec('PRAGMA secure_delete = ON;');
     this.migrate();
   }
 

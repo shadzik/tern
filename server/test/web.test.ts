@@ -85,8 +85,8 @@ function allTexts(node: unknown, place = ''): Array<[string, string]> {
   if (typeof node === 'string') return [[place, node]];
   if (node instanceof Raw) return [[place, node.value]];
   if (typeof node === 'function') {
-    // This one gets a function that turns some words into a link.
-    if (place === 'password.sentHelp') return allTexts(node((label: string) => raw(`<1>${label}`)), place);
+    // These get a function that turns some words into a link.
+    if (place === 'password.sentHelp' || place === 'account.final') return allTexts(node((label: string) => raw(`<1>${label}`)), place);
     return allTexts(node(...['<1>', '<2>', '<3>', '<4>'].slice(0, node.length).map((x) => (place === 'workspace.autoApproveIs' ? true : raw(x)))), place);
   }
   return Object.entries(node ?? {}).flatMap(([k, v]) => allTexts(v, place ? `${place}.${k}` : k));
@@ -140,7 +140,7 @@ describe('languages', () => {
     const services = ['chatgpt_ads', 'ga4', 'github', 'google_ads', 'gsc', 'linkedin_ads', 'meta_ads', 'shopify', 'vercel', 'wordpress', 'x_ads'];
     const names = [...['meta_ig', 'meta_pages', 'x', 'youtube', ...services].map((n) => `network.${n}`), 'keys.field.github.token', 'keys.field.vercel.token'];
     const same = {
-      de: [...names, 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags'],
+      de: [...names, 'account.name', 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags'],
       pl: [...names, 'menu', 'keys.field.shopify.clientId', 'keys.field.shopify.clientSecret', 'post.detail.format', 'post.detail.link'],
     };
     for (const lang of OTHERS) {
@@ -174,6 +174,7 @@ describe('languages', () => {
       ['/login', ''], ['/password', ''], [reset, ''], ['/password/new', ''], ['/app?all=1', owner], [`/app/w/${t.a}`, owner], [`/app/w/${t.a}`, member], [`/app/w/${t.b}`, owner],
       [`/app/plans/${waiting}`, owner], [`/app/plans/${late}`, owner], [`/app/plans/${failed}`, owner], [`/app/plans/${waiting}`, member],
       [`/app/changes/${changeId}`, owner], ['/app/plans/none', owner], ['/app/w/none', owner], ['/app/changes/none', owner],
+      ['/account', owner], ['/account/delete', owner], ['/account/delete', member], ['/account/deleted', ''],
       ['/oauth/consent?req=none', owner], ['/connect/meta/callback', owner], ['/nothing-here', owner],
       ...Object.keys(translation('en').t.done).map((msg): [string, string] => [`/app/w/${t.a}?msg=${msg}`, owner]),
     ];

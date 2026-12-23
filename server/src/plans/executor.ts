@@ -337,5 +337,6 @@ export class Scheduler {
     db.run('DELETE FROM oauth_tokens WHERE expires_at < ?', now - 86_400_000);
     db.run('DELETE FROM connect_states WHERE expires_at < ?', now);
     await this.ctx.media.cleanupStale();
+    await this.ctx.media.removeDeleted();
   }
 }

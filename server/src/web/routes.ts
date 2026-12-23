@@ -22,6 +22,7 @@ import {
   type Role,
 } from '../repo.js';
 import { LoginProblem } from '../services/common.js';
+import { accountPages } from './account.js';
 import { appIcon, glide, iconPng, iconSvg } from './brand.js';
 import { html, raw, type Raw } from './html.js';
 import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
@@ -198,6 +199,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     destroySession(ctx, req, res);
     res.redirect(303, '/login');
   });
+
+  accountPages(r, ctx);
 
   // ---------- Dashboard ----------
   /** A small picture of the post: its cover or first image, or a symbol for a video without a cover or a text. */

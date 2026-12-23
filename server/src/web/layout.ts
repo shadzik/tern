@@ -12,7 +12,7 @@ a{color:var(--sea);text-underline-offset:3px}a:hover{color:var(--sea-dark)}
 header{background:var(--ink);color:#fff}
 header .bar{max-width:1120px;margin:0 auto;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px}
 header form{margin:0}header .who{display:flex;gap:14px;align-items:center;min-width:0;font-size:14px;color:#c3d0d9}
-header .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header .who a{color:inherit;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .who a:hover,header .who a[aria-current]{color:#fff;text-decoration:underline}
 header button{background:transparent;border-color:#51636f;color:#fff;padding:5px 13px;font-size:14px}header button:hover{background:#24343f;border-color:#7f95a4}
 .menu{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 auto 0 10px;font-size:15px}.menu a{color:#c3d0d9;text-decoration:none}.menu a:hover,.menu a[aria-current]{color:#fff;text-decoration:underline}
 footer{width:100%;max-width:1120px;margin:auto auto 0;padding:0 24px 28px}.languages{display:flex;gap:18px;font-size:14px}.languages strong{color:var(--ink)}.languages a{color:var(--muted)}.split .languages{margin-top:28px}
@@ -30,6 +30,7 @@ aside h2{font-size:16px;margin:26px 0 10px}aside .card{padding:16px}aside table{
 button,.btn{display:inline-block;font:inherit;font-weight:600;line-height:1.4;white-space:nowrap;padding:9px 18px;border-radius:9px;border:1px solid var(--sea);background:var(--sea);color:#fff;text-decoration:none;cursor:pointer;transition:background-color .15s,border-color .15s}
 button:hover,.btn:hover{background:var(--sea-dark);border-color:var(--sea-dark);color:#fff}
 button.secondary,.btn.secondary{background:var(--card);border-color:#b9c8d2;color:var(--ink)}button.secondary:hover,.btn.secondary:hover{background:var(--bg);border-color:#8fa4b1;color:var(--ink)}
+button.danger{background:var(--bad);border-color:var(--bad)}button.danger:hover{background:#7c170e;border-color:#7c170e}
 button.slim,.btn.slim{padding:5px 13px;font-size:14px}
 input[type=email],input[type=password],input[type=text],select{font:inherit;padding:10px 12px;border:1px solid #b9c8d2;border-radius:9px;width:100%;background:#fff;color:var(--ink)}
 select{appearance:none;padding-right:40px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2353646f' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center}select+p{margin-top:8px}
@@ -99,7 +100,7 @@ export function layout(o: LayoutOptions): string {
       ? html`<body><div class="split"><div class="sea">${signInArt()}<div>${logo(44, 'dark')}</div><p>${t.tagline}</p></div>${main}</div></body>`
       : html`<body class="${o.look === 'center' ? 'center' : ''}"><header><div class="bar${menu ? ' two' : ''}"><a class="brand" href="/app">${logo(34, 'dark')}</a>${menu}
 ${o.userEmail
-    ? html`<div class="who"><span>${o.userEmail}</span><form method="post" action="/logout"><input type="hidden" name="_csrf" value="${o.csrf}"><button type="submit">${t.signOut}</button></form></div>`
+    ? html`<div class="who"><a href="/account" title="${t.account.title}"${path === '/account' ? raw(' aria-current="page"') : ''}>${o.userEmail}</a><form method="post" action="/logout"><input type="hidden" name="_csrf" value="${o.csrf}"><button type="submit">${t.signOut}</button></form></div>`
     : ''}</div></header>${main}<footer>${languages}</footer></body>`;
   return html`<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

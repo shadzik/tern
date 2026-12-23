@@ -72,6 +72,13 @@ npm run build && npm start
 
 If someone forgets their password, `npm run cli -- user:password --email ...` sets a new one. With a mail server in `.env` (`SMTP_HOST` and the lines below it), people can do that themselves: the sign-in page then has the link "Forgot your password?". Test the settings with `npm run cli -- mail:test --to you@example.com`. Either way, a new password signs the person out everywhere, and AI apps such as Claude have to be connected again.
 
+A click on the email address in the header opens the person's account page. There they can:
+
+- **Download their data** as a ZIP file: everything from the workspaces they own, and from the others what they added themselves. Passwords and access keys are never in it.
+- **Delete their account.** Tern first shows what goes and what stays. Workspaces that nobody else uses are deleted with everything in them. If others use a workspace that has no other owner, the person hands it over or deletes it for everyone. Their logins to networks and services are removed everywhere. Posts that are already published stay on the networks.
+
+You can do both for someone with `npm run cli -- user:export --email ... --to export.zip` and `npm run cli -- user:delete --email ...`. The second only shows what would be deleted until you add `--yes`. Your backups of `DATA_DIR` still contain deleted accounts until you delete those backups too.
+
 `npm run dev` runs it with live reload. Run one instance only: the scheduler runs in-process and the database is SQLite. Back up `DATA_DIR` and `ENCRYPTION_KEY` together.
 
 ## 3. Connect your accounts
@@ -296,7 +303,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 232 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 276 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Building on Tern
 

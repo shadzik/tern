@@ -132,6 +132,8 @@ If `beforeTool` or `beforePublish` fails for another reason, the call or the pos
 
 Change Tern's data with the functions that `tern-server` exports, such as `createUser` and `setMembership`, and only read its tables directly. Tern's tables can change with a new version; `migrations` that refer to them should use nothing but their `id`.
 
+People can delete their account, and with it workspaces. So give every reference to `users(id)` or `workspaces(id)` either `ON DELETE CASCADE` or `ON DELETE SET NULL`; without one, it blocks the deletion. If you keep an email address or something else about a person, put it in a row with such a reference, so it goes along.
+
 ## Events
 
 An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives after the change is saved. `userId` is `null` if Tern did it by itself.
@@ -146,11 +148,14 @@ An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives af
 | `plan.missed` | A post could not start in time and waits for approval again. |
 | `connection.broken` | A login stopped working and has to be connected again. |
 | `network.connect`, `meta.connect`, `network.disconnect`, `meta.disconnect` | An account was connected or disconnected. `meta` is Instagram. |
+| `account.export`, `account.delete` | Someone downloaded their data or deleted their account. After a deletion, `userId` and `workspaceId` are `null`, and `detail` has the `userId` and the deleted `workspaceIds`. This is the moment to cancel a subscription, for example. |
 | `workspace.settings`, `web.login`, `web.password_reset`, `oauth.authorize` | Settings were saved, someone signed in, chose a new password through an email, or connected an AI app. |
 
 Replies, ads and changes to websites have actions that start with the network, such as `ig.reply`.
 
 An event is told once. If the server stops at that moment, it is not told again, so check the table `audit_log` at the start if you can't afford to miss one.
+
+If your extension writes to the activity log with `ctx.db.audit` about something that was done to another person, put that person's id into `detail.userId`. Tern then removes the entry when the person deletes their account.
 
 ## Sending emails
 
@@ -165,7 +170,7 @@ await ctx.mail?.send('someone@example.com', {
 });
 ```
 
-It resolves when the mail server has taken the email and throws if it refused it. Pass only addresses that you have checked, and limit how often a visitor can make your server write to an address that they typed in; `LoginLimiter` and `networkOf` help with that. Never put a page that a visitor can choose, such as `?next=`, into an email to somebody else: keep it in the visitor's browser with `keepNext`, and read it with `takeNext` once the link in the email was opened. For forms that people send before they are signed in, use `ownFormsOnly` in place of `requireCsrf`. In tests, hand `createContext` your own `mail` to catch the emails.
+It resolves when the mail server has taken the email and throws if it refused it. Some servers check an email for minutes before they answer, so don't make a visitor wait for it. Pass only addresses that you have checked, and limit how often a visitor can make your server write to an address that they typed in; `LoginLimiter` and `networkOf` help with that. Never put a page that a visitor can choose, such as `?next=`, into an email to somebody else: keep it in the visitor's browser with `keepNext`, and read it with `takeNext` once the link in the email was opened. For forms that people send before they are signed in, use `ownFormsOnly` in place of `requireCsrf`. In tests, hand `createContext` your own `mail` to catch the emails.
 
 To test the settings, run `npm run cli -- mail:test --to you@example.com`.
 

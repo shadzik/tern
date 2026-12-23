@@ -74,6 +74,13 @@ npm run build && npm start
 
 Wenn jemand sein Passwort vergisst, legt `npm run cli -- user:password --email ...` ein neues fest. Mit einem Mailserver in `.env` (`SMTP_HOST` und die Zeilen darunter) geht das auch ohne dich: Auf der Anmeldeseite steht dann der Link „Passwort vergessen?“. Teste die Einstellungen mit `npm run cli -- mail:test --to you@example.com`. In beiden Fällen wird die Person mit dem neuen Passwort überall abgemeldet, und KI-Apps wie Claude müssen neu verbunden werden.
 
+Ein Klick auf die E-Mail-Adresse oben auf der Seite öffnet das eigene Konto. Dort kann jede Person:
+
+- **Ihre Daten herunterladen**, als ZIP-Datei: alles aus den Workspaces, die ihr gehören, und aus den übrigen das, was sie selbst hinzugefügt hat. Passwörter und Zugangsschlüssel sind nie dabei.
+- **Ihr Konto löschen.** Tern zeigt vorher, was verschwindet und was bleibt. Workspaces, die sonst niemand nutzt, werden mit allem darin gelöscht. Nutzen andere einen Workspace, der keinen weiteren Inhaber hat, übergibt die Person ihn oder löscht ihn für alle. Ihre Anmeldungen bei Netzwerken und Diensten werden überall entfernt. Bereits veröffentlichte Beiträge bleiben in den Netzwerken.
+
+Beides kannst du auch für jemanden übernehmen, mit `npm run cli -- user:export --email ... --to export.zip` und `npm run cli -- user:delete --email ...`. Der zweite Befehl zeigt nur, was gelöscht würde, bis du `--yes` anhängst. In deinen Sicherungen von `DATA_DIR` sind gelöschte Konten weiterhin enthalten, bis du auch diese Sicherungen löschst.
+
 `npm run dev` startet den Server mit Live-Reload. Betreibe nur eine Instanz: Der Scheduler läuft im selben Prozess, und die Datenbank ist SQLite. Sichere `DATA_DIR` und `ENCRYPTION_KEY` immer zusammen.
 
 ## 3. Deine Konten verbinden
@@ -298,7 +305,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 232 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 276 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Auf Tern aufbauen
 

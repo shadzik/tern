@@ -1,10 +1,15 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
+import { AccountError, deleteAccount, whatHappens } from './account/delete.js';
+import { prepareExport } from './account/export.js';
 import { loadConfig } from './config.js';
+import { createContext } from './context.js';
 import { Db } from './db.js';
 import { createMailer } from './mail.js';
+import { LABELS } from './networks/types.js';
 import {
   createUser,
   createWorkspace,
@@ -21,6 +26,8 @@ const USAGE = `Tern admin CLI
   npm run cli -- gen-key
   npm run cli -- user:add --email you@example.com [--name "Your Name"] [--password ...]
   npm run cli -- user:password --email you@example.com [--password ...]
+  npm run cli -- user:export --email you@example.com --to export.zip
+  npm run cli -- user:delete --email you@example.com [--yes]
   npm run cli -- workspace:add --name "My Brand" --owner you@example.com
   npm run cli -- workspace:member --workspace ws_... --email teammate@example.com --role owner|member
   npm run cli -- workspace:remove-member --workspace ws_... --email teammate@example.com
@@ -28,6 +35,7 @@ const USAGE = `Tern admin CLI
   npm run cli -- mail:test --to you@example.com
 
 Without --password a strong random password is generated and printed once.
+Without --yes, user:delete only says what it would delete.
 Reads DATA_DIR from the environment or .env (default ./data).`;
 
 function generatePassword(): string {
@@ -47,6 +55,7 @@ async function main(): Promise<void> {
       workspace: { type: 'string' },
       role: { type: 'string' },
       to: { type: 'string' },
+      yes: { type: 'boolean' },
     },
     allowPositionals: false,
   });
@@ -64,8 +73,11 @@ async function main(): Promise<void> {
     if (!values.to) throw new Error('--to is required.');
     const mailer = createMailer(loadConfig());
     if (!mailer) throw new Error('No mail server is set up. Add SMTP_HOST and MAIL_FROM to .env.');
-    await mailer.send(values.to, { lang: 'en', subject: 'Tern can send emails', paragraphs: ['This is a test. If you can read it, the mail settings are right.'] });
-    console.log(`The mail server took the email to ${values.to}. If it doesn't arrive, look in the spam folder.`);
+    const started = Date.now();
+    const waiting = setTimeout(() => console.log('The mail server has the connection but is slow to answer. Waiting for up to 10 minutes...'), 10_000);
+    await mailer.send(values.to, { lang: 'en', subject: 'Tern can send emails', paragraphs: ['This is a test. If you can read it, the mail settings are right.'] }).finally(() => clearTimeout(waiting));
+    const seconds = Math.round((Date.now() - started) / 1000);
+    console.log(`The mail server took the email to ${values.to}${seconds >= 10 ? ` after ${seconds} seconds` : ''}. If it doesn't arrive, look in the spam folder.`);
     return;
   }
 
@@ -94,6 +106,49 @@ async function main(): Promise<void> {
       await setUserPassword(db, u.id, password);
       console.log(`Password updated for ${u.email}. Existing sessions and MCP tokens were revoked.`);
       if (!values.password) console.log(`Password: ${password}`);
+      break;
+    }
+    case 'user:export': {
+      const u = userByEmail(need(values.email, 'email'));
+      const to = need(values.to, 'to');
+      const ctx = createContext(loadConfig());
+      const file = prepareExport(ctx, u.id);
+      // It holds personal data, so only this user can read it, and it never replaces another file.
+      await pipeline(file.stream(), fs.createWriteStream(to, { flags: 'wx', mode: 0o600 }));
+      ctx.db.close();
+      console.log(`Saved everything about ${u.email} in ${to} (${(file.size / 1e6).toFixed(1)} MB).`);
+      break;
+    }
+    case 'user:delete': {
+      const u = userByEmail(need(values.email, 'email'));
+      const list = whatHappens(db, u.id);
+      for (const w of list) {
+        const what = {
+          delete: `will be deleted, with ${w.posts} scheduled posts and drafts and ${w.media} pictures and videos`,
+          keep: 'stays for the other members',
+          choose: 'has other members but no other owner',
+        }[w.fate];
+        const logins = w.fate !== 'delete' && w.logins.length > 0 ? `; loses the logins to ${w.logins.map((n) => LABELS[n]).join(', ')}` : '';
+        console.log(`  ${w.name}  (${w.id})  ${what}${logins}`);
+      }
+      const open = list.filter((w) => w.fate === 'choose');
+      if (open.length > 0) {
+        throw new Error('Nothing was deleted. First make another member the owner (workspace:member --role owner) or remove the other members (workspace:remove-member).');
+      }
+      if (!values.yes) {
+        console.log(`Nothing was deleted yet. To delete the account ${u.email} for good, add --yes.`);
+        break;
+      }
+      const ctx = createContext(loadConfig());
+      try {
+        await deleteAccount(ctx, u.id);
+      } catch (err) {
+        if (err instanceof AccountError) throw new Error(`Nothing was deleted. ${err.message}`);
+        throw err;
+      } finally {
+        ctx.db.close();
+      }
+      console.log(`Deleted the account ${u.email}.`);
       break;
     }
     case 'workspace:add': {

@@ -521,11 +521,15 @@ export class MediaStore {
     await fsp.rm(this.dirFor(mediaId), { recursive: true, force: true });
   }
 
+  /** The name that the file had when it was uploaded, with the ending of what it is now. */
+  fileName(rec: MediaRecord): string {
+    return `${safeFilename(rec.filename).replace(/\.[^.]*$/, '')}.${extFor(rec.mimeType ?? rec.declaredMime)}`;
+  }
+
   signedUrl(rec: MediaRecord, ttlSeconds: number, base: string = this.cfg.publicBaseUrl): string {
     const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
     const sig = this.keys.sign(this.keys.mediaSigningKey, `${rec.id}.${exp}`);
-    const name = `${safeFilename(rec.filename).replace(/\.[^.]*$/, '')}.${extFor(rec.mimeType ?? rec.declaredMime)}`;
-    return `${base}/m/${rec.id}/${exp}/${sig}/${encodeURIComponent(name)}`;
+    return `${base}/m/${rec.id}/${exp}/${sig}/${encodeURIComponent(this.fileName(rec))}`;
   }
 
   private requirePublicBaseUrl(): void {
@@ -569,6 +573,22 @@ export class MediaStore {
       dotfiles: 'deny',
     });
   };
+
+  /**
+   * Removes the files of deleted workspaces. For a day, it looks again: an upload that was under way at that moment can
+   * still leave something behind.
+   */
+  async removeDeleted(): Promise<void> {
+    const rows = this.db.all<{ id: string; deleted_at: number }>('SELECT id, deleted_at FROM deleted_media');
+    for (const { id, deleted_at } of rows) {
+      try {
+        await fsp.rm(this.dirFor(id), { recursive: true, force: true });
+        if (deleted_at < Date.now() - 24 * 3600 * 1000) this.db.run('DELETE FROM deleted_media WHERE id = ?', id);
+      } catch (err) {
+        this.log.error('deleted file not removed yet', { mediaId: id, err: String(err) });
+      }
+    }
+  }
 
   /** Removes uploads abandoned for more than a day. */
   async cleanupStale(): Promise<number> {
