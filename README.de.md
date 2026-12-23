@@ -86,9 +86,30 @@ Tern schreibt dann auch E-Mails über das, was passiert, während niemand hinsie
 - **Ihre Daten herunterladen**, als ZIP-Datei: alles aus den Workspaces, die ihr gehören, und aus den übrigen das, was sie selbst hinzugefügt hat. Passwörter und Zugangsschlüssel sind nie dabei.
 - **Ihr Konto löschen.** Tern zeigt vorher, was verschwindet und was bleibt. Workspaces, die sonst niemand nutzt, werden mit allem darin gelöscht. Nutzen andere einen Workspace, der keinen weiteren Inhaber hat, übergibt die Person ihn oder löscht ihn für alle. Ihre Anmeldungen bei Netzwerken und Diensten werden überall entfernt. Bereits veröffentlichte Beiträge bleiben in den Netzwerken.
 
-Herunterladen und löschen kannst du auch für jemanden übernehmen, mit `npm run cli -- user:export --email ... --to export.zip` und `npm run cli -- user:delete --email ...`. Der zweite Befehl zeigt nur, was gelöscht würde, bis du `--yes` anhängst. In deinen Sicherungen von `DATA_DIR` sind gelöschte Konten und Workspaces weiterhin enthalten, bis du auch diese Sicherungen löschst. Das Aktivitätsprotokoll hält zu jeder Anmeldung die IP-Adresse fest; nach 90 Tagen entfernt Tern sie.
+Herunterladen und löschen kannst du auch für jemanden übernehmen, mit `npm run cli -- user:export --email ... --to export.zip` und `npm run cli -- user:delete --email ...`. Der zweite Befehl zeigt nur, was gelöscht würde, bis du `--yes` anhängst. In Sicherungskopien sind gelöschte Konten und Workspaces weiterhin enthalten, bis auch diese Kopien gelöscht sind. Das Aktivitätsprotokoll hält zu jeder Anmeldung die IP-Adresse fest; nach 90 Tagen entfernt Tern sie.
 
-`npm run dev` startet den Server mit Live-Reload. Betreibe nur eine Instanz: Der Scheduler läuft im selben Prozess, und die Datenbank ist SQLite. Sichere `DATA_DIR` und `ENCRYPTION_KEY` immer zusammen.
+`npm run dev` startet den Server mit Live-Reload. Betreibe nur eine Instanz: Der Scheduler läuft im selben Prozess, und die Datenbank ist SQLite.
+
+### Sicherungskopien
+
+Trage in `.env` bei `BACKUP_DIR` einen Ordner außerhalb von `DATA_DIR` ein, am besten auf einer anderen Festplatte. Tern kopiert die Datenbank dann einmal am Tag im laufenden Betrieb dorthin, prüft die Kopie und legt jedes Bild und Video einmal ab. Kopien, die älter sind als `BACKUP_KEEP_DAYS` (ohne Angabe 14 Tage), werden gelöscht, aber erst, wenn eine neue geklappt hat. `npm run cli -- backup` legt sofort eine an, zum Beispiel vor einem Update.
+
+Bewahre den `ENCRYPTION_KEY` zusätzlich woanders auf, etwa in einem Passwortmanager. Er ist nicht in den Kopien, und ohne ihn kann niemand die Anmeldungen darin benutzen, auch du nicht. Eine Festplatte im selben Gerät hilft nicht, wenn das Gerät verloren geht. Kopiere den Ordner also auch an einen anderen Ort, zum Beispiel mit `rsync` oder `restic`.
+
+Um zu einer Kopie zurückzukehren, beende Tern und führe aus:
+
+```bash
+npm run cli -- backup:list
+npm run cli -- backup:restore --from /mnt/backup/tern/tern-2026-12-23T03-00-00Z.db
+```
+
+Das zeigt nur, was in der Kopie ist. Mit `--yes` wird sie benutzt. Tern verschiebt die jetzigen Daten in einen Ordner daneben und löscht sie nicht. Dann sorgt es dafür, dass wegen der Zeit dazwischen nichts schiefgeht:
+
+- Beiträge, die vielleicht schon erschienen sind, warten, bis ein Inhaber sie sich angesehen hat.
+- Konten und Workspaces, die nach der Kopie gelöscht wurden, werden noch einmal gelöscht.
+- Alle müssen sich neu anmelden.
+
+Alles andere ist wieder so wie zum Zeitpunkt der Kopie. Das gilt auch für Passwörter, verbundene KI-Apps und Beiträge, die seitdem abgesagt oder verschoben wurden. Manche Netzwerke wie X tauschen ihre Anmeldungen ständig aus, deshalb müssen einzelne Konten vielleicht neu verbunden werden.
 
 ## 3. Deine Konten verbinden
 
@@ -313,7 +334,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 385 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 401 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Auf Tern aufbauen
 

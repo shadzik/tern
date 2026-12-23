@@ -5,9 +5,11 @@ import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 import { AccountError, deleteAccount, whatHappens } from './account/delete.js';
 import { prepareExport } from './account/export.js';
+import { BackupError, listBackups, takeBackup } from './backup.js';
 import { loadConfig } from './config.js';
 import { createContext } from './context.js';
 import { Db } from './db.js';
+import { createLogger } from './log.js';
 import { createMailer } from './mail.js';
 import { LABELS } from './networks/types.js';
 import {
@@ -20,6 +22,7 @@ import {
   setUserPassword,
   type Role,
 } from './repo.js';
+import { inspectBackup, restoreBackup } from './restore.js';
 import { turnOffTwoFactor, twoFactorOf } from './two-factor.js';
 
 const USAGE = `Tern admin CLI
@@ -35,14 +38,51 @@ const USAGE = `Tern admin CLI
   npm run cli -- workspace:remove-member --workspace ws_... --email teammate@example.com
   npm run cli -- list
   npm run cli -- mail:test --to you@example.com
+  npm run cli -- backup
+  npm run cli -- backup:list
+  npm run cli -- backup:restore --from /path/to/tern-2026-12-23T03-00-00Z.db [--yes]
 
 Without --password a strong random password is generated and printed once.
-Without --yes, user:delete only says what it would delete.
+Without --yes, user:delete only says what it would delete, and backup:restore only what is in the backup.
+backup copies the data into BACKUP_DIR right now, also while Tern runs. Stop Tern before you restore.
 user:two-factor-off is for people who lost their phone and their backup codes. First make sure that it is really them who ask.
 Reads DATA_DIR from the environment or .env (default ./data).`;
 
 function generatePassword(): string {
   return crypto.randomBytes(18).toString('base64url');
+}
+
+/** These don't open the database the usual way, because that would already update it to this version of Tern. */
+async function backupCommand(command: string, from: string | undefined, yes: boolean): Promise<void> {
+  const cfg = loadConfig();
+  const log = createLogger('warn');
+  if (command === 'backup:restore') {
+    if (!from) throw new BackupError(`--from is required.\n\n${USAGE}`);
+    const b = await inspectBackup(cfg, from);
+    console.log(`Backup from ${new Date(b.at).toISOString()}: ${b.users} users, ${b.workspaces} workspaces, ${b.posts} scheduled posts, ${b.media} pictures and videos.`);
+    if (b.missing > 0) console.log(`${b.missing} of the pictures and videos are missing in it.`);
+    if (!yes) {
+      console.log(`Nothing was changed. To replace the data in ${cfg.dataDir} with this backup, stop Tern and add --yes.`);
+      return;
+    }
+    const r = await restoreBackup(cfg, from, log);
+    console.log(`Done. You can start Tern again. The data from before is in ${r.moved}. Delete that folder once you no longer need it.`);
+    console.log('Everything is as it was at the time of the backup: also passwords, connected AI apps, and posts that were canceled or moved since then. Everyone has to sign in again.');
+    if (r.held > 0) console.log(`${r.held} posts may be published already. They wait until an owner has looked at them.`);
+    if (r.deletedAgain > 0) console.log(`${r.deletedAgain} accounts and workspaces that were deleted after the backup are deleted again.`);
+    for (const email of r.undecided) console.log(`${email} had deleted their account, but owns a workspace with other members. Look at it with: npm run cli -- user:delete --email ${email}`);
+    return;
+  }
+  if (!cfg.backup) throw new BackupError('Tern makes no backups yet. Add BACKUP_DIR to .env.');
+  if (command === 'backup:list') {
+    const list = await listBackups(cfg.backup.dir);
+    console.log(list.length > 0 ? list.map((b) => b.file).join('\n') : `There are no backups in ${cfg.backup.dir} yet.`);
+  } else if (command === 'backup') {
+    const { file } = await takeBackup({ dataDir: cfg.dataDir, ...cfg.backup, log });
+    console.log(`Saved ${file}`);
+  } else {
+    throw new BackupError(`Unknown command: ${command}\n\n${USAGE}`);
+  }
 }
 
 async function main(): Promise<void> {
@@ -58,6 +98,7 @@ async function main(): Promise<void> {
       workspace: { type: 'string' },
       role: { type: 'string' },
       to: { type: 'string' },
+      from: { type: 'string' },
       yes: { type: 'boolean' },
     },
     allowPositionals: false,
@@ -81,6 +122,11 @@ async function main(): Promise<void> {
     await mailer.send(values.to, { lang: 'en', subject: 'Tern can send emails', paragraphs: ['This is a test. If you can read it, the mail settings are right.'] }).finally(() => clearTimeout(waiting));
     const seconds = Math.round((Date.now() - started) / 1000);
     console.log(`The mail server took the email to ${values.to}${seconds >= 10 ? ` after ${seconds} seconds` : ''}. If it doesn't arrive, look in the spam folder.`);
+    return;
+  }
+
+  if (command.startsWith('backup')) {
+    await backupCommand(command, values.from, values.yes === true);
     return;
   }
 

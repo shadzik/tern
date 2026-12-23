@@ -630,6 +630,8 @@ export const pl: Texts = {
   stored: {
     missed:
       'Ten post nie został opublikowany: Tern nie zdołał go rozpocząć w ciągu godziny od zaplanowanego terminu, na przykład dlatego, że serwer był wyłączony. Zatwierdź go, aby opublikować go od razu, albo przenieś go na nowy termin i wtedy zatwierdź.',
+    restored:
+      'Ten post mógł już zostać opublikowany: Tern przywrócono z kopii zapasowej starszej niż jego termin. Najpierw sprawdź profil. Jeśli go tam nie ma, zatwierdź go, aby opublikować go od razu, albo przenieś na nowy termin i wtedy zatwierdź.',
     interrupted: 'Serwer został zatrzymany w trakcie publikowania tego posta. Zanim opublikujesz go ponownie, sprawdź profil.',
     metaError: (code, message) => `Meta zgłosiła błąd${code ? ` ${code}` : ''}: „${message}”.`,
     hintReconnect: 'Trzeba odnowić połączenie z Meta.',

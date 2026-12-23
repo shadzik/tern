@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { Backups } from './backup.js';
 import type { Config } from './config.js';
 import { Keyring } from './crypto.js';
 import { Db, makePrivate } from './db.js';
@@ -32,6 +33,8 @@ export interface AppContext {
   mail: Mailer | undefined;
   /** Emails about posts and logins. */
   notices: Notices;
+  /** A copy of the data every day. */
+  backups: Backups;
   extensions: Extensions;
 }
 
@@ -67,6 +70,7 @@ export function createContext(
     extensions: new Extensions(opts.extensions ?? [], () => ctx),
   } as AppContext;
   ctx.notices = new Notices(ctx);
+  ctx.backups = new Backups(ctx);
   for (const e of ctx.extensions.list) db.migrateExtension(e.name, e.migrations ?? []);
   if (ctx.mail || ctx.extensions.hearEvents) {
     db.onAudit = (event) => {

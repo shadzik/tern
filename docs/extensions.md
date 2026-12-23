@@ -149,7 +149,7 @@ An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives af
 | `plan.approve`, `plan.reject`, `plan.move`, `plan.cancel` | Someone decided on a post, or it was changed. |
 | `publish.direct` | Someone publishes a post right away. |
 | `plan.published`, `plan.failed` | The result of a post. `detail.interrupted` is true if the server stopped in the middle of it. |
-| `plan.missed` | A post could not start in time and waits for approval again. |
+| `plan.missed` | A post could not start in time and waits for approval again. `detail.restored` is true if it may be out already, because Tern went back to a backup. |
 | `connection.broken` | A login stopped working and has to be connected again. |
 | `network.connect`, `meta.connect`, `network.disconnect`, `meta.disconnect` | An account was connected or disconnected. `meta` is Instagram. Logins that go because somebody leaves, or because a workspace or an account is deleted, are not announced one by one. `detail.expired` is true if Tern removed a YouTube login that Google had not confirmed for 4 weeks. |
 | `member.invite`, `member.invite_withdraw` | An owner invited someone to the workspace or took the invitation back. The address is not in the event. |
@@ -159,6 +159,7 @@ An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives af
 | `workspace.delete` | An owner deleted a workspace. `workspaceId` is `null`, and `detail.workspaceId` has the id. |
 | `account.export`, `account.delete` | Someone downloaded their data or deleted their account. After a deletion, `userId` and `workspaceId` are `null`, and `detail` has the `userId` and the deleted `workspaceIds`. This is the moment to cancel a subscription, for example. |
 | `account.two_factor_on`, `account.two_factor_off`, `account.backup_codes` | Someone turned the two-factor login on or off, or got new backup codes. If the server admin turned it off, `userId` is `null` and `detail.userId` is the person. |
+| `backup.failed` | The daily backup did not work: `detail.error`. Told once, until a backup works again; meanwhile `ctx.backups.problem` says what is wrong. |
 | `workspace.settings`, `web.login`, `web.password_reset`, `oauth.authorize` | Settings were saved, someone signed in, chose a new password through an email, or connected an AI app. |
 
 Replies, ads and changes to websites have actions that start with the network, such as `ig.reply`.
@@ -180,13 +181,15 @@ await ctx.mail?.send('someone@example.com', {
 });
 ```
 
+`items` adds a list, each entry with a `title` and a `text`. For `lang`, `languageOf(ctx, userId)` gives the language that the person last used on the website, or `undefined`.
+
 It resolves when the mail server has taken the email and throws if it refused it. Some servers check an email for minutes before they answer, so don't make a visitor wait for it. Pass only addresses that you have checked, and limit how often a visitor can make your server write to an address that they typed in; `LoginLimiter` and `networkOf` help with that. Never put a page that a visitor can choose, such as `?next=`, into an email to somebody else: keep it in the visitor's browser with `keepNext`, and read it with `takeNext` once the link in the email was opened. For forms that people send before they are signed in, use `ownFormsOnly` in place of `requireCsrf`. In tests, hand `createContext` your own `mail` to catch the emails.
 
 To test the settings, run `npm run cli -- mail:test --to you@example.com`.
 
 ## Moving to a newer Tern
 
-Back up `DATA_DIR` first, because Tern updates its tables at the next start.
+Take a backup first (`npm run cli -- backup`), because Tern updates its tables at the next start.
 
 ```bash
 git -C core fetch

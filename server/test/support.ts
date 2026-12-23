@@ -12,6 +12,7 @@ import { afterEach, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createContext } from '../src/context.js';
+import type { Db } from '../src/db.js';
 import type { Extension } from '../src/extension.js';
 import { createMcpServer } from '../src/mcp/tools.js';
 import type { Logger } from '../src/log.js';
@@ -30,6 +31,15 @@ export const cleanups: Array<() => unknown> = [];
 afterEach(async () => {
   for (const fn of cleanups.splice(0).reverse()) await fn();
 });
+
+const closed = (db: Db): boolean => {
+  try {
+    db.get('SELECT 1');
+    return false;
+  } catch {
+    return true;
+  }
+};
 
 export function tmpDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tern-reg-'));
@@ -105,7 +115,7 @@ export async function startTern(
     await tern.scheduler.stop();
     server.closeAllConnections();
     await new Promise<void>((r) => server.close(() => r()));
-    ctx.db.close();
+    if (!closed(ctx.db)) ctx.db.close();
   });
 
   const owner = await createUser(ctx.db, 'owner@example.test', PASSWORD);

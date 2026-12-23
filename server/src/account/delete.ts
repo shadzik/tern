@@ -1,3 +1,4 @@
+import { rememberDeletions, type Deletion } from '../backup.js';
 import type { AppContext } from '../context.js';
 import { sha256Hex } from '../crypto.js';
 import type { Db } from '../db.js';
@@ -56,6 +57,7 @@ export const fingerprint = (list: readonly Leaving[]): string =>
  */
 export async function deleteAccount(ctx: AppContext, userId: string, choices: ReadonlyMap<string, string> = new Map(), seen?: string): Promise<Leaving[]> {
   const { db } = ctx;
+  const noted: Deletion[] = [];
   const deleted = db.transaction(() => {
     const list = whatHappens(db, userId);
     if (seen !== undefined && seen !== fingerprint(list)) throw new AccountError('changed', 'Something about the workspaces has changed. Look at it again.');
@@ -70,11 +72,15 @@ export async function deleteAccount(ctx: AppContext, userId: string, choices: Re
       if (w.fate === 'choose' && !heir && choice !== 'delete') {
         throw new AccountError('choose', `"${w.name}" (${w.id}) has other members but no other owner. Decide what happens to it first.`);
       }
-      if (heir) setMembership(db, w.id, heir.id, 'owner');
+      if (heir) {
+        setMembership(db, w.id, heir.id, 'owner');
+        noted.push({ workspace: w.id, owner: heir.id });
+      }
       if (w.fate !== 'delete' && choice !== 'delete') continue;
       checkNotBusy(w.id);
       deleted.push(w);
       eraseWorkspace(db, w.id);
+      noted.push({ workspace: w.id });
     }
 
     // Their logins go too, also from workspaces that they are no longer in.
@@ -91,6 +97,7 @@ export async function deleteAccount(ctx: AppContext, userId: string, choices: Re
     db.audit(null, null, 'account.delete', { userId, workspaceIds: deleted.map((w) => w.id) });
     return deleted;
   });
+  rememberDeletions(ctx, [...noted, { user: userId }]);
   await forgetDeleted(ctx);
   ctx.log.info('account deleted', { userId });
   return deleted.filter((w) => w.others.length > 0);

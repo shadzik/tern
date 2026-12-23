@@ -1,3 +1,4 @@
+import { rememberDeletions } from './backup.js';
 import type { AppContext } from './context.js';
 import { sha256Hex } from './crypto.js';
 import type { Db } from './db.js';
@@ -119,6 +120,7 @@ export async function deleteWorkspace(ctx: AppContext, workspaceId: string, owne
     db.audit(null, ownerId, 'workspace.delete', { workspaceId });
     return now;
   });
+  rememberDeletions(ctx, [{ workspace: workspaceId }]);
   await forgetDeleted(ctx);
   ctx.log.info('workspace deleted', { workspaceId, userId: ownerId });
   return loss;

@@ -113,6 +113,12 @@ function extFor(mime: string): string {
   }
 }
 
+/** Where the file of a finished upload is, relative to the media folder. */
+export function mediaFile(mediaId: string, mime: string): string {
+  if (!/^med_[A-Za-z0-9_-]+$/.test(mediaId)) throw new MediaError('invalid_media_id', 'Invalid media id');
+  return path.join(mediaId, `file.${extFor(mime)}`);
+}
+
 export function sniffMime(head: Buffer): string | null {
   if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'image/jpeg';
   if (head.length >= 8 && head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
@@ -183,7 +189,7 @@ export class MediaStore {
   }
 
   filePath(rec: MediaRecord): string {
-    return path.join(this.dirFor(rec.id), `file.${extFor(rec.mimeType ?? rec.declaredMime)}`);
+    return path.join(this.root, mediaFile(rec.id, rec.mimeType ?? rec.declaredMime));
   }
 
   get(workspaceId: string, mediaId: string): MediaRecord | undefined {

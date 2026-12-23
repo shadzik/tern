@@ -1,4 +1,5 @@
 import { ConnectionError, noteMetaError, tokenForAccount, type AppContext } from '../context.js';
+import type { Db } from '../db.js';
 import { MediaError } from '../media/store.js';
 import { MetaApiError } from '../meta/graph.js';
 import {
@@ -222,6 +223,19 @@ const MISSED_MESSAGE =
   'This post was not published: Tern could not start it within an hour of its publish time, for example because the server was off. ' +
   'Approve it to publish it right away, or move it to a new time and approve it then.';
 
+export function failInterrupted(db: Db): number {
+  return db.transaction(() => {
+    const plans = db.all<{ id: string; workspace_id: string }>(
+      `UPDATE plans SET status = 'failed', error = 'The server stopped while this was publishing. Check the profile before posting it again.',
+         finished_at = ?, updated_at = ? WHERE status = 'publishing' RETURNING id, workspace_id`,
+      Date.now(),
+      Date.now(),
+    );
+    for (const p of plans) db.audit(p.workspace_id, null, 'plan.failed', { planId: p.id, interrupted: true });
+    return plans.length;
+  });
+}
+
 export class Scheduler {
   private timer: NodeJS.Timeout | undefined;
   private stopping = false;
@@ -238,16 +252,7 @@ export class Scheduler {
 
   /** A crash mid-publish leaves plans in 'publishing'; they are failed, never retried, to avoid double posts. */
   recoverInterrupted(): number {
-    return this.ctx.db.transaction(() => {
-      const plans = this.ctx.db.all<{ id: string; workspace_id: string }>(
-        `UPDATE plans SET status = 'failed', error = 'The server stopped while this was publishing. Check the profile before posting it again.',
-           finished_at = ?, updated_at = ? WHERE status = 'publishing' RETURNING id, workspace_id`,
-        Date.now(),
-        Date.now(),
-      );
-      for (const p of plans) this.ctx.db.audit(p.workspace_id, null, 'plan.failed', { planId: p.id, interrupted: true });
-      return plans.length;
-    });
+    return failInterrupted(this.ctx.db);
   }
 
   start(): void {
@@ -266,7 +271,7 @@ export class Scheduler {
     this.timer = undefined;
     await this.executor.waitAll();
     await Promise.allSettled([...this.ticks]);
-    await this.ctx.notices.stop();
+    await Promise.all([this.ctx.notices.stop(), this.ctx.backups.stop()]);
   }
 
   /** Publishes what is due. Resolves when everything it started is finished; ticks may overlap. */
@@ -287,6 +292,7 @@ export class Scheduler {
     }
     // Not waited for: a mail server can take minutes.
     void this.ctx.notices.send();
+    this.ctx.backups.takeIfDue();
     await Promise.all(runs);
   }
 

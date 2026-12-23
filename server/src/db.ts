@@ -319,6 +319,8 @@ const MIGRATIONS: string[] = [
   `,
 ];
 
+export const SCHEMA_VERSION = MIGRATIONS.length;
+
 /**
  * Takes the group's and other users' access to a folder away: it holds password hashes, tokens and unpublished media.
  * Returns false when that isn't possible, for example because the folder belongs to somebody else.

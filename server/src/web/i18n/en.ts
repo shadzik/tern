@@ -631,6 +631,7 @@ export const en = {
   stored: null as null | {
     missed: string;
     interrupted: string;
+    restored: string;
     metaError: (code: string | undefined, message: string) => string;
     hintReconnect: string;
     hintPermission: (name: string) => string;

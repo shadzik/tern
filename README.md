@@ -84,9 +84,30 @@ Tern then also writes emails about what happens while nobody is looking. Owners 
 - **Download their data** as a ZIP file: everything from the workspaces they own, and from the others what they added themselves. Passwords and access keys are never in it.
 - **Delete their account.** Tern first shows what goes and what stays. Workspaces that nobody else uses are deleted with everything in them. If others use a workspace that has no other owner, the person hands it over or deletes it for everyone. Their logins to networks and services are removed everywhere. Posts that are already published stay on the networks.
 
-You can export and delete for someone with `npm run cli -- user:export --email ... --to export.zip` and `npm run cli -- user:delete --email ...`. The second only shows what would be deleted until you add `--yes`. Your backups of `DATA_DIR` still contain deleted accounts and workspaces until you delete those backups too. The activity log notes the IP address of each sign-in, and Tern removes it after 90 days.
+You can export and delete for someone with `npm run cli -- user:export --email ... --to export.zip` and `npm run cli -- user:delete --email ...`. The second only shows what would be deleted until you add `--yes`. Backups still contain deleted accounts and workspaces until those backups are deleted too. The activity log notes the IP address of each sign-in, and Tern removes it after 90 days.
 
-`npm run dev` runs it with live reload. Run one instance only: the scheduler runs in-process and the database is SQLite. Back up `DATA_DIR` and `ENCRYPTION_KEY` together.
+`npm run dev` runs it with live reload. Run one instance only: the scheduler runs in-process and the database is SQLite.
+
+### Backups
+
+Set `BACKUP_DIR` in `.env` to a folder outside `DATA_DIR`, best on another disk. Tern then copies the database there once a day while it runs, checks the copy, and keeps each picture and video once. Backups older than `BACKUP_KEEP_DAYS` (14 if you don't set it) are deleted, but only after a new one worked. `npm run cli -- backup` takes one right away, for example before an update.
+
+Keep a copy of `ENCRYPTION_KEY` somewhere else, such as a password manager. It is not in the backups, and without it nobody can use the logins in them, including you. A disk in the same machine doesn't help if the machine is lost, so also copy the folder to another place, for example with `rsync` or `restic`.
+
+To go back to a backup, stop Tern and run:
+
+```bash
+npm run cli -- backup:list
+npm run cli -- backup:restore --from /mnt/backup/tern/tern-2026-12-23T03-00-00Z.db
+```
+
+This only shows what is in the backup. Add `--yes` to use it. Tern moves the present data into a folder next to it and doesn't delete it. Then it makes sure that nothing goes wrong because of the time in between:
+
+- Posts that may be published already wait until an owner has looked at them.
+- Accounts and workspaces that were deleted after the backup are deleted again.
+- Everyone has to sign in again.
+
+Everything else is as it was at the time of the backup. That includes passwords, connected AI apps, and posts that were canceled or moved since then. Some networks, such as X, replace their logins all the time, so a few accounts may have to be connected again.
 
 ## 3. Connect your accounts
 
@@ -311,7 +332,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 385 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 401 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Building on Tern
 

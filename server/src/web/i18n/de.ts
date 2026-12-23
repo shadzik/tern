@@ -629,6 +629,8 @@ export const de: Texts = {
   stored: {
     missed:
       'Dieser Beitrag wurde nicht veröffentlicht: Tern konnte ihn nicht innerhalb einer Stunde nach seinem Termin starten, zum Beispiel weil der Server aus war. Gib ihn frei, um ihn sofort zu veröffentlichen, oder verschiebe ihn auf einen neuen Termin und gib ihn dann frei.',
+    restored:
+      'Dieser Beitrag ist vielleicht schon erschienen: Tern wurde aus einer Sicherungskopie wiederhergestellt, die älter ist als sein Termin. Sieh erst im Profil nach. Wenn er dort fehlt, gib ihn frei, um ihn sofort zu veröffentlichen, oder verschiebe ihn auf einen neuen Termin und gib ihn dann frei.',
     interrupted: 'Der Server wurde beendet, während dieser Beitrag veröffentlicht wurde. Sieh im Profil nach, bevor du ihn noch einmal veröffentlichst.',
     metaError: (code, message) => `Meta meldet Fehler${code ? ` ${code}` : ''}: „${message}“.`,
     hintReconnect: 'Die Meta-Verbindung muss erneuert werden.',

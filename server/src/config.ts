@@ -22,6 +22,9 @@ const EnvSchema = z.object({
   /** Origin Meta uses to download media for publishing. Defaults to PUBLIC_BASE_URL. Must be reachable from the internet. */
   MEDIA_PUBLIC_BASE_URL: z.string().url().optional(),
   DATA_DIR: z.string().default('./data'),
+  /** A folder for a daily copy of the data, best on another disk. Without it, there are no backups. */
+  BACKUP_DIR: z.string().trim().default(''),
+  BACKUP_KEEP_DAYS: z.coerce.number().int().min(1).max(3650).default(14),
   /** 32 random bytes, base64. Generate with `npm run cli -- gen-key`. */
   ENCRYPTION_KEY: z.string().min(1),
   META_APP_ID: z.string().default(''),
@@ -115,6 +118,8 @@ export type Config = {
   mediaPublicBaseUrl: string;
   mcpUrl: string;
   dataDir: string;
+  /** Null: Tern makes no backups. */
+  backup: { dir: string; keepDays: number } | null;
   encryptionKey: Buffer;
   meta: {
     appId: string;
@@ -174,6 +179,15 @@ function mailSettings(e: z.infer<typeof EnvSchema>): Config['mail'] {
   return { host: e.SMTP_HOST, port: e.SMTP_PORT, user: e.SMTP_USER, password: e.SMTP_PASSWORD, from: { name: (quoted ?? plain ?? '').trim(), address } };
 }
 
+function backupSettings(e: z.infer<typeof EnvSchema>): Config['backup'] {
+  if (!e.BACKUP_DIR) return null;
+  const [dir, data] = [path.resolve(e.BACKUP_DIR), path.resolve(e.DATA_DIR)];
+  if (`${dir}${path.sep}`.startsWith(`${data}${path.sep}`) || `${data}${path.sep}`.startsWith(`${dir}${path.sep}`)) {
+    throw new Error('BACKUP_DIR and DATA_DIR must be two folders, and neither may be inside the other.');
+  }
+  return { dir, keepDays: e.BACKUP_KEEP_DAYS };
+}
+
 function parseTrustProxy(raw: string): boolean | number | string {
   const v = raw.trim().toLowerCase();
   if (v === 'false' || v === '') return false;
@@ -202,6 +216,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mediaPublicBaseUrl,
     mcpUrl: `${publicBaseUrl}/mcp`,
     dataDir: path.resolve(e.DATA_DIR),
+    backup: backupSettings(e),
     encryptionKey: key,
     meta: {
       appId: e.META_APP_ID,

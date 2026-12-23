@@ -54,6 +54,7 @@ export class Translation {
     const name = (label: string): string => this.networkName(label);
     let m: RegExpExecArray | null;
     if (/^This post was not published: Tern could not start it/.test(text)) return s.missed;
+    if (/^This post may be out already: Tern went back to a backup/.test(text)) return s.restored;
     if (/^The server stopped while this was publishing/.test(text)) return s.interrupted;
     if ((m = META_ERROR.exec(text))) {
       const hint = m[3]?.includes('must') ? s.hintReconnect : m[3]?.includes('missing') ? s.hintPermission(/\((\w+)\)/.exec(m[3])![1]!) : m[3] ? s.hintLater : '';
