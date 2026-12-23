@@ -5,6 +5,7 @@ import type { Row } from '../db.js';
 import { getUserById, listConnections, listIgAccounts, listMembers, listMemberships, type MembershipView } from '../repo.js';
 import { listChannels, listNetworkConnections } from '../networks/store.js';
 import { listInvitations } from '../people.js';
+import { twoFactorOf } from '../two-factor.js';
 import { zip, zipSize, type ZipEntry } from './zip.js';
 
 const iso = (ms: unknown): string | null => (typeof ms === 'number' ? new Date(ms).toISOString() : null);
@@ -122,10 +123,12 @@ export function prepareExport(ctx: AppContext, userId: string): { fileName: stri
   const list = <T>(sql: string, view: (row: Row) => T): T[] => db.all(sql, userId).map(view);
   const workspaces = listMemberships(db, userId);
   const nameOf = (id: unknown): unknown => workspaces.find((w) => w.id === id)?.name ?? id;
+  const twoFactor = twoFactorOf(db, userId);
   const data = {
     about: `Everything that Tern at ${ctx.cfg.publicBaseUrl} stores about this account. Times are in UTC.`,
     exportedAt: now.toISOString(),
     account: { ...user, createdAt: iso(db.get('SELECT created_at FROM users WHERE id = ?', userId)!['created_at']) },
+    twoFactorLogin: twoFactor ? { since: iso(twoFactor.since), backupCodesLeft: twoFactor.backupCodes } : null,
     signedIn: list('SELECT created_at, expires_at FROM web_sessions WHERE user_id = ? ORDER BY created_at', (r) => ({ since: iso(r['created_at']), until: iso(r['expires_at']) })),
     aiApps: list(
       `SELECT t.workspace_id, t.all_workspaces, t.created_at, t.expires_at, c.data FROM oauth_tokens t LEFT JOIN oauth_clients c ON c.client_id = t.client_id

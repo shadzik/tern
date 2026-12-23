@@ -13,11 +13,17 @@ export interface WebSession {
   idHash: string;
 }
 
-export function cookieName(ctx: AppContext): string {
-  // __Host- cookies must be Secure, so the prefix is only used over HTTPS.
-  return ctx.cfg.publicBaseUrl.startsWith('https://') ? '__Host-tern_session' : 'tern_session';
-}
+const overHttps = (ctx: AppContext) => ctx.cfg.publicBaseUrl.startsWith('https://');
+/** __Host- cookies must be Secure, so the prefix is only used over HTTPS. */
+export const hostCookie = (ctx: AppContext, name: string): string => (overHttps(ctx) ? `__Host-${name}` : name);
+export const cookieOptions = (ctx: AppContext) => ({ httpOnly: true, secure: overHttps(ctx), sameSite: 'lax', path: '/' }) as const;
 
+export const cookieName = (ctx: AppContext): string => hostCookie(ctx, 'tern_session');
+
+/**
+ * Signs somebody in without asking for anything else. For a person who only gave a password so far, use `signIn` in
+ * two-factor.ts instead: they may have to enter a code too.
+ */
 export function createSession(ctx: AppContext, res: Response, userId: string): void {
   const token = randomToken(32);
   const now = Date.now();
@@ -29,19 +35,13 @@ export function createSession(ctx: AppContext, res: Response, userId: string): v
     now,
     now + SESSION_TTL_MS,
   );
-  res.cookie(cookieName(ctx), token, {
-    httpOnly: true,
-    secure: ctx.cfg.publicBaseUrl.startsWith('https://'),
-    sameSite: 'lax',
-    path: '/',
-    maxAge: SESSION_TTL_MS,
-  });
+  res.cookie(cookieName(ctx), token, { ...cookieOptions(ctx), maxAge: SESSION_TTL_MS });
 }
 
 export function destroySession(ctx: AppContext, req: Request, res: Response): void {
   const s = res.locals['session'] as WebSession | undefined;
   if (s) ctx.db.run('DELETE FROM web_sessions WHERE id_hash = ?', s.idHash);
-  res.clearCookie(cookieName(ctx), { path: '/', secure: ctx.cfg.publicBaseUrl.startsWith('https://'), sameSite: 'lax', httpOnly: true });
+  res.clearCookie(cookieName(ctx), cookieOptions(ctx));
 }
 
 export function sessionMiddleware(ctx: AppContext) {
@@ -72,8 +72,7 @@ export function safeNext(next: unknown): string {
   return next;
 }
 
-const nextCookie = (ctx: AppContext) => (ctx.cfg.publicBaseUrl.startsWith('https://') ? '__Host-tern_next' : 'tern_next');
-const nextOptions = (ctx: AppContext) => ({ httpOnly: true, secure: ctx.cfg.publicBaseUrl.startsWith('https://'), sameSite: 'lax', path: '/' }) as const;
+const nextCookie = (ctx: AppContext) => hostCookie(ctx, 'tern_next');
 
 /**
  * Remembers where to go once somebody has opened the link in an email. This stays in the browser of the person who asked
@@ -82,14 +81,14 @@ const nextOptions = (ctx: AppContext) => ({ httpOnly: true, secure: ctx.cfg.publ
  */
 export function keepNext(ctx: AppContext, res: Response, next: unknown): void {
   const path = safeNext(next);
-  if (path === '/app' || path.length > 2000) res.clearCookie(nextCookie(ctx), nextOptions(ctx));
-  else res.cookie(nextCookie(ctx), path, { ...nextOptions(ctx), maxAge: 3600_000 });
+  if (path === '/app' || path.length > 2000) res.clearCookie(nextCookie(ctx), cookieOptions(ctx));
+  else res.cookie(nextCookie(ctx), path, { ...cookieOptions(ctx), maxAge: 3600_000 });
 }
 
 /** The page that `keepNext` remembered in this browser, or else the start page. */
 export function takeNext(ctx: AppContext, req: Request, res: Response): string {
   const next = safeNext(parseCookies(req.headers.cookie)[nextCookie(ctx)]);
-  if (next !== '/app') res.clearCookie(nextCookie(ctx), nextOptions(ctx));
+  if (next !== '/app') res.clearCookie(nextCookie(ctx), cookieOptions(ctx));
   return next;
 }
 

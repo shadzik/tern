@@ -106,6 +106,74 @@ export const pl: Texts = {
     },
   },
 
+  twoFactor: {
+    title: 'Logowanie dwuetapowe',
+    text: 'Po haśle Tern poprosi jeszcze o kod z aplikacji w Twoim telefonie. Ktoś, kto pozna Twoje hasło, i tak się nie zaloguje.',
+    status: 'Stan',
+    isOn: 'włączone',
+    isOff: 'wyłączone',
+    setUp: 'Skonfiguruj',
+    manage: 'Zmień',
+
+    scan: '1. Zeskanuj ten kod aplikacją uwierzytelniającą',
+    scanText: 'Zadziała każda aplikacja do takich kodów, na przykład 1Password, Google Authenticator albo Hasła na iPhonie. Co 30 sekund pokaże nowy kod.',
+    picture: 'Kod QR dla aplikacji uwierzytelniającej',
+    sameDevice: 'Otwórz aplikację na tym urządzeniu',
+    cannotScan: 'Nie możesz go zeskanować?',
+    typeKey: 'Wpisz w aplikacji ten klucz:',
+    confirm: '2. Włącz logowanie dwuetapowe',
+    onEffect: 'Spowoduje to wylogowanie na wszystkich innych urządzeniach. Aplikacje AI, takie jak Claude, pozostaną połączone.',
+    turnOn: 'Włącz',
+
+    codesTitle: 'Twoje kody zapasowe',
+    codesText: 'Jeśli nie masz przy sobie telefonu, zalogujesz się kodem zapasowym. Każdy działa tylko raz.',
+    codesOnce: 'Zapisz je teraz w menedżerze haseł albo na papierze. Tern nie pokaże ich ponownie.',
+    download: 'Pobierz',
+    saved: 'Kody zapisane',
+    nowOn: 'Logowanie dwuetapowe jest włączone.',
+    replaced: 'Te kody zastępują poprzednie.',
+
+    codesLeft: 'Pozostałe kody zapasowe',
+    change: 'Zmień ustawienia',
+    changeText: 'Nowe kody zapasowe zastąpią poprzednie. Jeśli masz nowy telefon, wyłącz logowanie dwuetapowe i skonfiguruj je ponownie.',
+    anyCode: 'Kod z aplikacji lub kod zapasowy',
+    newCodes: 'Nowe kody zapasowe',
+    turnOff: 'Wyłącz',
+
+    problem: {
+      password: 'To nie jest Twoje hasło. Nic nie zostało zmienione.',
+      code: 'Ten kod jest błędny albo został już użyty. Poczekaj, aż aplikacja pokaże następny, i spróbuj ponownie.',
+      setupCode: 'Ten kod nie pasuje. Wpisz kod, który aplikacja pokazuje w tej chwili. Jeśli to nie pomoże, sprawdź, czy telefon ustawia godzinę automatycznie.',
+      tooMany: 'Zbyt wiele prób. Odczekaj 15 minut i spróbuj ponownie.',
+      tooManyCodes: 'Zbyt wiele błędnych kodów. Spróbuj ponownie później. Po ustawieniu nowego hasła możesz spróbować od razu.',
+    },
+
+    signIn: {
+      title: 'Wpisz kod',
+      intro: 'Otwórz aplikację uwierzytelniającą i wpisz kod, który pokazuje dla Tern.',
+      code: 'Kod z aplikacji',
+      useBackup: 'Nie masz telefonu? Użyj kodu zapasowego',
+      backupIntro: 'Wpisz jeden z kodów zapasowych zapisanych podczas konfiguracji logowania dwuetapowego.',
+      backupCode: 'Kod zapasowy',
+      useApp: 'Użyj jednak aplikacji',
+      nothingLeft: 'Nie masz ani aplikacji, ani kodu zapasowego? Administrator serwera może wyłączyć dla Ciebie logowanie dwuetapowe.',
+      back: 'Wróć do logowania',
+      lateTitle: 'To trwało zbyt długo',
+      late: 'Po podaniu hasła masz dziesięć minut na wpisanie kodu. Zaloguj się ponownie.',
+    },
+
+    mail: {
+      on: { subject: 'Logowanie dwuetapowe jest włączone', text: 'Od teraz do zalogowania się w Tern potrzebne są hasło i kod z aplikacji.' },
+      off: { subject: 'Logowanie dwuetapowe jest wyłączone', text: 'Od teraz do zalogowania się w Tern wystarczy hasło. Logowanie dwuetapowe możesz ponownie włączyć na stronie swojego konta.' },
+      backup: { subject: 'Użyto kodu zapasowego', text: (left) => `Ktoś, prawdopodobnie Ty, zalogował się w Tern jednym z Twoich kodów zapasowych. Pozostałe kody: ${left}.` },
+      guessed: {
+        subject: 'Ktoś może znać Twoje hasło do Tern',
+        text: 'Podano poprawne hasło do Twojego konta, a potem kilka razy błędny kod. Jeśli to nie Ty, ktoś zna Twoje hasło. Logowanie dwuetapowe nie dopuściło do zalogowania. Ustaw teraz nowe hasło.',
+      },
+      notYou: 'Jeśli to nie Ty, od razu ustaw nowe hasło i skontaktuj się z osobami prowadzącymi tę usługę.',
+    },
+  },
+
   people: {
     title: 'Osoby',
     manage: 'Zapraszaj i zarządzaj',
@@ -250,6 +318,7 @@ export const pl: Texts = {
     person_removed: 'Usunięto z obszaru roboczego.',
     left: 'Nie należysz już do tego obszaru roboczego.',
     joined: 'Udało się. Witaj w obszarze roboczym.',
+    two_factor_off: 'Logowanie dwuetapowe jest wyłączone.',
   },
 
   workspaces: {

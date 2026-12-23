@@ -269,6 +269,21 @@ const MIGRATIONS: string[] = [
     UNIQUE (workspace_id, email)
   );
   `,
+  // v6: two-factor login. The app's secret is encrypted, and of the backup codes there are only signatures.
+  `
+  CREATE TABLE two_factor (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    secret_enc TEXT NOT NULL,
+    last_step INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE backup_codes (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    PRIMARY KEY (user_id, code_hash)
+  );
+  ALTER TABLE web_sessions ADD COLUMN two_factor_enc TEXT;
+  `,
 ];
 
 /**

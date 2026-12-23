@@ -105,6 +105,74 @@ export const en = {
     },
   },
 
+  twoFactor: {
+    title: 'Two-factor login',
+    text: 'After your password, Tern also asks for a code from an app on your phone. Someone who finds out your password still cannot get in.',
+    status: 'Status',
+    isOn: 'on',
+    isOff: 'off',
+    setUp: 'Set it up',
+    manage: 'Change',
+
+    scan: '1. Scan this with an authenticator app',
+    scanText: 'Every app for such codes works, for example 1Password, Google Authenticator or the Passwords app on an iPhone. It then shows a new code every 30 seconds.',
+    picture: 'QR code for your authenticator app',
+    sameDevice: 'Open the app on this device',
+    cannotScan: 'You cannot scan it?',
+    typeKey: 'Enter this key in the app instead:',
+    confirm: '2. Turn it on',
+    onEffect: 'This signs you out on all other devices. AI apps such as Claude stay connected.',
+    turnOn: 'Turn on',
+
+    codesTitle: 'Your backup codes',
+    codesText: 'If you do not have your phone with you, a backup code signs you in instead. Each one works once.',
+    codesOnce: 'Save them now, in a password manager or on paper. Tern does not show them again.',
+    download: 'Download',
+    saved: 'I have saved them',
+    nowOn: 'Two-factor login is on.',
+    replaced: 'These codes replace the old ones.',
+
+    codesLeft: 'Backup codes left',
+    change: 'Change something',
+    changeText: 'New backup codes replace the old ones. If you have a new phone, turn the two-factor login off and set it up again.',
+    anyCode: 'Code from the app, or a backup code',
+    newCodes: 'New backup codes',
+    turnOff: 'Turn off',
+
+    problem: {
+      password: 'That is not your password. Nothing was changed.',
+      code: 'This code is wrong, or it was already used. Wait until the app shows the next one and try again.',
+      setupCode: 'This code does not match. Enter the one that the app shows right now. If it still fails, check that your phone sets its time automatically.',
+      tooMany: 'Too many attempts. Wait 15 minutes and try again.',
+      tooManyCodes: 'Too many wrong codes. Try again later. If you choose a new password, you can try again at once.',
+    },
+
+    signIn: {
+      title: 'Enter your code',
+      intro: 'Open your authenticator app and enter the code that it shows for Tern.',
+      code: 'Code from the app',
+      useBackup: 'Without your phone? Use a backup code',
+      backupIntro: 'Enter one of the backup codes that you saved when you set up the two-factor login.',
+      backupCode: 'Backup code',
+      useApp: 'Use the app instead',
+      nothingLeft: 'You have neither the app nor a backup code? The server admin can turn off the two-factor login for you.',
+      back: 'Back to sign-in',
+      lateTitle: 'That took too long',
+      late: 'After the password, you have ten minutes to enter the code. Please sign in again.',
+    },
+
+    mail: {
+      on: { subject: 'Two-factor login is on', text: 'From now on, it takes your password and a code from your app to sign in to Tern.' },
+      off: { subject: 'Two-factor login is off', text: 'From now on, your password is enough to sign in to Tern. You can turn the two-factor login on again on your account page.' },
+      backup: { subject: 'A backup code was used', text: (left: string) => `Someone, probably you, signed in to Tern with one of your backup codes. Codes left: ${left}.` },
+      guessed: {
+        subject: 'Someone may know your Tern password',
+        text: 'Your password was entered correctly, but then several codes were wrong. If this was not you, someone knows your password. The two-factor login has kept them out. Choose a new password now.',
+      },
+      notYou: 'If this was not you, choose a new password at once and contact the people who run this service.',
+    },
+  },
+
   people: {
     title: 'People',
     manage: 'Invite and manage',
@@ -249,6 +317,7 @@ export const en = {
     person_removed: 'Removed from the workspace.',
     left: 'You have left the workspace.',
     joined: 'You are in. Welcome to the workspace.',
+    two_factor_off: 'Two-factor login is off.',
   },
 
   workspaces: {

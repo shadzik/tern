@@ -260,7 +260,7 @@ describe('upgrading', () => {
     const file = path.join(dataDir, 'tern.db');
     new Db(file).close();
     const old = new DatabaseSync(file);
-    old.exec(`DROP TABLE invitations; DROP TABLE deleted_media; DROP TABLE channels; DROP TABLE connections; DROP TABLE connect_states;
+    old.exec(`DROP TABLE backup_codes; DROP TABLE two_factor; ALTER TABLE web_sessions DROP COLUMN two_factor_enc; DROP TABLE invitations; DROP TABLE deleted_media; DROP TABLE channels; DROP TABLE connections; DROP TABLE connect_states;
       CREATE TABLE meta_oauth_states (state_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
       INSERT INTO users (id, email, password_hash, created_at) VALUES ('usr_old', 'old@example.test', 'x', 1);

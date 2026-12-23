@@ -29,9 +29,9 @@ import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page } from './page.js';
 import { passwordPages } from './password.js';
 import { invitationPages, peoplePages } from './people.js';
+import { signIn, twoFactorPages } from './two-factor.js';
 import {
   LoginLimiter,
-  createSession,
   currentSession,
   destroySession,
   requireCsrf,
@@ -152,7 +152,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       </form>
       ${ctx.mail ? html`<p class="small"><a href="/password?next=${encodeURIComponent(next)}">${t.forgot}</a></p>` : ''}
       <p class="muted small">${signUpUrl ? html`${t.noAccount} <a href="${signUpUrl}?next=${encodeURIComponent(next)}">${t.signUp}</a>` : t.admin(command('npm run cli -- user:add'))}</p>`;
-  const signIn = (res: Response, next: string, error?: string, status = 200) => {
+  const loginPage = (res: Response, next: string, error?: string, status = 200) => {
     const { signIn: t } = tr(res).t;
     page(res, t.title, loginForm(t, next, error), status, undefined, 'signin');
   };
@@ -160,7 +160,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   r.get('/login', (req, res) => {
     const next = safeNext(req.query['next']);
     if (currentSession(res)) return res.redirect(303, next);
-    signIn(res, next);
+    loginPage(res, next);
   });
 
   r.post('/login', form, async (req, res) => {
@@ -172,17 +172,17 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const password = String(req.body?.password ?? '');
     const ipKey = `${req.ip}`;
     const emailKey = email.trim().toLowerCase().slice(0, 254);
-    if (!attemptsByIp.allow(ipKey) || !attemptsByEmail.allow(emailKey)) return signIn(res, next, t.signIn.tooMany, 429);
+    if (!attemptsByIp.allow(ipKey) || !attemptsByEmail.allow(emailKey)) return loginPage(res, next, t.signIn.tooMany, 429);
     const user = getUserByEmail(ctx.db, email);
     const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
-    if (!user || !ok) return signIn(res, next, t.signIn.wrong, 401);
+    if (!user || !ok) return loginPage(res, next, t.signIn.wrong, 401);
     attemptsByIp.release(ipKey);
     attemptsByEmail.reset(emailKey);
-    createSession(ctx, res, user.id);
-    ctx.db.audit(null, user.id, 'web.login', { ip: req.ip });
-    res.redirect(303, next);
+    const signedIn = signIn(ctx, res, user.id, next);
+    if (signedIn) ctx.db.audit(null, user.id, 'web.login', { ip: req.ip });
   });
 
+  twoFactorPages(r, ctx);
   passwordPages(r, ctx);
 
   r.post('/logout', form, requireLogin, csrf, (req, res) => {

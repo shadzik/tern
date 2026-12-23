@@ -76,10 +76,11 @@ With a mail server, owners can also invite people to their workspace: open the w
 
 "Account" in the header opens the person's account page. There they can:
 
+- **Turn on the two-factor login.** After the password, Tern then also asks for a code from an authenticator app, such as 1Password, Google Authenticator or the Passwords app on an iPhone. Everyone also gets ten backup codes for the day the phone is missing. If someone has neither, make sure that it is really them who ask, then run `npm run cli -- user:two-factor-off --email ...`.
 - **Download their data** as a ZIP file: everything from the workspaces they own, and from the others what they added themselves. Passwords and access keys are never in it.
 - **Delete their account.** Tern first shows what goes and what stays. Workspaces that nobody else uses are deleted with everything in them. If others use a workspace that has no other owner, the person hands it over or deletes it for everyone. Their logins to networks and services are removed everywhere. Posts that are already published stay on the networks.
 
-You can do both for someone with `npm run cli -- user:export --email ... --to export.zip` and `npm run cli -- user:delete --email ...`. The second only shows what would be deleted until you add `--yes`. Your backups of `DATA_DIR` still contain deleted accounts until you delete those backups too.
+You can export and delete for someone with `npm run cli -- user:export --email ... --to export.zip` and `npm run cli -- user:delete --email ...`. The second only shows what would be deleted until you add `--yes`. Your backups of `DATA_DIR` still contain deleted accounts until you delete those backups too.
 
 `npm run dev` runs it with live reload. Run one instance only: the scheduler runs in-process and the database is SQLite. Back up `DATA_DIR` and `ENCRYPTION_KEY` together.
 
@@ -294,6 +295,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 - **Tokens.** Encrypted with AES-256-GCM and never logged. Calls to Meta carry `appsecret_proof`. Every id that goes into the address of an API call is validated first.
 - **Media links.** Upload and download links are HMAC-signed and expire. Download links for the networks last 24 hours; viewing links last 1 hour.
 - **Web app.** CSRF tokens plus an Origin check, `SameSite=Lax` HttpOnly cookies, and a CSP that blocks framing. Failed sign-ins are limited to 10 per address and 20 per account in 15 minutes.
+- **Two-factor login.** Optional for each person. Each code works once, and after 5 wrong ones in 15 minutes or 20 in a day Tern refuses more and warns the person by email. A link for a new password does not skip the code. The key for the app is encrypted, and backup codes are stored only as signatures. Connected AI apps are not asked for a code; they were approved by someone who was signed in.
 - **Data folder.** `DATA_DIR` holds the database and all media. At every start, Tern makes sure that only the system user it runs as can open the folder.
 - **No double posts.** If a publish call times out, Tern asks the network whether it went through where that is possible, and otherwise says that the post may be out. It never sends it again by itself. A publish interrupted by a restart is marked failed, never retried automatically.
 - **No late posts.** If Tern can't start a post within an hour of its time, for example because the server was off, the post goes back to waiting for approval instead of going out late.
@@ -305,7 +307,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 300 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 321 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Building on Tern
 

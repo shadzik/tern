@@ -5,9 +5,10 @@ import { prepareExport } from '../account/export.js';
 import type { AppContext } from '../context.js';
 import { verifyPassword } from '../crypto.js';
 import { getUserById, listMemberships } from '../repo.js';
+import { twoFactorOf } from '../two-factor.js';
 import { html } from './html.js';
 import { tr, type Texts } from './i18n/index.js';
-import { csrfField, errorPage, form, page } from './page.js';
+import { csrfField, errorPage, flashFrom, form, page } from './page.js';
 import { LoginLimiter, currentSession, destroySession, requireCsrf, requireLogin } from './session.js';
 
 type Res = Parameters<typeof page>[0];
@@ -23,16 +24,19 @@ export function accountPages(r: Router, ctx: AppContext): void {
   const attempts = new LoginLimiter(10);
   const downloads = new LoginLimiter(5, 3600_000);
 
-  r.get('/account', requireLogin, (_req, res) => {
+  r.get('/account', requireLogin, (req, res) => {
     const s = currentSession(res)!;
     const { t: all, day } = tr(res);
     const t = all.account;
     const { created_at: since } = db.get<{ created_at: number }>('SELECT created_at FROM users WHERE id = ?', s.user.id)!;
     const workspaces = listMemberships(db, s.user.id);
+    const protectedNow = twoFactorOf(db, s.user.id) !== undefined;
     page(
       res,
       t.title,
       html`<h1>${t.title}</h1><div class="columns"><div>
+        <section><h2>${all.twoFactor.title}</h2><div class="card"><p><span class="pill ${protectedNow ? 'ok' : 'warn'}">${protectedNow ? all.twoFactor.isOn : all.twoFactor.isOff}</span></p><p>${all.twoFactor.text}</p>
+          <p><a class="btn${protectedNow ? ' secondary' : ''}" href="/account/two-factor">${protectedNow ? all.twoFactor.manage : all.twoFactor.setUp}</a></p></div></section>
         <section><h2>${t.download}</h2><div class="card"><p>${t.downloadText}</p><p class="small muted">${t.downloadHelp}</p>
           <form method="post" action="/account/export">${csrfField(s)}<button type="submit">${t.downloadButton}</button></form></div></section>
         <section><h2>${t.remove}</h2><div class="card"><p>${t.removeText}</p><p><a class="btn secondary" href="/account/delete">${t.removeStart}</a></p></div></section>
@@ -45,6 +49,8 @@ export function accountPages(r: Router, ctx: AppContext): void {
           ? html`<h2>${t.workspaces}</h2><div class="card"><table>${workspaces.map((w) => html`<tr><td><a href="/app/w/${w.id}">${w.name}</a></td><td class="fit muted small">${all.role[w.role]}</td></tr>`)}</table></div>`
           : ''}
       </aside></div>`,
+      200,
+      flashFrom(req, res),
     );
   });
 

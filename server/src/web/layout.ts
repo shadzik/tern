@@ -35,6 +35,9 @@ button.slim,.btn.slim{padding:5px 13px;font-size:14px}
 input[type=email],input[type=password],input[type=text],select{font:inherit;padding:10px 12px;border:1px solid #b9c8d2;border-radius:9px;width:100%;background:#fff;color:var(--ink)}
 select{appearance:none;padding-right:40px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2353646f' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center}select+p{margin-top:8px}
 label{display:block;margin:16px 0 6px;font-weight:600}
+input.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;letter-spacing:.12em}
+.scan{display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px;align-items:start}.scan svg{border:1px solid var(--line);border-radius:10px}.scan .mono{font-size:15px;margin:0}
+.codes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 40px;margin:0;padding:0;list-style:none;font:600 19px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
 label.check{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;font-weight:600}label.check input{width:18px;height:18px;margin:3px 0 0;flex:none;accent-color:var(--sea)}
 .pill{display:inline-block;padding:2px 11px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--muted);background:#e6edf2}
 .pill.ok{color:var(--ok);background:#dff2e7}.pill.warn{color:var(--warn);background:#fdeecb}.pill.bad{color:var(--bad);background:#fde3df}
@@ -63,7 +66,7 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 8px 
 .split main{max-width:440px;margin:auto;padding:40px 32px}.split main h1{margin-bottom:8px}.split main button{width:100%;margin:22px 0 18px;padding:11px 18px}
 @media (prefers-reduced-motion:no-preference){.bird{animation:glide 1.4s cubic-bezier(.2,.7,.2,1) both}@keyframes glide{from{transform:translate(-60px,18px)}}}
 @media (max-width:900px){.columns{grid-template-columns:minmax(0,1fr);gap:8px}aside h2:first-child{margin-top:26px}}
-@media (max-width:760px){header .who .me{display:none}.row.end{flex-direction:column;align-items:stretch}.row.end button{width:100%}main{padding:24px 16px 48px}header .bar{padding:12px 16px}header .bar.two{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 16px}.two .who{justify-content:flex-end}.two .menu{order:1;grid-column:1/-1;margin:0}h1{font-size:25px}.review{grid-template-columns:minmax(0,1fr)}.media img,.media video{max-height:440px}
+@media (max-width:760px){header .who .me{display:none}.row.end{flex-direction:column;align-items:stretch}.scan{grid-template-columns:minmax(0,1fr);gap:16px}.codes{gap:10px 16px;font-size:17px}.row.end button{width:100%}main{padding:24px 16px 48px}header .bar{padding:12px 16px}header .bar.two{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 16px}.two .who{justify-content:flex-end}.two .menu{order:1;grid-column:1/-1;margin:0}h1{font-size:25px}.review{grid-template-columns:minmax(0,1fr)}.media img,.media video{max-height:440px}
 .split{grid-template-columns:minmax(0,1fr);grid-template-rows:240px auto}.sea{padding:22px 20px}.sea p{font-size:22px;max-width:12ch}.sea .art{left:auto;right:-44px;top:18px;width:320px}.split main{margin:0 auto;width:100%;padding:28px 20px 40px}
 .posts li{grid-template-columns:44px minmax(0,1fr);gap:12px;padding:12px}.thumb{width:44px;height:55px;align-self:start;margin-top:3px}.posts .end{grid-column:2}.start{grid-template-columns:minmax(0,1fr);gap:18px;padding:24px 20px}.card{padding:18px 16px}.center .card{padding:24px 20px}}
 `;
@@ -79,8 +82,11 @@ export interface LayoutOptions {
   /** Links in the header, next to the logo. */
   menu?: MenuItem[];
   flash?: { kind: 'info' | 'error'; text: string };
-  /** 'center' is for a single question or message, 'signin' has the picture next to the form. */
-  look?: 'page' | 'center' | 'signin';
+  /**
+   * 'center' is for a single question or message, 'signin' has the picture next to the form. 'once' is for what cannot be
+   * shown again: it has no language links, because they would lead away from it.
+   */
+  look?: 'page' | 'center' | 'signin' | 'once';
 }
 
 export function layout(o: LayoutOptions): string {
@@ -101,7 +107,7 @@ export function layout(o: LayoutOptions): string {
       : html`<body class="${o.look === 'center' ? 'center' : ''}"><header><div class="bar${menu ? ' two' : ''}"><a class="brand" href="/app">${logo(34, 'dark')}</a>${menu}
 ${o.userEmail
     ? html`<div class="who"><span class="me">${o.userEmail}</span><a href="/account"${path === '/account' ? raw(' aria-current="page"') : ''}>${t.account.menu}</a><form method="post" action="/logout"><input type="hidden" name="_csrf" value="${o.csrf}"><button type="submit">${t.signOut}</button></form></div>`
-    : ''}</div></header>${main}<footer>${languages}</footer></body>`;
+    : ''}</div></header>${main}${o.look === 'once' ? '' : html`<footer>${languages}</footer>`}</body>`;
   return html`<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="same-origin"><meta name="theme-color" content="${o.look === 'signin' ? COLORS.sea : COLORS.ink}"><title>${o.title} · Tern</title>

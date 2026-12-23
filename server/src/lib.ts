@@ -46,5 +46,7 @@ export { LANGUAGES, tr, translation, type Lang, type Translation } from './web/i
 export type { LayoutOptions } from './web/layout.js';
 export { csrfField, errorPage, form, ownFormsOnly, page } from './web/page.js';
 export { LoginLimiter, createSession, currentSession, destroySession, keepNext, networkOf, requireCsrf, requireLogin, safeNext, takeNext, type WebSession } from './web/session.js';
+export { signIn } from './web/two-factor.js';
+export { turnOffTwoFactor, twoFactorOf, type TwoFactor } from './two-factor.js';
 
 export { newId, randomToken, sha256Hex, timingSafeEqualStr } from './crypto.js';

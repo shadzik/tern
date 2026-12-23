@@ -4,7 +4,8 @@ import { getUserByEmail, setUserPassword } from '../repo.js';
 import { html } from './html.js';
 import { tr } from './i18n/index.js';
 import { errorPage, form, ownFormsOnly, page } from './page.js';
-import { LoginLimiter, createSession, keepNext, networkOf, safeNext, takeNext } from './session.js';
+import { LoginLimiter, keepNext, networkOf, safeNext, takeNext } from './session.js';
+import { signIn } from './two-factor.js';
 
 type Res = Parameters<typeof page>[0];
 interface Account {
@@ -149,7 +150,7 @@ export function passwordPages(r: Router, ctx: AppContext): void {
       const forget = () => saved.delete(token);
       saving.then(() => setTimeout(forget, 10_000).unref(), forget);
     }
-    createSession(ctx, res, await saving);
-    res.redirect(303, takeNext(ctx, req, res));
+    // The link only proves that somebody reads the emails, so whoever uses a second factor still has to enter a code.
+    signIn(ctx, res, await saving, takeNext(ctx, req, res));
   });
 }

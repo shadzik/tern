@@ -7,12 +7,12 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { createMcpServer } from '../src/mcp/tools.js';
 import { invitationToken, invite } from '../src/people.js';
-import { getUserByEmail, markConnectionStatus } from '../src/repo.js';
+import { createUser, getUserByEmail, markConnectionStatus } from '../src/repo.js';
 import { assetFiles, reportLogo } from '../src/web/brand.js';
 import { Raw, esc, raw } from '../src/web/html.js';
 import { LANGUAGES, translation, type Lang } from '../src/web/i18n/index.js';
 import { resetLinks } from '../src/web/password.js';
-import { HOUR, IG_A, IG_B, json, startTern } from './support.js';
+import { HOUR, IG_A, IG_B, PASSWORD, json, startTern } from './support.js';
 
 describe('web pages', () => {
   it('puts posts that wait for an owner first, and only for owners', async () => {
@@ -141,7 +141,7 @@ describe('languages', () => {
     const services = ['chatgpt_ads', 'ga4', 'github', 'google_ads', 'gsc', 'linkedin_ads', 'meta_ads', 'shopify', 'vercel', 'wordpress', 'x_ads'];
     const names = [...['meta_ig', 'meta_pages', 'x', 'youtube', ...services].map((n) => `network.${n}`), 'keys.field.github.token', 'keys.field.vercel.token'];
     const same = {
-      de: [...names, 'account.name', 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags'],
+      de: [...names, 'account.name', 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags', 'twoFactor.status'],
       pl: [...names, 'menu', 'keys.field.shopify.clientId', 'keys.field.shopify.clientSecret', 'post.detail.format', 'post.detail.link'],
     };
     for (const lang of OTHERS) {
@@ -172,7 +172,13 @@ describe('languages', () => {
     markConnectionStatus(t.ctx.db, `conn_${IG_B}`, 'needs_reconnect', 'zzz');
     const member = await t.login('member@example.test');
     const invitation = `/invitation?token=${invitationToken(t.ctx, invite(t.ctx.db, t.a, t.owner.id, 'new@example.test', 'member'))}`;
+    // Somebody with the two-factor login: signed in, and halfway there.
+    const careful = await createUser(t.ctx.db, 'careful@example.test', PASSWORD);
+    const inside = await t.login(careful.email);
+    t.ctx.db.run("INSERT INTO two_factor (user_id, secret_enc, last_step, created_at) VALUES (?, 'x', 0, 1)", careful.id);
+    const halfway = (await t.post('/login', { email: careful.email, password: PASSWORD })).headers.get('set-cookie')!.split(';')[0]!;
     const pages: Array<[string, string]> = [
+      ['/account/two-factor', owner], ['/account/two-factor', inside], ['/account', inside], ['/login/code', halfway], ['/login/code?with=backup', halfway],
       ['/login', ''], ['/password', ''], [reset, ''], ['/password/new', ''], ['/app?all=1', owner], [`/app/w/${t.a}`, owner], [`/app/w/${t.a}`, member], [`/app/w/${t.b}`, owner],
       [`/app/plans/${waiting}`, owner], [`/app/plans/${late}`, owner], [`/app/plans/${failed}`, owner], [`/app/plans/${waiting}`, member],
       [`/app/changes/${changeId}`, owner], ['/app/plans/none', owner], ['/app/w/none', owner], ['/app/changes/none', owner],

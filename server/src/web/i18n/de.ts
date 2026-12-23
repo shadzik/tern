@@ -106,6 +106,74 @@ export const de: Texts = {
     },
   },
 
+  twoFactor: {
+    title: 'Zwei-Faktor-Anmeldung',
+    text: 'Nach dem Passwort fragt Tern zusätzlich nach einem Code aus einer App auf deinem Handy. Wer dein Passwort herausfindet, kommt damit trotzdem nicht hinein.',
+    status: 'Status',
+    isOn: 'an',
+    isOff: 'aus',
+    setUp: 'Einrichten',
+    manage: 'Ändern',
+
+    scan: '1. Scanne das mit einer Authenticator-App',
+    scanText: 'Jede App für solche Codes funktioniert, zum Beispiel 1Password, Google Authenticator oder die App „Passwörter“ auf dem iPhone. Sie zeigt dann alle 30 Sekunden einen neuen Code.',
+    picture: 'QR-Code für deine Authenticator-App',
+    sameDevice: 'App auf diesem Gerät öffnen',
+    cannotScan: 'Du kannst ihn nicht scannen?',
+    typeKey: 'Gib stattdessen diesen Schlüssel in der App ein:',
+    confirm: '2. Schalte sie ein',
+    onEffect: 'Damit wirst du auf allen anderen Geräten abgemeldet. KI-Apps wie Claude bleiben verbunden.',
+    turnOn: 'Einschalten',
+
+    codesTitle: 'Deine Ersatzcodes',
+    codesText: 'Wenn du dein Handy nicht dabeihast, meldest du dich stattdessen mit einem Ersatzcode an. Jeder gilt nur einmal.',
+    codesOnce: 'Speichere sie jetzt, in einem Passwortmanager oder auf Papier. Tern zeigt sie nicht noch einmal.',
+    download: 'Herunterladen',
+    saved: 'Ich habe sie gespeichert',
+    nowOn: 'Die Zwei-Faktor-Anmeldung ist an.',
+    replaced: 'Diese Codes ersetzen die alten.',
+
+    codesLeft: 'Übrige Ersatzcodes',
+    change: 'Etwas ändern',
+    changeText: 'Neue Ersatzcodes ersetzen die alten. Wenn du ein neues Handy hast, schalte die Zwei-Faktor-Anmeldung aus und richte sie neu ein.',
+    anyCode: 'Code aus der App oder ein Ersatzcode',
+    newCodes: 'Neue Ersatzcodes',
+    turnOff: 'Ausschalten',
+
+    problem: {
+      password: 'Das ist nicht dein Passwort. Es wurde nichts geändert.',
+      code: 'Dieser Code ist falsch oder wurde schon benutzt. Warte, bis die App den nächsten zeigt, und versuche es noch einmal.',
+      setupCode: 'Dieser Code passt nicht. Gib den ein, den die App gerade zeigt. Klappt es immer noch nicht, prüfe, ob dein Handy die Uhrzeit automatisch einstellt.',
+      tooMany: 'Zu viele Versuche. Warte 15 Minuten und versuche es noch einmal.',
+      tooManyCodes: 'Zu viele falsche Codes. Versuche es später noch einmal. Wenn du ein neues Passwort festlegst, kannst du es sofort wieder versuchen.',
+    },
+
+    signIn: {
+      title: 'Gib deinen Code ein',
+      intro: 'Öffne deine Authenticator-App und gib den Code ein, den sie für Tern zeigt.',
+      code: 'Code aus der App',
+      useBackup: 'Handy nicht dabei? Nimm einen Ersatzcode',
+      backupIntro: 'Gib einen der Ersatzcodes ein, die du beim Einrichten der Zwei-Faktor-Anmeldung gespeichert hast.',
+      backupCode: 'Ersatzcode',
+      useApp: 'Doch die App benutzen',
+      nothingLeft: 'Du hast weder die App noch einen Ersatzcode? Der Admin des Servers kann die Zwei-Faktor-Anmeldung für dich ausschalten.',
+      back: 'Zurück zur Anmeldung',
+      lateTitle: 'Das hat zu lange gedauert',
+      late: 'Nach dem Passwort hast du zehn Minuten Zeit für den Code. Bitte melde dich noch einmal an.',
+    },
+
+    mail: {
+      on: { subject: 'Die Zwei-Faktor-Anmeldung ist an', text: 'Ab jetzt brauchst du für die Anmeldung bei Tern dein Passwort und einen Code aus deiner App.' },
+      off: { subject: 'Die Zwei-Faktor-Anmeldung ist aus', text: 'Ab jetzt genügt für die Anmeldung bei Tern dein Passwort. Auf der Seite deines Kontos kannst du die Zwei-Faktor-Anmeldung wieder einschalten.' },
+      backup: { subject: 'Ein Ersatzcode wurde benutzt', text: (left) => `Jemand, vermutlich du, hat sich mit einem deiner Ersatzcodes bei Tern angemeldet. Übrige Codes: ${left}.` },
+      guessed: {
+        subject: 'Jemand kennt vielleicht dein Tern-Passwort',
+        text: 'Dein Passwort wurde richtig eingegeben, danach aber mehrmals ein falscher Code. Wenn du das nicht warst, kennt jemand dein Passwort. Die Zwei-Faktor-Anmeldung hat den Zugriff verhindert. Lege jetzt ein neues Passwort fest.',
+      },
+      notYou: 'Wenn du das nicht warst, lege sofort ein neues Passwort fest und wende dich an die Betreiber dieses Dienstes.',
+    },
+  },
+
   people: {
     title: 'Personen',
     manage: 'Einladen und verwalten',
@@ -249,6 +317,7 @@ export const de: Texts = {
     person_removed: 'Aus dem Workspace entfernt.',
     left: 'Du hast den Workspace verlassen.',
     joined: 'Du bist dabei. Willkommen im Workspace.',
+    two_factor_off: 'Die Zwei-Faktor-Anmeldung ist aus.',
   },
 
   workspaces: {
