@@ -26,9 +26,9 @@ import { accountPages } from './account.js';
 import { appIcon, glide, iconPng, iconSvg } from './brand.js';
 import { html, raw, type Raw } from './html.js';
 import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
-import type { LayoutOptions } from './layout.js';
-import { csrfField, errorPage, form, page } from './page.js';
+import { csrfField, errorPage, flashFrom, form, page } from './page.js';
 import { passwordPages } from './password.js';
+import { invitationPages, peoplePages } from './people.js';
 import {
   LoginLimiter,
   createSession,
@@ -38,9 +38,6 @@ import {
   requireLogin,
   safeNext,
 } from './session.js';
-
-/** Messages after an action that report a problem; the others report success. */
-const PROBLEMS = new Set(['connected_no_ig', 'connected_missing_scopes', 'connect_missing_scopes', 'connect_canceled']);
 
 /** What the login page sends back when the person said no. Everything else is a problem worth showing. */
 const CANCELED = new Set(['access_denied', 'user_cancelled_login', 'user_cancelled_authorize']);
@@ -78,13 +75,6 @@ const HANDLE_TELLS: readonly ProviderId[] = ['gbp', 'ga4', 'gtm'];
 const ID_TELLS: readonly ProviderId[] = [...GROUPS.ads, 'wordpress', 'shopify'];
 /** A Google account can have access to hundreds of properties. */
 const ACCOUNTS_SHOWN = 6;
-
-function flashFrom(req: Request, res: Response): LayoutOptions['flash'] {
-  const done: Record<string, string> = tr(res).t.done;
-  const msg = req.query['msg'];
-  if (typeof msg !== 'string' || !Object.hasOwn(done, msg)) return undefined;
-  return { kind: PROBLEMS.has(msg) ? 'error' : 'info', text: done[msg]! };
-}
 
 /** Tells the server which version of the post the owner was looking at. */
 const versionField = (p: Plan) => html`<input type="hidden" name="version" value="${p.updatedAt}">`;
@@ -197,10 +187,13 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
 
   r.post('/logout', form, requireLogin, csrf, (req, res) => {
     destroySession(ctx, req, res);
-    res.redirect(303, '/login');
+    const next = safeNext(req.body?.next);
+    res.redirect(303, next === '/app' ? '/login' : next);
   });
 
   accountPages(r, ctx);
+  invitationPages(r, ctx);
+  peoplePages(r, ctx, membership);
 
   // ---------- Dashboard ----------
   /** A small picture of the post: its cover or first image, or a symbol for a video without a cover or a text. */
@@ -415,8 +408,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         </div>
 
         <h2>${w.members}</h2>
-        <div class="card"><table>${members.map((m) => html`<tr><td>${m.email}</td><td class="muted small">${t.role[m.role]}</td></tr>`)}</table>
-        <p class="small muted" style="margin-top:12px">${w.addPeople(command('npm run cli -- workspace:member'))}</p></div>
+        <div class="card"><table>${members.map((m) => html`<tr><td>${m.email}</td><td class="fit muted small">${t.role[m.role]}</td></tr>`)}</table>
+        <p style="margin-top:12px">${isOwner ? html`<a class="btn secondary slim" href="/app/w/${wsId}/people">${t.people.manage}</a>` : html`<a class="small" href="/app/w/${wsId}/people/${s.user.id}">${t.people.leave}</a>`}</p></div>
         <p class="small muted">${w.id} <span class="mono">${wsId}</span></p>
       </aside></div>`,
       200,

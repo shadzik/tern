@@ -7,6 +7,17 @@ import { tr } from './i18n/index.js';
 import { layout, type LayoutOptions } from './layout.js';
 import { currentSession, safeNext, type WebSession } from './session.js';
 
+/** Messages after an action that report a problem; the others report success. */
+const PROBLEMS = new Set(['connected_no_ig', 'connected_missing_scopes', 'connect_missing_scopes', 'connect_canceled', 'invite_failed']);
+
+/** The message that `?msg=` stands for, after an action that led back to a page. */
+export function flashFrom(req: Request, res: Response): LayoutOptions['flash'] {
+  const done: Record<string, string> = tr(res).t.done;
+  const msg = req.query['msg'];
+  if (typeof msg !== 'string' || !Object.hasOwn(done, msg)) return undefined;
+  return { kind: PROBLEMS.has(msg) ? 'error' : 'info', text: done[msg]! };
+}
+
 /** Reads what a form sends. */
 export const form = express.urlencoded({ extended: false, limit: '64kb' });
 

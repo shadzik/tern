@@ -51,6 +51,7 @@ export const pl: Texts = {
   },
 
   account: {
+    menu: 'Konto',
     title: 'Twoje konto',
     details: 'Dane',
     name: 'Imię',
@@ -102,6 +103,71 @@ export const pl: Texts = {
     mail: {
       subject: 'Twoje konto Tern zostało usunięte',
       paragraphs: ['Twoje konto i wszystko, co należało tylko do Ciebie, zostało usunięte. Nie musisz nic więcej robić.', 'Jeśli to nie Ty, skontaktuj się z operatorem tej usługi.'],
+    },
+  },
+
+  people: {
+    title: 'Osoby',
+    manage: 'Zapraszaj i zarządzaj',
+    inWorkspace: 'W tym obszarze roboczym',
+    you: 'Ty',
+    change: 'Zmień',
+    changeName: (email) => `Zmień: ${email}`,
+    back: 'Wróć do listy osób',
+    ownersOnly: 'Tylko właściciele mogą zapraszać osoby i nimi zarządzać.',
+    noPerson: 'Tej osoby nie ma w obszarze roboczym.',
+
+    inviteTitle: 'Zaproś kogoś',
+    role: 'Rola',
+    roles: 'Członkowie planują posty. Właściciele także zatwierdzają posty, łączą konta, zarządzają reklamami i stronami internetowymi oraz decydują, kto należy do obszaru roboczego.',
+    send: 'Wyślij zaproszenie',
+    addTitle: 'Dodaj kogoś',
+    add: (command) => html`Do wysyłania zaproszeń Tern potrzebuje serwera poczty. Bez niego osoby dodaje administrator serwera poleceniem ${command}.`,
+    problem: {
+      badEmail: 'Podaj pełny adres e-mail, na przykład name@example.com.',
+      already: 'Ta osoba już należy do obszaru roboczego.',
+      tooMany: 'Zbyt wiele zaproszeń. Spróbuj ponownie później.',
+    },
+
+    openTitle: 'Otwarte zaproszenia',
+    until: (day) => `link działa do ${day}`,
+    notSent: 'e-mail nie został wysłany',
+    again: 'Wyślij ponownie',
+    againName: (email) => `Wyślij ponownie zaproszenie do ${email}`,
+    withdraw: 'Wycofaj',
+    withdrawName: (email) => `Wycofaj zaproszenie do ${email}`,
+
+    roleIs: (role) => `Rola: ${role}`,
+    makeOwner: 'Nadaj rolę właściciela',
+    makeMember: 'Zmień rolę na członka',
+    stepDown: 'Zrezygnuj z roli właściciela',
+    lastOwner: 'Obszar roboczy musi mieć co najmniej jednego właściciela. Najpierw nadaj tę rolę komuś innemu.',
+    removeTitle: 'Usuń z obszaru roboczego',
+    removeText: 'Ta osoba od razu straci dostęp, także przez aplikacje AI, takie jak Claude. Dodane przez nią posty i pliki pozostaną.',
+    theirLogins: (names) => `Logowania tej osoby pozostaną połączone: ${names}. Właściciele mogą je rozłączyć na stronie obszaru roboczego.`,
+    remove: 'Usuń',
+    leave: 'Opuść obszar roboczy',
+    leaveText: 'Od razu stracisz dostęp, także przez aplikacje AI, takie jak Claude. Dodane przez Ciebie posty i pliki pozostaną.',
+    busy: 'Właśnie trwa publikowanie posta. Spróbuj ponownie za kilka minut.',
+  },
+
+  invitation: {
+    title: 'Masz zaproszenie',
+    text: (who, workspace) => html`${who} zaprasza Cię do obszaru roboczego ${workspace}.`,
+    join: 'Dołącz do obszaru roboczego',
+    haveAccount: (email) => html`Adres ${email} ma już konto.`,
+    signIn: 'Zaloguj się i dołącz',
+    password: 'Ustaw hasło',
+    create: 'Utwórz konto i dołącz',
+    other: (email, current) => html`To zaproszenie jest dla ${email}, ale korzystasz teraz z konta ${current}.`,
+    signOut: 'Wyloguj się i kontynuuj',
+    oldTitle: 'To zaproszenie już nie działa',
+    old: 'Wygasło albo zostało wycofane. Poproś osobę, która Cię zaprosiła, o nowe.',
+    mail: {
+      subject: 'Masz zaproszenie do obszaru roboczego w Tern',
+      text: (who, workspace) => `${who} zaprasza Cię do ${workspace ? `obszaru roboczego „${workspace}”` : 'obszaru roboczego'} w Tern. Tam wspólnie zaplanujecie posty w mediach społecznościowych.`,
+      button: 'Zobacz zaproszenie',
+      after: ['Link działa przez 7 dni i tylko dla tego adresu e-mail. Jeśli nie znasz nadawcy, zignoruj tę wiadomość.'],
     },
   },
 
@@ -177,12 +243,19 @@ export const pl: Texts = {
     change_confirmed: 'Potwierdzono zmianę.',
     change_rejected: 'Odrzucono zmianę. Termin pozostaje bez zmian.',
     revoked: 'Cofnięto dostęp.',
+    invited: 'Zaproszenie jest w drodze.',
+    invite_failed: 'Nie udało się wysłać e-maila. Sprawdź adres albo wyślij go ponownie później.',
+    invite_withdrawn: 'Wycofano zaproszenie. Link już nie działa.',
+    role_changed: 'Zmieniono rolę.',
+    person_removed: 'Usunięto z obszaru roboczego.',
+    left: 'Nie należysz już do tego obszaru roboczego.',
+    joined: 'Udało się. Witaj w obszarze roboczym.',
   },
 
   workspaces: {
     title: 'Obszary robocze',
     all: 'Wszystkie obszary robocze',
-    none: (command) => html`Nie należysz jeszcze do żadnego obszaru roboczego. Poproś administratora o uruchomienie polecenia ${command}.`,
+    none: (command) => html`Nie należysz do żadnego obszaru roboczego. Poproś właściciela o zaproszenie albo administratora serwera o uruchomienie polecenia ${command}.`,
   },
 
   workspace: {
@@ -239,7 +312,6 @@ export const pl: Texts = {
     autoApproveIs: (on) => `Automatyczne zatwierdzanie: ${on ? 'włączone' : 'wyłączone'}`,
 
     members: 'Członkowie',
-    addPeople: (command) => html`Nowe osoby dodasz poleceniem ${command}.`,
     id: 'ID obszaru roboczego:',
   },
 
@@ -359,7 +431,7 @@ export const pl: Texts = {
     requestExpired: 'Prośba wygasła',
     requestExpiredHelp: 'Ta prośba o dostęp wygasła. Rozpocznij łączenie od nowa w swojej aplikacji AI.',
     noWorkspace: 'Brak obszaru roboczego',
-    noWorkspaceHelp: 'Nie należysz jeszcze do żadnego obszaru roboczego.',
+    noWorkspaceHelp: 'Nie należysz do żadnego obszaru roboczego.',
     noContinue: 'Nie można kontynuować',
 
     notSaved: 'Nie zapisano',

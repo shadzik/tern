@@ -7,6 +7,7 @@ import { crc32 } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { zip, zipSize, type ZipEntry } from '../src/account/zip.js';
 import type { Letter } from '../src/mail.js';
+import { invite } from '../src/people.js';
 import { createUser, createWorkspace, setMembership } from '../src/repo.js';
 import { DAY, IG_A, PASSWORD, sleep, startTern, tmpDir } from './support.js';
 
@@ -111,11 +112,11 @@ describe('the account page', () => {
     const t = await open();
     t.db.run("UPDATE users SET name = '<i>Mia</i>' WHERE id = ?", t.member.id);
     const cookie = await t.login(MEMBER);
-    expect((await t.open('/app', cookie)).html).toContain(`>${MEMBER}</a>`);
+    expect((await t.open('/app', cookie)).html).toContain(`>${MEMBER}</span><a href="/account">Account</a>`);
     expect((await t.get('/account')).headers.get('location')).toBe('/login?next=%2Faccount');
     for (const [lang, words] of [['en', ['Your account', 'Download ZIP file', 'member']], ['de', ['Dein Konto', 'ZIP-Datei herunterladen', 'Mitglied']], ['pl', ['Twoje konto', 'Pobierz plik ZIP', 'członek']]] as const) {
       const body = await (await t.get('/account', cookie, { 'accept-language': lang })).text();
-      for (const w of [...words, '&lt;i&gt;Mia&lt;/i&gt;', `href="/app/w/${t.a}"`, 'href="/account" title=']) expect(body, `${lang}: ${w}`).toContain(w);
+      for (const w of [...words, '&lt;i&gt;Mia&lt;/i&gt;', `href="/app/w/${t.a}"`, '<a href="/account"']) expect(body, `${lang}: ${w}`).toContain(w);
       expect(body).not.toContain('Brand B');
       expect(body).not.toContain('undefined');
       expect(await (await t.get('/account/delete', cookie, { 'accept-language': lang })).text()).not.toContain('undefined');
@@ -135,6 +136,7 @@ describe('taking the data along', () => {
     t.db.run("INSERT INTO channels (workspace_id, network, external_id, connection_id, name, handle, token_enc, followers, updated_at) VALUES (?, 'youtube', 'UC1', 'c', 'Tennis', '@tennis', 'secret-channel', 12, 1)", t.a);
     t.app(t.owner.id, t.a);
     t.app(t.member.id, t.a, 'App of the member');
+    invite(t.db, t.a, t.owner.id, 'guest@example.test', 'member');
     t.app(t.owner.id, t.a, 'Disconnected app');
     t.db.run("UPDATE oauth_tokens SET revoked_at = 1 WHERE client_id IN (SELECT client_id FROM oauth_clients WHERE data LIKE '%Disconnected%')");
 
@@ -155,7 +157,9 @@ describe('taking the data along', () => {
     expect(data.aiApps).toHaveLength(1);
     expect(data.activity.map((e: any) => e.action)).toEqual(expect.arrayContaining(['plan.submit', 'plan.approve', 'web.login', 'account.export']));
     const [a, b] = data.workspaces;
-    expect(a).toMatchObject({ name: 'Brand A', role: 'owner', contains: 'everything', members: [{ email: MEMBER }, { email: 'owner@example.test' }] });
+    expect(a).toMatchObject({ name: 'Brand A', role: 'owner', contains: 'everything', members: [{ email: 'owner@example.test' }, { email: MEMBER }], invitations: [{ email: 'guest@example.test', role: 'member', invitedBy: 'owner@example.test' }] });
+    // Whom the owners invited is none of the other members' business.
+    expect((await t.exported(await t.login(MEMBER))).text).not.toContain('guest@example.test');
     expect(a.posts).toMatchObject([{ status: 'approved', network: 'meta_ig', createdBy: 'owner@example.test', content: [{ args: { caption: 'Grüße aus Łódź', mediaId: photo.id } }] }]);
     expect(a.media.map((m: any) => [m.id, m.file, m.uploadedBy])).toEqual([
       [photo.id, 'media/Brand A/a.jpg', 'owner@example.test'],

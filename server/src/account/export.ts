@@ -4,6 +4,7 @@ import type { AppContext } from '../context.js';
 import type { Row } from '../db.js';
 import { getUserById, listConnections, listIgAccounts, listMembers, listMemberships, type MembershipView } from '../repo.js';
 import { listChannels, listNetworkConnections } from '../networks/store.js';
+import { listInvitations } from '../people.js';
 import { zip, zipSize, type ZipEntry } from './zip.js';
 
 const iso = (ms: unknown): string | null => (typeof ms === 'number' ? new Date(ms).toISOString() : null);
@@ -111,7 +112,7 @@ export function prepareExport(ctx: AppContext, userId: string): { fileName: stri
       name: w.name,
       role: w.role,
       contains: all ? 'everything' : 'only what you added yourself',
-      ...(all ? { autoApprove: w.autoApprove, members: members.map(({ email, name, role }) => ({ email, name, role })) } : {}),
+      ...(all ? { autoApprove: w.autoApprove, members: members.map(({ email, name, role }) => ({ email, name, role })), invitations: listInvitations(db, w.id).map((i) => ({ email: i.email, role: i.role, invitedBy: i.invitedBy, invitedAt: iso(i.createdAt) })) } : {}),
       connections: connections.map(({ id: _, ...c }) => c),
       posts,
       media,

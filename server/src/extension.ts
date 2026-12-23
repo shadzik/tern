@@ -4,6 +4,7 @@ import type { AuditEvent } from './db.js';
 import type { TernOAuthProvider } from './oauth/provider.js';
 import type { Plan, PlanService } from './plans/service.js';
 import type { User } from './repo.js';
+import type { Raw } from './web/html.js';
 import type { Lang } from './web/i18n/index.js';
 
 /** A link in the header of every page, for people who are signed in. */
@@ -34,6 +35,8 @@ export interface Extension {
   migrations?: readonly string[];
   /** Where people can create an account themselves. The sign-in page links to it and adds `?next=`, the page to open afterwards. */
   signUpUrl?: string;
+  /** What people agree to when they create an account, such as a link to the terms. Shown on Tern's own page for people who were invited. */
+  signUpNote?(lang: Lang, ctx: AppContext): Raw | undefined;
   /** Adds pages. They come before Tern's own, so they can also replace one or stand in front of it. */
   web?(router: Router, parts: { ctx: AppContext; plans: PlanService; oauth: TernOAuthProvider }): void;
   /** Links for the header. If it fails, the page is shown without them. */
@@ -67,6 +70,11 @@ export class Extensions {
     this.signUpUrl = list.find((e) => e.signUpUrl)?.signUpUrl;
     this.checkTools = list.some((e) => e.beforeTool);
     this.hearEvents = list.some((e) => e.onEvent);
+  }
+
+  /** If one fails, so does the page: nobody should create an account without seeing what they agree to. */
+  signUpNote(lang: Lang): Raw | undefined {
+    return this.list.map((e) => e.signUpNote?.(lang, this.ctx())).find((note) => note !== undefined);
   }
 
   menu(who: { user: User; lang: Lang }): MenuItem[] {

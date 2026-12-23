@@ -2,6 +2,7 @@ import type { AppContext } from '../context.js';
 import { sha256Hex } from '../crypto.js';
 import type { Db } from '../db.js';
 import type { ProviderId } from '../networks/types.js';
+import { loginsBy } from '../people.js';
 import { listMembers, listMemberships, setMembership, type MembershipView, type User } from '../repo.js';
 
 /** What happens to one of the person's workspaces when their account is deleted. */
@@ -39,15 +40,7 @@ export function whatHappens(db: Db, userId: string): Leaving[] {
       fate: others.length === 0 ? 'delete' : stays ? 'keep' : 'choose',
       posts: count("plans WHERE workspace_id = ? AND status IN ('approved', 'pending_approval')", w.id),
       media: count("media WHERE workspace_id = ? AND status = 'ready'", w.id),
-      logins: db
-        .all<{ network: ProviderId }>(
-          `SELECT DISTINCT network FROM (
-             SELECT 'meta_ig' AS network, workspace_id, connected_by FROM meta_connections UNION ALL SELECT network, workspace_id, connected_by FROM connections
-           ) WHERE workspace_id = ? AND connected_by = ? ORDER BY network`,
-          w.id,
-          userId,
-        )
-        .map((c) => c.network),
+      logins: loginsBy(db, w.id, userId),
     };
   });
 }
@@ -96,6 +89,8 @@ export async function deleteAccount(ctx: AppContext, userId: string, choices: Re
     db.run('DELETE FROM connections WHERE connected_by = ?', userId);
     // What they did, and what others did to their account.
     db.run("DELETE FROM audit_log WHERE user_id = ? OR json_extract(detail, '$.userId') = ?", userId, userId);
+    // Invitations to their address, whoever sent them.
+    db.run('DELETE FROM invitations WHERE email = (SELECT email FROM users WHERE id = ?)', userId);
     // Sessions, tokens and memberships go with the user; posts and files in the workspaces that stay forget who made them.
     if (db.run('DELETE FROM users WHERE id = ?', userId).changes !== 1) throw new Error(`No user ${userId}`);
     db.audit(null, null, 'account.delete', { userId, workspaceIds: deleted });

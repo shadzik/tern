@@ -166,7 +166,7 @@ export function getRole(db: Db, workspaceId: string, userId: string): Role | und
 export function listMembers(db: Db, workspaceId: string): Array<User & { role: Role }> {
   return db.all<User & { role: Role }>(
     `SELECT u.id, u.email, u.name, m.role FROM memberships m JOIN users u ON u.id = m.user_id
-     WHERE m.workspace_id = ? ORDER BY m.role, u.email`,
+     WHERE m.workspace_id = ? ORDER BY m.role DESC, u.email`,
     workspaceId,
   );
 }

@@ -36,6 +36,7 @@ export {
   type User,
   type Workspace,
 } from './repo.js';
+export { acceptInvitation, changeRole, invitationOf, leaveWorkspace, listInvitations, removePerson, withdrawInvitationsBy, PeopleError, type Invitation } from './people.js';
 export { listChannels, listNetworkConnections, loginEndsAt } from './networks/store.js';
 export { LABELS, type ProviderId } from './networks/types.js';
 

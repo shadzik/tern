@@ -6,6 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { createMcpServer } from '../src/mcp/tools.js';
+import { invitationToken, invite } from '../src/people.js';
 import { getUserByEmail, markConnectionStatus } from '../src/repo.js';
 import { assetFiles, reportLogo } from '../src/web/brand.js';
 import { Raw, esc, raw } from '../src/web/html.js';
@@ -170,10 +171,13 @@ describe('languages', () => {
     expect(changeId).toMatch(/^chg_/);
     markConnectionStatus(t.ctx.db, `conn_${IG_B}`, 'needs_reconnect', 'zzz');
     const member = await t.login('member@example.test');
+    const invitation = `/invitation?token=${invitationToken(t.ctx, invite(t.ctx.db, t.a, t.owner.id, 'new@example.test', 'member'))}`;
     const pages: Array<[string, string]> = [
       ['/login', ''], ['/password', ''], [reset, ''], ['/password/new', ''], ['/app?all=1', owner], [`/app/w/${t.a}`, owner], [`/app/w/${t.a}`, member], [`/app/w/${t.b}`, owner],
       [`/app/plans/${waiting}`, owner], [`/app/plans/${late}`, owner], [`/app/plans/${failed}`, owner], [`/app/plans/${waiting}`, member],
       [`/app/changes/${changeId}`, owner], ['/app/plans/none', owner], ['/app/w/none', owner], ['/app/changes/none', owner],
+      [`/app/w/${t.a}/people`, owner], [`/app/w/${t.a}/people`, member], [`/app/w/${t.a}/people/${t.member.id}`, owner], [`/app/w/${t.a}/people/${t.member.id}`, member], [`/app/w/${t.a}/people/${t.owner.id}`, owner], [`/app/w/${t.a}/people/none`, owner],
+      [invitation, ''], [invitation, owner], ['/invitation', ''],
       ['/account', owner], ['/account/delete', owner], ['/account/delete', member], ['/account/deleted', ''],
       ['/oauth/consent?req=none', owner], ['/connect/meta/callback', owner], ['/nothing-here', owner],
       ...Object.keys(translation('en').t.done).map((msg): [string, string] => [`/app/w/${t.a}?msg=${msg}`, owner]),

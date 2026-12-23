@@ -50,6 +50,7 @@ export const en = {
   },
 
   account: {
+    menu: 'Account',
     title: 'Your account',
     details: 'Details',
     name: 'Name',
@@ -101,6 +102,71 @@ export const en = {
     mail: {
       subject: 'Your Tern account is deleted',
       paragraphs: ['Your account and everything that belonged only to you have been deleted. There is nothing left to do.', 'If this was not you, contact the people who run this service.'],
+    },
+  },
+
+  people: {
+    title: 'People',
+    manage: 'Invite and manage',
+    inWorkspace: 'In this workspace',
+    you: 'you',
+    change: 'Change',
+    changeName: (email: string) => `Change ${email}`,
+    back: 'Back to the people',
+    ownersOnly: 'Only owners can invite and manage people.',
+    noPerson: 'This person is not in the workspace.',
+
+    inviteTitle: 'Invite someone',
+    role: 'Role',
+    roles: 'Members plan posts. Owners also approve posts, connect accounts, manage ads and websites, and decide who is in the workspace.',
+    send: 'Send invitation',
+    addTitle: 'Add someone',
+    add: (command: Raw) => html`Tern needs a mail server to send invitations. Without one, the server admin adds people with ${command}.`,
+    problem: {
+      badEmail: 'Enter a complete email address, such as name@example.com.',
+      already: 'This person is already in the workspace.',
+      tooMany: 'Too many invitations. Try again later.',
+    },
+
+    openTitle: 'Open invitations',
+    until: (day: string) => `the link works until ${day}`,
+    notSent: 'email not sent',
+    again: 'Send again',
+    againName: (email: string) => `Send the invitation to ${email} again`,
+    withdraw: 'Withdraw',
+    withdrawName: (email: string) => `Withdraw the invitation to ${email}`,
+
+    roleIs: (role: string) => `Role: ${role}`,
+    makeOwner: 'Make owner',
+    makeMember: 'Make member',
+    stepDown: 'Give up ownership',
+    lastOwner: 'A workspace needs at least one owner. Make someone else an owner first.',
+    removeTitle: 'Remove from the workspace',
+    removeText: 'This person loses access at once, also through AI apps such as Claude. The posts and files that they added stay.',
+    theirLogins: (names: string) => `The logins that they made stay connected: ${names}. Owners can disconnect them on the workspace page.`,
+    remove: 'Remove',
+    leave: 'Leave workspace',
+    leaveText: 'You lose access at once, also through AI apps such as Claude. The posts and files that you added stay.',
+    busy: 'A post is being published right now. Try again in a few minutes.',
+  },
+
+  invitation: {
+    title: 'You are invited',
+    text: (who: Raw, workspace: Raw) => html`${who} invites you to the workspace ${workspace}.`,
+    join: 'Join workspace',
+    haveAccount: (email: Raw) => html`You already have an account for ${email}.`,
+    signIn: 'Sign in to join',
+    password: 'Choose a password',
+    create: 'Create account and join',
+    other: (email: Raw, current: Raw) => html`This invitation is for ${email}, but you are signed in as ${current}.`,
+    signOut: 'Sign out and continue',
+    oldTitle: 'This invitation no longer works',
+    old: 'It has expired or was withdrawn. Ask the person who invited you for a new one.',
+    mail: {
+      subject: 'You are invited to a workspace on Tern',
+      text: (who: string, workspace: string | null) => `${who} invites you to ${workspace ? `the workspace "${workspace}"` : 'a workspace'} on Tern. That is where you plan social media posts together.`,
+      button: 'View invitation',
+      after: ['The link works for 7 days, and only for this email address. If you do not know the sender, ignore this email.'],
     },
   },
 
@@ -176,12 +242,19 @@ export const en = {
     change_confirmed: 'Change confirmed.',
     change_rejected: 'Change rejected. The schedule stays as it was.',
     revoked: 'Access revoked.',
+    invited: 'The invitation is on its way.',
+    invite_failed: 'The email could not be sent. Check the address, or send it again later.',
+    invite_withdrawn: 'Invitation withdrawn. The link no longer works.',
+    role_changed: 'Role changed.',
+    person_removed: 'Removed from the workspace.',
+    left: 'You have left the workspace.',
+    joined: 'You are in. Welcome to the workspace.',
   },
 
   workspaces: {
     title: 'Workspaces',
     all: 'All workspaces',
-    none: (command: Raw) => html`You are not in any workspace yet. Ask the admin to run ${command}.`,
+    none: (command: Raw) => html`You are not in any workspace. Ask an owner to invite you, or the server admin to run ${command}.`,
   },
 
   workspace: {
@@ -238,7 +311,6 @@ export const en = {
     autoApproveIs: (on: boolean) => `Auto-approve: ${on ? 'on' : 'off'}`,
 
     members: 'Members',
-    addPeople: (command: Raw) => html`Add people with ${command}.`,
     id: 'Workspace id:',
   },
 
@@ -357,7 +429,7 @@ export const en = {
     requestExpired: 'Request expired',
     requestExpiredHelp: 'This sign-in request expired. Start the connection again from your AI app.',
     noWorkspace: 'No workspace',
-    noWorkspaceHelp: 'You are not a member of any workspace yet.',
+    noWorkspaceHelp: 'You are not a member of any workspace.',
     noContinue: 'Could not continue',
 
     notSaved: 'Could not save',

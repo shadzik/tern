@@ -12,7 +12,7 @@ a{color:var(--sea);text-underline-offset:3px}a:hover{color:var(--sea-dark)}
 header{background:var(--ink);color:#fff}
 header .bar{max-width:1120px;margin:0 auto;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px}
 header form{margin:0}header .who{display:flex;gap:14px;align-items:center;min-width:0;font-size:14px;color:#c3d0d9}
-header .who a{color:inherit;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .who a:hover,header .who a[aria-current]{color:#fff;text-decoration:underline}
+header .who .me{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .who a{color:#fff;font-weight:600;text-decoration:none}header .who a:hover,header .who a[aria-current]{text-decoration:underline}
 header button{background:transparent;border-color:#51636f;color:#fff;padding:5px 13px;font-size:14px}header button:hover{background:#24343f;border-color:#7f95a4}
 .menu{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 auto 0 10px;font-size:15px}.menu a{color:#c3d0d9;text-decoration:none}.menu a:hover,.menu a[aria-current]{color:#fff;text-decoration:underline}
 footer{width:100%;max-width:1120px;margin:auto auto 0;padding:0 24px 28px}.languages{display:flex;gap:18px;font-size:14px}.languages strong{color:var(--ink)}.languages a{color:var(--muted)}.split .languages{margin-top:28px}
@@ -26,7 +26,7 @@ p{margin:0 0 12px}.card>:last-child,.flash>:last-child{margin-bottom:0}
 aside h2{font-size:16px;margin:26px 0 10px}aside .card{padding:16px}aside table{font-size:15px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:0 0 14px}
 .muted{color:var(--muted)}.small{font-size:14px}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
-.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.spacer{flex:1}.row form{margin:0}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.spacer{flex:1}.row form{margin:0}.row.end{justify-content:flex-end;flex-wrap:nowrap;gap:8px}td.fit{width:1%;white-space:nowrap}td:first-child:last-child{text-align:left}
 button,.btn{display:inline-block;font:inherit;font-weight:600;line-height:1.4;white-space:nowrap;padding:9px 18px;border-radius:9px;border:1px solid var(--sea);background:var(--sea);color:#fff;text-decoration:none;cursor:pointer;transition:background-color .15s,border-color .15s}
 button:hover,.btn:hover{background:var(--sea-dark);border-color:var(--sea-dark);color:#fff}
 button.secondary,.btn.secondary{background:var(--card);border-color:#b9c8d2;color:var(--ink)}button.secondary:hover,.btn.secondary:hover{background:var(--bg);border-color:#8fa4b1;color:var(--ink)}
@@ -63,7 +63,7 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 8px 
 .split main{max-width:440px;margin:auto;padding:40px 32px}.split main h1{margin-bottom:8px}.split main button{width:100%;margin:22px 0 18px;padding:11px 18px}
 @media (prefers-reduced-motion:no-preference){.bird{animation:glide 1.4s cubic-bezier(.2,.7,.2,1) both}@keyframes glide{from{transform:translate(-60px,18px)}}}
 @media (max-width:900px){.columns{grid-template-columns:minmax(0,1fr);gap:8px}aside h2:first-child{margin-top:26px}}
-@media (max-width:760px){main{padding:24px 16px 48px}header .bar{padding:12px 16px}header .bar.two{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 16px}.two .who{justify-content:flex-end}.two .menu{order:1;grid-column:1/-1;margin:0}h1{font-size:25px}.review{grid-template-columns:minmax(0,1fr)}.media img,.media video{max-height:440px}
+@media (max-width:760px){header .who .me{display:none}.row.end{flex-direction:column;align-items:stretch}.row.end button{width:100%}main{padding:24px 16px 48px}header .bar{padding:12px 16px}header .bar.two{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 16px}.two .who{justify-content:flex-end}.two .menu{order:1;grid-column:1/-1;margin:0}h1{font-size:25px}.review{grid-template-columns:minmax(0,1fr)}.media img,.media video{max-height:440px}
 .split{grid-template-columns:minmax(0,1fr);grid-template-rows:240px auto}.sea{padding:22px 20px}.sea p{font-size:22px;max-width:12ch}.sea .art{left:auto;right:-44px;top:18px;width:320px}.split main{margin:0 auto;width:100%;padding:28px 20px 40px}
 .posts li{grid-template-columns:44px minmax(0,1fr);gap:12px;padding:12px}.thumb{width:44px;height:55px;align-self:start;margin-top:3px}.posts .end{grid-column:2}.start{grid-template-columns:minmax(0,1fr);gap:18px;padding:24px 20px}.card{padding:18px 16px}.center .card{padding:24px 20px}}
 `;
@@ -100,7 +100,7 @@ export function layout(o: LayoutOptions): string {
       ? html`<body><div class="split"><div class="sea">${signInArt()}<div>${logo(44, 'dark')}</div><p>${t.tagline}</p></div>${main}</div></body>`
       : html`<body class="${o.look === 'center' ? 'center' : ''}"><header><div class="bar${menu ? ' two' : ''}"><a class="brand" href="/app">${logo(34, 'dark')}</a>${menu}
 ${o.userEmail
-    ? html`<div class="who"><a href="/account" title="${t.account.title}"${path === '/account' ? raw(' aria-current="page"') : ''}>${o.userEmail}</a><form method="post" action="/logout"><input type="hidden" name="_csrf" value="${o.csrf}"><button type="submit">${t.signOut}</button></form></div>`
+    ? html`<div class="who"><span class="me">${o.userEmail}</span><a href="/account"${path === '/account' ? raw(' aria-current="page"') : ''}>${t.account.menu}</a><form method="post" action="/logout"><input type="hidden" name="_csrf" value="${o.csrf}"><button type="submit">${t.signOut}</button></form></div>`
     : ''}</div></header>${main}<footer>${languages}</footer></body>`;
   return html`<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

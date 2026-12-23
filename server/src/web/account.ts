@@ -42,7 +42,7 @@ export function accountPages(r: Router, ctx: AppContext): void {
           ${s.user.name ? html`<dt>${t.name}</dt><dd>${s.user.name}</dd>` : ''}
           <dt>${t.since}</dt><dd>${day(since)}</dd></dl></div>
         ${workspaces.length > 0
-          ? html`<h2>${t.workspaces}</h2><div class="card"><table>${workspaces.map((w) => html`<tr><td><a href="/app/w/${w.id}">${w.name}</a></td><td class="muted small">${all.role[w.role]}</td></tr>`)}</table></div>`
+          ? html`<h2>${t.workspaces}</h2><div class="card"><table>${workspaces.map((w) => html`<tr><td><a href="/app/w/${w.id}">${w.name}</a></td><td class="fit muted small">${all.role[w.role]}</td></tr>`)}</table></div>`
           : ''}
       </aside></div>`,
     );

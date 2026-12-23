@@ -254,6 +254,21 @@ const MIGRATIONS: string[] = [
   `
   CREATE TABLE deleted_media (id TEXT PRIMARY KEY, deleted_at INTEGER NOT NULL);
   `,
+  // v5: invitations to a workspace. The link in the email is signed, so nothing here lets anyone in.
+  `
+  CREATE TABLE invitations (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+    invited_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    failed INTEGER NOT NULL DEFAULT 0,
+    accepted_at INTEGER,
+    UNIQUE (workspace_id, email)
+  );
+  `,
 ];
 
 /**

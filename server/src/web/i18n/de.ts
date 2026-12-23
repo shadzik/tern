@@ -51,6 +51,7 @@ export const de: Texts = {
   },
 
   account: {
+    menu: 'Konto',
     title: 'Dein Konto',
     details: 'Angaben',
     name: 'Name',
@@ -102,6 +103,71 @@ export const de: Texts = {
     mail: {
       subject: 'Dein Tern-Konto ist gelöscht',
       paragraphs: ['Dein Konto und alles, was nur dir gehört hat, wurde gelöscht. Du musst nichts weiter tun.', 'Wenn du das nicht warst, wende dich an die Betreiber dieses Dienstes.'],
+    },
+  },
+
+  people: {
+    title: 'Personen',
+    manage: 'Einladen und verwalten',
+    inWorkspace: 'In diesem Workspace',
+    you: 'du',
+    change: 'Ändern',
+    changeName: (email) => `${email} ändern`,
+    back: 'Zurück zu den Personen',
+    ownersOnly: 'Nur Inhaber können Personen einladen und verwalten.',
+    noPerson: 'Diese Person ist nicht im Workspace.',
+
+    inviteTitle: 'Jemanden einladen',
+    role: 'Rolle',
+    roles: 'Mitglieder planen Beiträge. Inhaber geben außerdem Beiträge frei, verbinden Konten, verwalten Anzeigen und Websites und entscheiden, wer im Workspace ist.',
+    send: 'Einladung senden',
+    addTitle: 'Jemanden hinzufügen',
+    add: (command) => html`Für Einladungen braucht Tern einen Mailserver. Ohne ihn fügt der Admin des Servers Personen mit ${command} hinzu.`,
+    problem: {
+      badEmail: 'Gib eine vollständige E-Mail-Adresse ein, zum Beispiel name@example.com.',
+      already: 'Diese Person ist schon im Workspace.',
+      tooMany: 'Zu viele Einladungen. Versuche es später noch einmal.',
+    },
+
+    openTitle: 'Offene Einladungen',
+    until: (day) => `der Link gilt bis ${day}`,
+    notSent: 'E-Mail nicht gesendet',
+    again: 'Erneut senden',
+    againName: (email) => `Einladung an ${email} erneut senden`,
+    withdraw: 'Zurückziehen',
+    withdrawName: (email) => `Einladung an ${email} zurückziehen`,
+
+    roleIs: (role) => `Rolle: ${role}`,
+    makeOwner: 'Zum Inhaber machen',
+    makeMember: 'Zum Mitglied machen',
+    stepDown: 'Inhaberschaft abgeben',
+    lastOwner: 'Ein Workspace braucht mindestens einen Inhaber. Mache zuerst jemand anderen zum Inhaber.',
+    removeTitle: 'Aus dem Workspace entfernen',
+    removeText: 'Diese Person verliert sofort den Zugriff, auch über KI-Apps wie Claude. Die Beiträge und Dateien, die sie hinzugefügt hat, bleiben.',
+    theirLogins: (names) => `Die Anmeldungen dieser Person bleiben verbunden: ${names}. Inhaber können sie auf der Seite des Workspace trennen.`,
+    remove: 'Entfernen',
+    leave: 'Workspace verlassen',
+    leaveText: 'Du verlierst sofort den Zugriff, auch über KI-Apps wie Claude. Die Beiträge und Dateien, die du hinzugefügt hast, bleiben.',
+    busy: 'Gerade wird ein Beitrag veröffentlicht. Versuche es in ein paar Minuten noch einmal.',
+  },
+
+  invitation: {
+    title: 'Du bist eingeladen',
+    text: (who, workspace) => html`${who} lädt dich in den Workspace ${workspace} ein.`,
+    join: 'Workspace beitreten',
+    haveAccount: (email) => html`Für ${email} gibt es schon ein Konto.`,
+    signIn: 'Anmelden und beitreten',
+    password: 'Passwort festlegen',
+    create: 'Konto erstellen und beitreten',
+    other: (email, current) => html`Diese Einladung ist für ${email}, aber du bist als ${current} angemeldet.`,
+    signOut: 'Abmelden und fortfahren',
+    oldTitle: 'Diese Einladung gilt nicht mehr',
+    old: 'Sie ist abgelaufen oder wurde zurückgezogen. Bitte die Person, die dich eingeladen hat, um eine neue.',
+    mail: {
+      subject: 'Du bist in einen Workspace bei Tern eingeladen',
+      text: (who, workspace) => `${who} lädt dich in ${workspace ? `den Workspace „${workspace}“` : 'einen Workspace'} bei Tern ein. Dort plant ihr gemeinsam Beiträge für soziale Netzwerke.`,
+      button: 'Einladung ansehen',
+      after: ['Der Link gilt 7 Tage und nur für diese E-Mail-Adresse. Wenn du den Absender nicht kennst, ignoriere diese E-Mail.'],
     },
   },
 
@@ -176,12 +242,19 @@ export const de: Texts = {
     change_confirmed: 'Änderung bestätigt.',
     change_rejected: 'Änderung abgelehnt. Der Termin bleibt, wie er war.',
     revoked: 'Zugriff widerrufen.',
+    invited: 'Die Einladung ist unterwegs.',
+    invite_failed: 'Die E-Mail konnte nicht gesendet werden. Prüfe die Adresse oder sende sie später noch einmal.',
+    invite_withdrawn: 'Einladung zurückgezogen. Der Link funktioniert nicht mehr.',
+    role_changed: 'Rolle geändert.',
+    person_removed: 'Aus dem Workspace entfernt.',
+    left: 'Du hast den Workspace verlassen.',
+    joined: 'Du bist dabei. Willkommen im Workspace.',
   },
 
   workspaces: {
     title: 'Workspaces',
     all: 'Alle Workspaces',
-    none: (command) => html`Du bist noch in keinem Workspace. Bitte den Admin, ${command} auszuführen.`,
+    none: (command) => html`Du bist in keinem Workspace. Lass dich von einem Inhaber einladen oder bitte den Admin des Servers, ${command} auszuführen.`,
   },
 
   workspace: {
@@ -238,7 +311,6 @@ export const de: Texts = {
     autoApproveIs: (on) => `Automatische Freigabe: ${on ? 'an' : 'aus'}`,
 
     members: 'Mitglieder',
-    addPeople: (command) => html`Neue Mitglieder fügst du mit ${command} hinzu.`,
     id: 'Workspace-ID:',
   },
 
@@ -358,7 +430,7 @@ export const de: Texts = {
     requestExpired: 'Anfrage abgelaufen',
     requestExpiredHelp: 'Diese Anmeldeanfrage ist abgelaufen. Starte die Verbindung in deiner KI-App neu.',
     noWorkspace: 'Kein Workspace',
-    noWorkspaceHelp: 'Du bist noch in keinem Workspace Mitglied.',
+    noWorkspaceHelp: 'Du bist in keinem Workspace Mitglied.',
     noContinue: 'Es geht nicht weiter',
 
     notSaved: 'Nicht gespeichert',
