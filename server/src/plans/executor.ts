@@ -266,6 +266,7 @@ export class Scheduler {
     this.timer = undefined;
     await this.executor.waitAll();
     await Promise.allSettled([...this.ticks]);
+    await this.ctx.notices.stop();
   }
 
   /** Publishes what is due. Resolves when everything it started is finished; ticks may overlap. */
@@ -284,6 +285,8 @@ export class Scheduler {
       this.lastCleanup = Date.now();
       await this.cleanup();
     }
+    // Not waited for: a mail server can take minutes.
+    void this.ctx.notices.send();
     await Promise.all(runs);
   }
 
@@ -346,6 +349,7 @@ export class Scheduler {
     // The activity log stays, but where somebody signed in from only matters while it can still explain a break-in.
     db.run("UPDATE audit_log SET detail = json_remove(detail, '$.ip') WHERE created_at < ? AND json_extract(detail, '$.ip') IS NOT NULL", now - KEEP_IP_DAYS * 86_400_000);
     forgetYouTube(db);
+    this.ctx.notices.remindOfEnds();
     await this.ctx.media.cleanupStale();
     await this.ctx.media.removeDeleted();
     await withdrawGoogle(this.ctx);

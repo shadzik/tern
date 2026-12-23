@@ -249,6 +249,7 @@ describe('deleting an account', () => {
     t.db.run('UPDATE media SET workspace_id = ?, created_by = ? WHERE id = ?', ws, solo.id, photo.id);
     t.db.run('UPDATE plans SET workspace_id = ?, created_by = ?, approved_by = ? WHERE id = ?', ws, solo.id, solo.id, waiting);
     t.db.run('UPDATE audit_log SET workspace_id = ?, user_id = ?', ws, solo.id);
+    expect(t.db.run('UPDATE notices SET workspace_id = ?, user_id = ?', ws, solo.id).changes).toBe(1);
     t.db.run("INSERT INTO plan_changes (id, plan_id, kind, status, created_by, created_at) VALUES ('pc', ?, 'cancel', 'pending', ?, 1)", waiting, solo.id);
     t.db.run("INSERT INTO connections (id, workspace_id, network, external_id, name, token_enc, connected_by, created_at, updated_at) VALUES ('sc', ?, 'x', '1', 'solo on x', 'x', ?, 1, 1)", ws, solo.id);
     t.db.run("INSERT INTO channels (workspace_id, network, external_id, connection_id, name, updated_at) VALUES (?, 'x', '1', 'sc', 'solo on x', 1)", ws);

@@ -107,6 +107,43 @@ export const de: Texts = {
     },
   },
 
+  notices: {
+    setting: {
+      title: 'E-Mails',
+      text: 'Tern sagt dir Bescheid, wenn etwas passiert, während du nicht hinsiehst.',
+      posts: 'Beiträge: einer wartet auf deine Freigabe, wurde abgelehnt oder konnte nicht erscheinen',
+      logins: 'Anmeldungen bei Netzwerken: eine funktioniert nicht mehr oder läuft bald ab',
+      save: 'Speichern',
+    },
+    why: (url) => `Du bekommst diese E-Mail, weil du in diesem Workspace bist. Hier wählst du aus, welche E-Mails du möchtest: ${url}`,
+    more: (n) => `und ${n} weitere`,
+    approve: {
+      subject: (n) => (n === 1 ? 'Ein Beitrag wartet auf deine Freigabe' : `${n} Beiträge warten auf deine Freigabe`),
+      text: (workspace) => `Im Workspace „${workspace}“. Es passiert nichts, bevor du entschieden hast.`,
+      button: 'Ansehen',
+    },
+    failed: {
+      subject: (n) => (n === 1 ? 'Ein Beitrag ist nicht erschienen' : `${n} Beiträge sind nicht erschienen`),
+      text: (workspace) => `Im Workspace „${workspace}“. Tern versucht es nicht von selbst noch einmal, damit nichts doppelt erscheint.`,
+      button: 'Details ansehen',
+    },
+    rejected: {
+      subject: (n) => (n === 1 ? 'Dein Beitrag wurde abgelehnt' : `${n} deiner Beiträge wurden abgelehnt`),
+      text: (workspace) => `Ein Inhaber des Workspace „${workspace}“ hat sich gegen die Veröffentlichung entschieden.`,
+      button: 'Details ansehen',
+    },
+    logins: {
+      subject: (n) => `${n} Anmeldungen brauchen deine Aufmerksamkeit`,
+      broken: (network) => `${network} muss neu verbunden werden`,
+      ending: (network) => `Deine Anmeldung bei ${network} läuft bald ab`,
+      text: (workspace) => `Im Workspace „${workspace}“. Ohne funktionierende Anmeldung kann Tern dort nichts lesen und nichts veröffentlichen.`,
+      button: 'Workspace öffnen',
+    },
+    ends: (day) => `Diese Anmeldung läuft am ${day} ab. Verbinde sie vorher neu, dann gibt es keine Unterbrechung.`,
+    toMove: (when) => `Er soll verschoben werden auf: ${when}.`,
+    toCancel: 'Er soll abgesagt werden.',
+  },
+
   twoFactor: {
     title: 'Zwei-Faktor-Anmeldung',
     text: 'Nach dem Passwort fragt Tern zusätzlich nach einem Code aus einer App auf deinem Handy. Wer dein Passwort herausfindet, kommt damit trotzdem nicht hinein.',

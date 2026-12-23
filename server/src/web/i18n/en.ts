@@ -106,6 +106,43 @@ export const en = {
     },
   },
 
+  notices: {
+    setting: {
+      title: 'Emails',
+      text: 'Tern tells you what happens while you are not looking.',
+      posts: 'Posts: one waits for your approval, was rejected or could not be published',
+      logins: 'Logins to networks: one stopped working or ends soon',
+      save: 'Save',
+    },
+    why: (url: string) => `You get this email because you are in this workspace. Choose here which emails you want: ${url}`,
+    more: (n: string) => `and ${n} more`,
+    approve: {
+      subject: (n: number) => (n === 1 ? 'A post is waiting for your approval' : `${n} posts are waiting for your approval`),
+      text: (workspace: string) => `In the workspace “${workspace}”. Nothing happens before you have decided.`,
+      button: 'Take a look',
+    },
+    failed: {
+      subject: (n: number) => (n === 1 ? 'A post was not published' : `${n} posts were not published`),
+      text: (workspace: string) => `In the workspace “${workspace}”. Tern does not try again by itself, so that nothing appears twice.`,
+      button: 'See the details',
+    },
+    rejected: {
+      subject: (n: number) => (n === 1 ? 'Your post was rejected' : `${n} of your posts were rejected`),
+      text: (workspace: string) => `An owner of the workspace “${workspace}” decided against publishing.`,
+      button: 'See the details',
+    },
+    logins: {
+      subject: (n: number) => `${n} logins need your attention`,
+      broken: (network: string) => `${network} has to be connected again`,
+      ending: (network: string) => `Your ${network} login ends soon`,
+      text: (workspace: string) => `In the workspace “${workspace}”. Without a working login, Tern can neither read nor publish there.`,
+      button: 'Open the workspace',
+    },
+    ends: (day: string) => `This login ends on ${day}. Reconnect it before that, and nothing is interrupted.`,
+    toMove: (when: string) => `It should be moved to ${when}.`,
+    toCancel: 'It should be canceled.',
+  },
+
   twoFactor: {
     title: 'Two-factor login',
     text: 'After your password, Tern also asks for a code from an app on your phone. Someone who finds out your password still cannot get in.',

@@ -2,11 +2,12 @@ import type { Request, Response, Router } from 'express';
 import type { AppContext } from '../context.js';
 import { sha256Hex, verifyPassword } from '../crypto.js';
 import { listNetworkConnections } from '../networks/store.js';
+import { languageOf } from '../notices.js';
 import { MAX_NAME, cleanName, getWorkspace, listMembers, type Role, type User } from '../repo.js';
 import { MAX_OWNED, WorkspaceError, addWorkspace, deleteWorkspace, lossFingerprint, renameWorkspace, whatGoes } from '../workspaces.js';
 import { youtubeNote } from './disconnect.js';
 import { html, type Raw } from './html.js';
-import { tr, type Texts } from './i18n/index.js';
+import { tr, translation, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, form, page } from './page.js';
 import { nameForEmail } from './people.js';
 import { LoginLimiter, currentSession, justNow, requireCsrf, requireLogin, type WebSession } from './session.js';
@@ -14,11 +15,11 @@ import { LoginLimiter, currentSession, justNow, requireCsrf, requireLogin, type 
 type Problem = Exclude<keyof Texts['account']['problem'], 'choose'>;
 const STATUS: Record<Problem, number> = { password: 401, tooMany: 429, busy: 409, changed: 409 };
 
-/** Tells people that a workspace they were in is gone. In the language of whoever deleted it, because Tern doesn't know theirs. */
+/** Tells people that a workspace they were in is gone, in their language if Tern knows it. */
 export function tellAboutDeletion(ctx: AppContext, res: Response, name: string, people: readonly User[]): void {
-  const { t, lang } = tr(res);
-  const { subject, text } = t.workspaces.remove.mail;
   for (const p of people) {
+    const { t, lang } = translation(languageOf(ctx, p.id) ?? tr(res).lang);
+    const { subject, text } = t.workspaces.remove.mail;
     ctx.mail?.send(p.email, { lang, subject, paragraphs: text(nameForEmail(name)) }).catch((err: unknown) => ctx.log.error('email about a deleted workspace not sent', { userId: p.id, err: String(err) }));
   }
 }

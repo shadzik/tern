@@ -11,6 +11,7 @@ import { GraphClient, MetaApiError } from './meta/graph.js';
 import { ProductTypeCache } from './meta/instagram.js';
 import { MetaOAuth } from './meta/oauth.js';
 import type { ProviderId } from './networks/types.js';
+import { Notices } from './notices.js';
 import { getConnection, markConnectionStatus, type IgAccount } from './repo.js';
 
 export interface AppContext {
@@ -29,6 +30,8 @@ export interface AppContext {
   productTypes: ProductTypeCache;
   /** Sends emails. Undefined if no mail server is set up. */
   mail: Mailer | undefined;
+  /** Emails about posts and logins. */
+  notices: Notices;
   extensions: Extensions;
 }
 
@@ -62,9 +65,15 @@ export function createContext(
     productTypes: new ProductTypeCache(),
     mail: opts.mail ?? createMailer(cfg),
     extensions: new Extensions(opts.extensions ?? [], () => ctx),
-  };
+  } as AppContext;
+  ctx.notices = new Notices(ctx);
   for (const e of ctx.extensions.list) db.migrateExtension(e.name, e.migrations ?? []);
-  if (ctx.extensions.hearEvents) db.onAudit = (event) => ctx.extensions.emit(event);
+  if (ctx.mail || ctx.extensions.hearEvents) {
+    db.onAudit = (event) => {
+      ctx.notices.record(event);
+      ctx.extensions.emit(event);
+    };
+  }
   return ctx;
 }
 

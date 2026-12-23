@@ -4,6 +4,7 @@ import type { AppContext } from '../context.js';
 import type { Row } from '../db.js';
 import { getUserById, listConnections, listIgAccounts, listMembers, listMemberships, type MembershipView } from '../repo.js';
 import { listChannels, listNetworkConnections } from '../networks/store.js';
+import { emailChoice, languageOf } from '../notices.js';
 import { listInvitations } from '../people.js';
 import { twoFactorOf } from '../two-factor.js';
 import { zip, zipSize, type ZipEntry } from './zip.js';
@@ -128,6 +129,8 @@ export function prepareExport(ctx: AppContext, userId: string): { fileName: stri
     about: `Everything that Tern at ${ctx.cfg.publicBaseUrl} stores about this account. Times are in UTC.`,
     exportedAt: now.toISOString(),
     account: { ...user, createdAt: iso(db.get('SELECT created_at FROM users WHERE id = ?', userId)!['created_at']) },
+    language: languageOf(ctx, userId) ?? null,
+    emails: emailChoice(ctx, userId),
     twoFactorLogin: twoFactor ? { since: iso(twoFactor.since), backupCodesLeft: twoFactor.backupCodes } : null,
     signedIn: list('SELECT created_at, expires_at FROM web_sessions WHERE user_id = ? ORDER BY created_at', (r) => ({ since: iso(r['created_at']), until: iso(r['expires_at']) })),
     aiApps: list(

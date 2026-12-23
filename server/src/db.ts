@@ -300,6 +300,23 @@ const MIGRATIONS: string[] = [
   ALTER TABLE channels ADD COLUMN checked_at INTEGER NOT NULL DEFAULT 0;
   UPDATE channels SET checked_at = updated_at;
   `,
+  // v9: emails about posts and logins that still have to go out, and what people want to hear about, in which language.
+  `
+  CREATE TABLE notices (
+    id INTEGER PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    topic TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (user_id, workspace_id, kind, subject_id)
+  );
+  ALTER TABLE users ADD COLUMN lang TEXT;
+  ALTER TABLE users ADD COLUMN mail_posts INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE users ADD COLUMN mail_logins INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE connections ADD COLUMN reminded_for INTEGER;
+  `,
 ];
 
 /**

@@ -107,6 +107,43 @@ export const pl: Texts = {
     },
   },
 
+  notices: {
+    setting: {
+      title: 'E-maile',
+      text: 'Tern informuje Cię o tym, co dzieje się, gdy nie patrzysz.',
+      posts: 'Posty: post czeka na Twoje zatwierdzenie, został odrzucony lub nie udało się go opublikować',
+      logins: 'Logowania do sieci: logowanie przestało działać lub wkrótce wygaśnie',
+      save: 'Zapisz',
+    },
+    why: (url) => `Otrzymujesz tę wiadomość, ponieważ należysz do tego obszaru roboczego. Tutaj wybierzesz, które e-maile chcesz dostawać: ${url}`,
+    more: (n) => `i jeszcze: ${n}`,
+    approve: {
+      subject: (n) => (n === 1 ? 'Post czeka na Twoje zatwierdzenie' : `Posty czekające na Twoje zatwierdzenie: ${n}`),
+      text: (workspace) => `Obszar roboczy „${workspace}”. Nic się nie stanie, dopóki nie podejmiesz decyzji.`,
+      button: 'Zobacz',
+    },
+    failed: {
+      subject: (n) => (n === 1 ? 'Post nie został opublikowany' : `Nieopublikowane posty: ${n}`),
+      text: (workspace) => `Obszar roboczy „${workspace}”. Tern nie próbuje ponownie sam, aby nic nie ukazało się dwa razy.`,
+      button: 'Zobacz szczegóły',
+    },
+    rejected: {
+      subject: (n) => (n === 1 ? 'Twój post został odrzucony' : `Twoje odrzucone posty: ${n}`),
+      text: (workspace) => `Właściciel obszaru roboczego „${workspace}” zdecydował, że nie zostanie to opublikowane.`,
+      button: 'Zobacz szczegóły',
+    },
+    logins: {
+      subject: (n) => `Logowania wymagające uwagi: ${n}`,
+      broken: (network) => `${network}: trzeba połączyć ponownie`,
+      ending: (network) => `${network}: logowanie wkrótce wygaśnie`,
+      text: (workspace) => `Obszar roboczy „${workspace}”. Bez działającego logowania Tern nie może tam niczego odczytać ani opublikować.`,
+      button: 'Otwórz obszar roboczy',
+    },
+    ends: (day) => `To logowanie wygasa ${day}. Połącz je wcześniej ponownie, a nic nie zostanie przerwane.`,
+    toMove: (when) => `Ma zostać przeniesiony na: ${when}.`,
+    toCancel: 'Ma zostać anulowany.',
+  },
+
   twoFactor: {
     title: 'Logowanie dwuetapowe',
     text: 'Po haśle Tern poprosi jeszcze o kod z aplikacji w Twoim telefonie. Ktoś, kto pozna Twoje hasło, i tak się nie zaloguje.',

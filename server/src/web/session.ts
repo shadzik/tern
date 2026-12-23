@@ -49,13 +49,16 @@ export function sessionMiddleware(ctx: AppContext) {
     const token = parseCookies(req.headers.cookie)[cookieName(ctx)];
     if (token) {
       const idHash = sha256Hex(token);
-      const r = ctx.db.get<{ user_id: string; csrf_token: string; expires_at: number }>(
-        'SELECT user_id, csrf_token, expires_at FROM web_sessions WHERE id_hash = ?',
+      const r = ctx.db.get<{ user_id: string; csrf_token: string; expires_at: number; lang: string | null }>(
+        'SELECT s.user_id, s.csrf_token, s.expires_at, u.lang FROM web_sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?',
         idHash,
       );
       if (r && r.expires_at > Date.now()) {
         const user = getUserById(ctx.db, r.user_id);
         if (user) res.locals['session'] = { user, csrfToken: r.csrf_token, idHash } satisfies WebSession;
+        // Emails that Tern sends by itself are written in the language that somebody last used here.
+        const { lang } = tr(res);
+        if (r.lang !== lang) ctx.db.run('UPDATE users SET lang = ? WHERE id = ?', lang, r.user_id);
       }
     }
     next();

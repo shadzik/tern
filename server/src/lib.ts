@@ -41,6 +41,7 @@ export {
 export { acceptInvitation, changeRole, invitationOf, leaveWorkspace, listInvitations, removePerson, withdrawInvitationsBy, PeopleError, type Invitation } from './people.js';
 export { listChannels, listNetworkConnections, loginEndsAt } from './networks/store.js';
 export { LABELS, type ProviderId } from './networks/types.js';
+export { languageOf } from './notices.js';
 
 // Pages that look and behave like Tern's own.
 export { Raw, esc, html, raw } from './web/html.js';

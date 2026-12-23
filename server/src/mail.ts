@@ -9,6 +9,8 @@ export interface Letter {
   lang: Lang;
   subject: string;
   paragraphs: string[];
+  /** A list below the paragraphs. */
+  items?: Array<{ title: string; text: string }>;
   /** The one thing to do, below the paragraphs. */
   button?: { label: string; href: string };
   /** Small print below the button. */
@@ -22,7 +24,8 @@ export interface Mailer {
 
 export function letterText(letter: Letter, home: string): string {
   const button = letter.button ? [`${letter.button.label}:\n${letter.button.href}`] : [];
-  return [...letter.paragraphs, ...button, ...(letter.after ?? []), `Tern\n${home}`].join('\n\n') + '\n';
+  const items = (letter.items ?? []).map((i) => [`- ${i.title}`, ...(i.text ? [`  ${i.text}`] : [])].join('\n'));
+  return [...letter.paragraphs, ...items, ...button, ...(letter.after ?? []), `Tern\n${home}`].join('\n\n') + '\n';
 }
 
 export function letterHtml(letter: Letter, home: string): string {
@@ -36,6 +39,7 @@ export function letterHtml(letter: Letter, home: string): string {
 <img src="${home}/icon.png" width="44" height="44" alt="Tern" style="display:block;border:0;margin:0 0 22px">
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">${letter.subject}</h1>
 ${letter.paragraphs.map((text) => p(text, ''))}
+${(letter.items ?? []).map((i) => html`<p style="margin:0 0 10px;padding:12px 14px;background:#eef3f6;border-radius:8px"><strong>${i.title}</strong>${i.text ? html`<br><span style="font-size:14px;color:#53646f">${i.text}</span>` : ''}</p>`)}
 ${button ? html`<p style="margin:26px 0"><a href="${button.href}" style="display:inline-block;padding:12px 22px;background:${sea};color:#fff;border-radius:8px;font-weight:600;text-decoration:none">${button.label}</a></p>` : ''}
 ${(letter.after ?? []).map((text) => p(text, 'font-size:14px;color:#53646f'))}
 ${button ? html`<p style="margin:0 0 16px;font-size:13px;color:#53646f;word-break:break-all">${button.href}</p>` : ''}
