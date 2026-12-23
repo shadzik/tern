@@ -1,6 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { AppContext } from '../context.js';
 import type { MenuItem, Notice } from '../extension.js';
+import { PlanError } from '../plans/common.js';
 import { glide } from './brand.js';
 import { html, type Raw } from './html.js';
 import { sameLanguage, tr } from './i18n/index.js';
@@ -34,6 +35,17 @@ export function ownFormsOnly(ctx: AppContext) {
     const { error } = tr(res).t;
     errorPage(res, 403, error.blocked, error.crossSite);
   };
+}
+
+/** Why an extension refuses something, in the visitor's language, or undefined if it doesn't. */
+export function whyNot(ctx: AppContext, res: Response, ask: () => void): string | undefined {
+  try {
+    ask();
+    return undefined;
+  } catch (err) {
+    if (err instanceof PlanError) return ctx.extensions.problem(err.message, tr(res));
+    throw err;
+  }
 }
 
 /** Lets `page` show what extensions add: links in the header and at the bottom, and lines at the top. */

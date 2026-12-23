@@ -8,7 +8,7 @@ import { html, raw, type Raw } from './html.js';
 import { tr } from './i18n/index.js';
 import type { LayoutOptions } from './layout.js';
 import { MultipartError, boundaryOf, multipart } from './multipart.js';
-import { csrfField, errorPage, flashFrom, form, page } from './page.js';
+import { csrfField, errorPage, flashFrom, form, page, whyNot } from './page.js';
 import { currentSession, isOwnForm, requireCsrf, requireLogin } from './session.js';
 
 const PER_PAGE = 50;
@@ -49,15 +49,8 @@ export function filePages(r: Router, ctx: AppContext, membership: (req: Request,
   };
 
   /** Why this person cannot add files right now, in their language. */
-  const refusal = (res: Response, workspaceId: string, bytes: number): string | undefined => {
-    try {
-      ctx.media.check({ workspaceId, userId: currentSession(res)!.user.id, bytes });
-      return undefined;
-    } catch (err) {
-      if (err instanceof PlanError) return ctx.extensions.problem(err.message, tr(res));
-      throw err;
-    }
-  };
+  const refusal = (res: Response, workspaceId: string, bytes: number): string | undefined =>
+    whyNot(ctx, res, () => ctx.media.check({ workspaceId, userId: currentSession(res)!.user.id, bytes }));
 
   const uploadCard = (res: Response, wsId: string, failed: Raw | undefined): Raw => {
     const { t: all, number } = tr(res);

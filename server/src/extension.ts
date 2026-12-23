@@ -3,6 +3,7 @@ import type { AppContext } from './context.js';
 import type { AuditEvent } from './db.js';
 import type { Logger } from './log.js';
 import type { NewFile } from './media/store.js';
+import type { ProviderId } from './networks/types.js';
 import type { TernOAuthProvider } from './oauth/provider.js';
 import type { Plan, PlanService } from './plans/service.js';
 import type { User } from './repo.js';
@@ -44,6 +45,19 @@ export interface ToolCall {
   /** The AI app, as in oauth_clients. */
   clientId: string;
   args: Readonly<Record<string, unknown>>;
+}
+
+/** A login to a network or service that an owner is about to add to a workspace. */
+export interface NewLogin {
+  workspaceId: string;
+  userId: string;
+  network: ProviderId;
+}
+
+/** Somebody who is about to be invited to a workspace, or to join it with their invitation. */
+export interface NewMember {
+  workspaceId: string;
+  step: 'invite' | 'join';
 }
 
 /** Something that went wrong and that whoever runs the server should know, as it is in the log. */
@@ -105,6 +119,17 @@ export interface Extension {
    * PlanError to refuse it. The website also asks before anything is sent, then with the size of all files together.
    */
   beforeUpload?(file: NewFile, ctx: AppContext): void;
+  /**
+   * Runs before a login to a network or service is added to a workspace. Throw a PlanError to refuse it. Tern asks before it sends
+   * the owner to the network, if it is clear by then that the login is a new one, and again before it saves the login. It doesn't
+   * ask about one that is only connected again.
+   */
+  beforeConnect?(login: NewLogin, ctx: AppContext): void;
+  /**
+   * Runs before a new address is invited to a workspace, and before somebody joins with their invitation. Throw a PlanError to
+   * refuse it. The page for inviting people also asks, and shows the message instead of its form.
+   */
+  beforeMember?(member: NewMember, ctx: AppContext): void;
   /** Runs before each post goes out, scheduled or not. Throw a PlanError to stop it: the post fails with that message. */
   beforePublish?(plan: Plan, ctx: AppContext): void | Promise<void>;
   /** Hears what the use of a network costs, right after it. An error here is logged and stops nothing. */
@@ -216,6 +241,14 @@ export class Extensions {
 
   beforeUpload(file: NewFile): void {
     for (const e of this.list) e.beforeUpload?.(file, this.ctx());
+  }
+
+  beforeConnect(login: NewLogin): void {
+    for (const e of this.list) e.beforeConnect?.(login, this.ctx());
+  }
+
+  beforeMember(member: NewMember): void {
+    for (const e of this.list) e.beforeMember?.(member, this.ctx());
   }
 
   async beforePublish(plan: Plan): Promise<void> {

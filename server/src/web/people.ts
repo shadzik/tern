@@ -18,11 +18,12 @@ import {
 } from '../people.js';
 import { listNetworkConnections } from '../networks/store.js';
 import { withdrawGoogle } from '../networks/withdraw.js';
-import { createUser, getUserByEmail, getWorkspace, listMembers, type Role } from '../repo.js';
+import { PlanError } from '../plans/common.js';
+import { createUser, getRole, getUserByEmail, getWorkspace, listMembers, type Role } from '../repo.js';
 import { youtubeNote } from './disconnect.js';
 import { html, raw, type Raw } from './html.js';
 import { tr, type Lang } from './i18n/index.js';
-import { csrfField, errorPage, flashFrom, form, ownFormsOnly, page } from './page.js';
+import { csrfField, errorPage, flashFrom, form, ownFormsOnly, page, whyNot } from './page.js';
 import { LoginLimiter, createSession, currentSession, networkOf, requireCsrf, requireLogin } from './session.js';
 
 const HOUR = 3600_000;
@@ -62,6 +63,9 @@ export function peoplePages(r: Router, ctx: AppContext, membership: (req: Reques
     return undefined;
   };
 
+  /** Why nobody else can be invited, in the visitor's language. */
+  const noRoom = (res: Response, wsId: string): string | undefined => whyNot(ctx, res, () => ctx.extensions.beforeMember({ workspaceId: wsId, step: 'invite' }));
+
   // ---------- Everyone in a workspace ----------
   const peoplePage = (req: Request, res: Response, wsId: string, role: Role, filled: { email?: string; role?: Role; problem?: string } = {}, status = 200) => {
     const s = currentSession(res)!;
@@ -69,6 +73,7 @@ export function peoplePages(r: Router, ctx: AppContext, membership: (req: Reques
     const t = all.people;
     const isOwner = role === 'owner';
     const open = isOwner ? listInvitations(db, wsId) : [];
+    const full = isOwner && mail ? noRoom(res, wsId) : undefined;
     const button = (i: Invitation, action: string, label: string, name: string) =>
       html`<form method="post" action="${peopleUrl(wsId)}/invitations/${i.id}/${action}">${csrfField(s)}<button class="secondary slim" type="submit" aria-label="${name}">${label}</button></form>`;
     page(
@@ -88,7 +93,9 @@ export function peoplePages(r: Router, ctx: AppContext, membership: (req: Reques
             )}</table></div></section>`
           : ''}
       </div>${isOwner
-        ? html`<aside><h2>${mail ? t.inviteTitle : t.addTitle}</h2><div class="card">${mail
+        ? html`<aside><h2>${mail ? t.inviteTitle : t.addTitle}</h2><div class="card">${full
+            ? html`${filled.problem && filled.problem !== full ? problemBox(filled.problem) : ''}<p>${full}</p>`
+            : mail
             ? html`${problemBox(filled.problem)}<form method="post" action="${peopleUrl(wsId)}/invitations">${csrfField(s)}
               <label for="email" style="margin-top:0">${all.signIn.email}</label><input id="email" type="email" name="email" value="${filled.email ?? ''}" autocomplete="off" maxlength="254" required>
               <label for="role">${t.role}</label><select id="role" name="role" aria-describedby="role-help">${(['member', 'owner'] as const).map((o) => html`<option value="${o}"${filled.role === o ? raw(' selected') : ''}>${capital(all.role[o])}</option>`)}</select>
@@ -149,6 +156,9 @@ export function peoplePages(r: Router, ctx: AppContext, membership: (req: Reques
       const again = (text: string, status: number) => peoplePage(req, res, wsId, 'owner', { email: email.slice(0, 254), role, problem: text }, status);
       if (email.length > 254 || !EMAIL.test(email)) return again(problem.badEmail, 422);
       if (listMembers(db, wsId).some((m) => m.email === email)) return again(problem.already, 422);
+      // An address that is invited already only gets its email again.
+      const full = listInvitations(db, wsId).some((i) => i.email === email) ? undefined : noRoom(res, wsId);
+      if (full) return again(full, 403);
       if (!maySend(user.id, email)) return again(problem.tooMany, 429);
       // Whether the address has an account makes no difference here, so nobody can find out who uses Tern.
       const sent = await send(res, invite(db, wsId, user.id, email, role));
@@ -261,13 +271,23 @@ export function invitationPages(r: Router, ctx: AppContext): void {
     errorPage(res, 410, t.invitation.oldTitle, t.invitation.old);
   };
 
+  const strong = (text: string) => html`<strong style="overflow-wrap:anywhere">${text}</strong>`;
+  const introOf = (res: Response, i: Invitation): Raw => {
+    const { t } = tr(res);
+    return html`<p>${t.invitation.text(strong(i.invitedBy), strong(i.workspaceName))}</p><p class="small muted">${t.people.roleIs(t.role[i.role])}. ${t.people.roles}</p>`;
+  };
+  /** Instead of the form, when an extension lets nobody else in. */
+  const showFull = (res: Response, i: Invitation, why: string) => {
+    const { title } = tr(res).t.invitation;
+    page(res, title, html`<div class="card"><h1 style="margin-top:0">${title}</h1>${introOf(res, i)}${problemBox(why)}</div>`, 403, undefined, 'center');
+  };
+
   const show = (res: Response, i: Invitation, token: string, problem?: string, status = problem ? 422 : 200) => {
     const s = currentSession(res);
     const { t: all, lang } = tr(res);
     const t = all.invitation;
     const here = `/invitation?token=${encodeURIComponent(token)}`;
-    const strong = (text: string) => html`<strong style="overflow-wrap:anywhere">${text}</strong>`;
-    const intro = html`<p>${t.text(strong(i.invitedBy), strong(i.workspaceName))}</p><p class="small muted">${all.people.roleIs(all.role[i.role])}. ${all.people.roles}</p>${problemBox(problem)}`;
+    const intro = html`${introOf(res, i)}${problemBox(problem)}`;
     if (s) {
       const mine = s.user.email === i.email;
       const next: Raw = mine
@@ -293,8 +313,21 @@ export function invitationPages(r: Router, ctx: AppContext): void {
     if (!i) return oldLink(res);
     // Opened again after joining.
     if (i.accepted) return res.redirect(303, `/app/w/${i.workspaceId}`);
+    const full = noRoom(res, i);
+    if (full) return showFull(res, i, full);
     show(res, i, String(token));
   });
+
+  /** Lets somebody in who is not in the workspace yet. An extension may refuse it with a PlanError. */
+  const join = (i: Invitation, userId: string, newAccount = false): void => {
+    if (!getRole(db, i.workspaceId, userId)) ctx.extensions.beforeMember({ workspaceId: i.workspaceId, step: 'join' });
+    acceptInvitation(db, i, userId, newAccount);
+  };
+  /** Why there is no room for whoever has this link, before they fill in anything. */
+  const noRoom = (res: Response, i: Invitation): string | undefined => {
+    const user = getUserByEmail(db, i.email);
+    return user && getRole(db, i.workspaceId, user.id) ? undefined : whyNot(ctx, res, () => ctx.extensions.beforeMember({ workspaceId: i.workspaceId, step: 'join' }));
+  };
 
   /** Accounts created in the last seconds, by link: after a double click, the second one must not end on an error. */
   const created = new Map<string, Promise<string | undefined>>();
@@ -303,8 +336,14 @@ export function invitationPages(r: Router, ctx: AppContext): void {
     const { id } = await createUser(db, i.email, password, '', lang);
     // The invitation may have been withdrawn while the password was being saved. Then there was never an account.
     const still = invitationOf(ctx, token);
-    if (!still) db.run('DELETE FROM users WHERE id = ?', id);
-    else acceptInvitation(db, still, id, true);
+    try {
+      if (still) join(still, id, true);
+      else db.run('DELETE FROM users WHERE id = ?', id);
+    } catch (err) {
+      // Somebody else took the last place in the meantime.
+      db.run('DELETE FROM users WHERE id = ?', id);
+      throw err;
+    }
     return still && id;
   };
 
@@ -319,7 +358,8 @@ export function invitationPages(r: Router, ctx: AppContext): void {
       if (i.accepted) return res.redirect(303, workspace);
       if (s) {
         if (s.user.email !== i.email) return show(res, i, token, undefined, 403);
-        acceptInvitation(db, i, s.user.id);
+        const full = whyNot(ctx, res, () => join(i, s.user.id));
+        if (full) return showFull(res, i, full);
         return res.redirect(303, `${workspace}?msg=joined`);
       }
       if (getUserByEmail(db, i.email)) return show(res, i, token);
@@ -328,12 +368,20 @@ export function invitationPages(r: Router, ctx: AppContext): void {
       const problem = password.length < 10 ? t.password.short : password.length > 200 ? t.password.long : undefined;
       if (problem) return show(res, i, token, problem);
       if (!byNetwork.allow(networkOf(`${req.ip}`))) return show(res, i, token, t.password.tooMany, 429);
+      const full = noRoom(res, i);
+      if (full) return showFull(res, i, full);
       creating = createAccount(token, i, password, lang);
       created.set(token, creating);
       const forget = () => created.delete(token);
       creating.then(() => setTimeout(forget, 10_000).unref(), forget);
     }
-    const userId = await creating;
+    let userId: string | undefined;
+    try {
+      userId = await creating;
+    } catch (err) {
+      if (err instanceof PlanError) return showFull(res, i, ctx.extensions.problem(err.message, tr(res)));
+      throw err;
+    }
     if (!userId) return oldLink(res);
     createSession(ctx, res, userId);
     res.redirect(303, `${workspace}?msg=joined`);

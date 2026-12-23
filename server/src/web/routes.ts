@@ -27,7 +27,7 @@ import { accountPages } from './account.js';
 import { appIcon, coverPng, glide, iconPng, iconSvg } from './brand.js';
 import { html, raw, type Raw } from './html.js';
 import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
-import { csrfField, errorPage, flashFrom, form, page } from './page.js';
+import { csrfField, errorPage, flashFrom, form, page, whyNot } from './page.js';
 import { passwordPages } from './password.js';
 import { disconnectPages } from './disconnect.js';
 import { filePages } from './files.js';
@@ -471,6 +471,20 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     return undefined;
   };
 
+  /**
+   * Why this login cannot be added, in the visitor's language. `account` is the one at the network, once it is known. Before that,
+   * a network that the workspace has already may only be connected again.
+   */
+  const noRoom = (res: Response, wsId: string, network: ProviderId, account?: string): string | undefined => {
+    const known = network === 'meta_ig' ? listConnections(ctx.db, wsId).map((c) => c.fbUserId) : listNetworkConnections(ctx.db, wsId).filter((c) => c.network === network).map((c) => c.externalId);
+    if (account === undefined ? known.length > 0 : known.includes(account)) return undefined;
+    return whyNot(ctx, res, () => ctx.extensions.beforeConnect({ workspaceId: wsId, userId: currentSession(res)!.user.id, network }));
+  };
+  const refuse = (res: Response, wsId: string, network: ProviderId, why: string): void => {
+    const { t } = tr(res);
+    errorPage(res, 403, t.workspace.connect(t.network[network]), why, { href: `/app/w/${wsId}`, label: t.backToTern });
+  };
+
   const keyPage = (res: Response, wsId: string, service: KeyService, values: Record<string, string> = {}, problem?: string): void => {
     const { t } = tr(res);
     const labels: Record<string, string> = t.keys.field[service];
@@ -501,6 +515,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const { wsId, provider } = asked;
     const { t } = tr(res);
     if (!usesKeys(provider)) return errorPage(res, 404, t.error.notFound, t.error.noSuchNetwork);
+    const early = noRoom(res, wsId, provider);
+    if (early) return refuse(res, wsId, provider, early);
     const { fields, login } = KEY_LOGINS[provider];
     const values = Object.fromEntries(Object.keys(fields).map((f) => [f, String(req.body?.[f] ?? '').trim()]));
     const again = (problem: string) => keyPage(res, wsId, provider, values, problem);
@@ -509,6 +525,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     try {
       const { tokens, found } = await login(ctx, values);
       if (!found.account.id || found.channels.length === 0) return again(t.keys.noAccount);
+      const full = noRoom(res, wsId, provider, found.account.id);
+      if (full) return refuse(res, wsId, provider, full);
       saveConnection(ctx.db, ctx.keys, { workspaceId: wsId, userId: currentSession(res)!.user.id, network: provider, tokens, found });
       res.redirect(303, `/app/w/${wsId}?msg=connected_service`);
     } catch (err) {
@@ -525,10 +543,12 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     if (!asked) return;
     const { wsId, provider: network } = asked;
     const { t } = tr(res);
-    if (usesKeys(network)) return keyPage(res, wsId, network);
-    if (!isConfigured(ctx.cfg, network)) {
+    if (!usesKeys(network) && !isConfigured(ctx.cfg, network)) {
       return errorPage(res, 500, t.error.notSetUp(t.network[network]), t.error.notSetUpHelp(SETTINGS[network]));
     }
+    const full = noRoom(res, wsId, network);
+    if (full) return refuse(res, wsId, network, full);
+    if (usesKeys(network)) return keyPage(res, wsId, network);
     const state = randomToken(24);
     const { url, verifier } = beginLogin(ctx.cfg, network, state);
     ctx.db.run(
@@ -572,6 +592,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         const login = await finishLogin(ctx, network, code, row.verifier_enc && ctx.keys.decrypt(row.verifier_enc));
         if (login === 'missing_permissions') return res.redirect(303, `/app/w/${wsId}?msg=connect_missing_scopes`);
         if (login === 'nothing_found') return errorPage(res, 422, t.error.nothingFound, t.error.nothingFoundHelp[network], back);
+        const full = noRoom(res, wsId, network, login.found.account.id);
+        if (full) return refuse(res, wsId, network, full);
         saveConnection(ctx.db, ctx.keys, { workspaceId: wsId, userId: s.user.id, network, ...login });
         const incomplete = missingPermissions(ctx.cfg, network, login.tokens.scopes).length > 0;
         return res.redirect(303, `/app/w/${wsId}?msg=${incomplete ? 'connected_missing_scopes' : isService(network) ? 'connected_service' : 'connected'}`);
@@ -584,6 +606,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       const now = Date.now();
       const expiresAt = debug.expiresAt ?? (long.expiresIn ? now + long.expiresIn * 1000 : null);
       const withIg = pages.filter((p) => p.ig);
+      const full = noRoom(res, wsId, network, me.id);
+      if (full) return refuse(res, wsId, network, full);
       ctx.db.transaction(() => {
         const existing = ctx.db.get<{ id: string }>(
           'SELECT id FROM meta_connections WHERE workspace_id = ? AND fb_user_id = ?',
