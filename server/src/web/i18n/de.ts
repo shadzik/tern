@@ -423,7 +423,7 @@ export const de: Texts = {
     pageOf: (n, all) => `Seite ${n} von ${all}`,
     back: 'Zurück',
     next: 'Weiter',
-    ownersOnly: 'Nur Eigentümer des Workspace können Dateien löschen.',
+    ownersOnly: 'Nur Inhaber des Workspace können Dateien löschen.',
     remove: {
       title: 'Dateien löschen',
       select: 'Ausgewählte Dateien löschen',

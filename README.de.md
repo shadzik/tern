@@ -307,7 +307,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 | `voc_fetch_url`, `voc_search_reddit`, `pagespeed_analyze` | Der Text einer Webseite, Beiträge auf Reddit, wie schnell eine Seite lädt |
 | **Für alle sozialen Netzwerke** | |
 | `tern_publish_status` | Status eines Veröffentlichungsauftrags abfragen, der noch in Verarbeitung war |
-| `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Medienbibliothek. Direkter oder mehrteiliger Upload (multipart); PNG und WebP werden zu JPEG. Dateien bleiben, bis ein Eigentümer sie löscht, hier oder auf der Website unter „Dateien“ |
+| `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Medienbibliothek. Direkter oder mehrteiliger Upload (multipart); PNG und WebP werden zu JPEG. Dateien bleiben, bis ein Inhaber sie löscht, hier oder auf der Website unter „Dateien“ |
 | `channel_submit_plan` | Einen Beitrag planen; ein Inhaber gibt ihn unter `approveUrl` frei (oder der Workspace gibt automatisch frei). Per URL angegebene Bilder werden in die Medienbibliothek kopiert |
 | `tern_schedule_list`, `tern_schedule_move`, `tern_schedule_cancel` | Auflisten, verschieben und stornieren. Ein geplanter Beitrag ändert sich erst, wenn ein Inhaber im Browser bestätigt |
 
