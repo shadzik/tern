@@ -2,7 +2,7 @@ import { newId, type Keyring } from '../crypto.js';
 import type { Db } from '../db.js';
 import type { Channel, Connection, Discovered, LoginId, Tokens } from './types.js';
 
-function toConnection(r: any): Connection {
+export function toConnection(r: any): Connection {
   return {
     id: r.id,
     workspaceId: r.workspace_id,
@@ -16,6 +16,7 @@ function toConnection(r: any): Connection {
     scopes: r.scopes ? r.scopes.split(' ') : [],
     status: r.status,
     statusDetail: r.status_detail,
+    connectedBy: r.connected_by,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -46,8 +47,9 @@ export function getNetworkConnection(db: Db, id: string): Connection | undefined
   return r ? toConnection(r) : undefined;
 }
 
-export function deleteNetworkConnection(db: Db, workspaceId: string, id: string): boolean {
-  return db.run('DELETE FROM connections WHERE id = ? AND workspace_id = ?', id, workspaceId).changes > 0;
+/** The logins that a person made, in all workspaces. */
+export function networkConnectionsBy(db: Db, userId: string): Connection[] {
+  return db.all('SELECT * FROM connections WHERE connected_by = ? ORDER BY created_at', userId).map(toConnection);
 }
 
 export function markNetworkConnection(db: Db, id: string, status: Connection['status'], detail: string | null): void {
@@ -119,6 +121,8 @@ export function saveConnection(
       now,
       now,
     );
+    // They have just allowed it again. Withdrawing the old permission now would end this login too.
+    if (o.network === 'youtube') db.run('DELETE FROM revocations WHERE channel_id = ? AND user_id = ?', found.account.id, o.userId);
     db.run('DELETE FROM channels WHERE connection_id = ?', id);
     for (const c of found.channels) {
       db.run(

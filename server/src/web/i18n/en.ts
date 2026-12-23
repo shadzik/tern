@@ -305,6 +305,8 @@ export const en = {
     connect_missing_scopes: 'Not connected: a permission was missing. Connect again and tick every box on the permission page.',
     connect_canceled: 'The login was canceled. Nothing changed.',
     disconnected: 'Connection removed.',
+    disconnected_youtube: 'YouTube is disconnected, and the permission at Google is withdrawn.',
+    disconnected_waiting: 'YouTube is disconnected. Google has not confirmed yet that the permission is withdrawn, so Tern keeps trying. You can also remove Tern yourself in your Google account, under the apps with access.',
     saved: 'Saved.',
     approved: 'Approved. It will publish at the scheduled time.',
     rejected: 'Rejected. Nothing will be published.',
@@ -321,6 +323,16 @@ export const en = {
     two_factor_off: 'Two-factor login is off.',
     workspace_created: 'The workspace is ready.',
     workspace_deleted: 'The workspace is deleted.',
+  },
+
+  /** YouTube only. The first two texts are also shown when a YouTube login goes with a workspace or an account. */
+  disconnect: {
+    title: 'Disconnect YouTube',
+    withdraws: 'Tern deletes its access to YouTube and withdraws the permission at Google. Google then takes back everything that this Google account has allowed Tern, not only YouTube.',
+    stops: 'So these logins may stop too. If they use the same Google account, connect them again afterwards:',
+    dataTitle: 'What Tern forgets',
+    data: 'Tern deletes what it has stored from YouTube: the name and the numbers of the channel, and the links to the videos that you published from this workspace. The videos themselves stay on YouTube.',
+    scheduled: (n: string) => `Scheduled videos for this channel: ${n}. They can only go out if the channel is connected again by then.`,
   },
 
   workspaces: {

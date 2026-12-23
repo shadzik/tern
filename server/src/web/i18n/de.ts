@@ -305,6 +305,8 @@ export const de: Texts = {
     connect_missing_scopes: 'Nicht verbunden: Eine Berechtigung fehlte. Verbinde noch einmal und setze auf der Berechtigungsseite jedes Häkchen.',
     connect_canceled: 'Die Anmeldung wurde abgebrochen. Es hat sich nichts geändert.',
     disconnected: 'Verbindung entfernt.',
+    disconnected_youtube: 'YouTube ist getrennt, und die Berechtigung bei Google ist widerrufen.',
+    disconnected_waiting: 'YouTube ist getrennt. Google hat den Widerruf der Berechtigung noch nicht bestätigt, deshalb versucht Tern es weiter. Du kannst Tern auch selbst in deinem Google-Konto entfernen, bei den Apps mit Zugriff.',
     saved: 'Gespeichert.',
     approved: 'Freigegeben. Der Beitrag erscheint zum geplanten Termin.',
     rejected: 'Abgelehnt. Es wird nichts veröffentlicht.',
@@ -321,6 +323,15 @@ export const de: Texts = {
     two_factor_off: 'Die Zwei-Faktor-Anmeldung ist aus.',
     workspace_created: 'Der Workspace ist angelegt.',
     workspace_deleted: 'Der Workspace ist gelöscht.',
+  },
+
+  disconnect: {
+    title: 'YouTube trennen',
+    withdraws: 'Tern löscht seinen Zugang zu YouTube und widerruft die Berechtigung bei Google. Google nimmt damit alles zurück, was dieses Google-Konto Tern erlaubt hat, nicht nur YouTube.',
+    stops: 'Deshalb können auch diese Anmeldungen enden. Wenn sie dasselbe Google-Konto nutzen, verbinde sie danach neu:',
+    dataTitle: 'Was Tern vergisst',
+    data: 'Tern löscht, was es von YouTube gespeichert hat: den Namen und die Zahlen des Kanals und die Links zu den Videos, die du aus diesem Workspace veröffentlicht hast. Die Videos selbst bleiben auf YouTube.',
+    scheduled: (n) => `Geplante Videos für diesen Kanal: ${n}. Sie können nur erscheinen, wenn der Kanal bis dahin wieder verbunden ist.`,
   },
 
   workspaces: {

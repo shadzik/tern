@@ -58,6 +58,8 @@ export const loginApp = (cfg: Config, network: PlainNetwork): OAuthApp => LOGINS
 export const loginScopes = (network: PlainNetwork): string[] => LOGINS[network].scopes;
 /** On Google's page every permission has a box of its own, and without one of them Tern would fail later on. */
 export const needsAllScopes = (network: PlainNetwork): boolean => LOGINS[network].callback === 'google';
+/** Everything that people connect with a Google account. */
+export const GOOGLE_LOGINS = (Object.keys(LOGINS) as PlainNetwork[]).filter((n) => LOGINS[n].callback === 'google');
 export const redirectUri = (cfg: Config, network: PlainNetwork): string => `${cfg.publicBaseUrl}/connect/${LOGINS[network].callback}/callback`;
 
 /** The network's login page. `verifier` is kept on the server until the browser comes back. */

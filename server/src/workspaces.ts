@@ -1,7 +1,9 @@
 import type { AppContext } from './context.js';
 import { sha256Hex } from './crypto.js';
 import type { Db } from './db.js';
+import { listNetworkConnections } from './networks/store.js';
 import type { ProviderId } from './networks/types.js';
+import { dropLogins, withdrawGoogle } from './networks/withdraw.js';
 import { createWorkspace, getRole, getWorkspace, listMembers, type Role, type User, type Workspace } from './repo.js';
 
 /** Far more than anyone needs, but it keeps one account from filling up the server. The command line doesn't have this limit. */
@@ -62,13 +64,15 @@ export const isPublishing = (db: Db, workspaceId: string): boolean => db.get("SE
  * being published, and calls `forgetDeleted` once the transaction is through.
  */
 export function eraseWorkspace(db: Db, workspaceId: string): void {
+  dropLogins(db, listNetworkConnections(db, workspaceId));
   db.run('INSERT INTO deleted_media (id, deleted_at) SELECT id, ? FROM media WHERE workspace_id = ?', Date.now(), workspaceId);
   db.run('DELETE FROM audit_log WHERE workspace_id = ?', workspaceId);
   db.run('DELETE FROM workspaces WHERE id = ?', workspaceId);
 }
 
-/** Removes the files of deleted workspaces, and the copies of their rows that SQLite would otherwise keep for a while. */
+/** Withdraws permissions, and removes the files of deleted workspaces and the copies of their rows that SQLite would otherwise keep for a while. */
 export async function forgetDeleted(ctx: AppContext): Promise<void> {
+  await withdrawGoogle(ctx);
   // The write-ahead log would keep a copy until it is next overwritten.
   ctx.db.raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   await ctx.media.removeDeleted();

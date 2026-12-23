@@ -114,7 +114,7 @@ describe('the review page', () => {
     await t.post(`/app/w/${t.b}/connections/${id}/delete`, { _csrf }, cookie);
     const log = () => t.ctx.db.all("SELECT action FROM audit_log WHERE action LIKE '%disconnect'").length;
     expect([t.ctx.db.all("SELECT * FROM channels WHERE network = 'youtube'").length, log()]).toEqual([1, 0]);
-    expect((await t.post(`/app/w/${t.a}/connections/${id}/delete`, { _csrf }, cookie)).status).toBe(303);
+    expect((await t.post(`/app/w/${t.a}/connections/${id}/delete`, { _csrf, asked: '1' }, cookie)).status).toBe(303);
     expect([t.ctx.db.all("SELECT * FROM channels WHERE network = 'youtube'"), log()]).toEqual([[], 1]);
     expect((await call('tern_list_connections')).notConnected).toEqual(['youtube', 'chatgpt_ads', 'wordpress', 'shopify', 'github', 'vercel']);
   });
@@ -260,7 +260,7 @@ describe('upgrading', () => {
     const file = path.join(dataDir, 'tern.db');
     new Db(file).close();
     const old = new DatabaseSync(file);
-    old.exec(`DROP TABLE backup_codes; DROP TABLE two_factor; ALTER TABLE web_sessions DROP COLUMN two_factor_enc; DROP TABLE invitations; DROP TABLE deleted_media; DROP TABLE channels; DROP TABLE connections; DROP TABLE connect_states;
+    old.exec(`DROP TABLE revocations; DROP TABLE backup_codes; DROP TABLE two_factor; ALTER TABLE web_sessions DROP COLUMN two_factor_enc; DROP TABLE invitations; DROP TABLE deleted_media; DROP TABLE channels; DROP TABLE connections; DROP TABLE connect_states;
       CREATE TABLE meta_oauth_states (state_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
       INSERT INTO users (id, email, password_hash, created_at) VALUES ('usr_old', 'old@example.test', 'x', 1);

@@ -4,8 +4,10 @@ import { AccountError, deleteAccount, fingerprint, whatHappens, type Leaving } f
 import { prepareExport } from '../account/export.js';
 import type { AppContext } from '../context.js';
 import { verifyPassword } from '../crypto.js';
+import { networkConnectionsBy } from '../networks/store.js';
 import { getUserById, listMemberships } from '../repo.js';
 import { twoFactorOf } from '../two-factor.js';
+import { youtubeNote } from './disconnect.js';
 import { html } from './html.js';
 import { tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page } from './page.js';
@@ -108,7 +110,7 @@ export function accountPages(r: Router, ctx: AppContext): void {
       <p>${t.final((label) => html`<a href="/account">${label}</a>`)}</p>
       <form method="post" action="/account/delete">${csrfField(s)}<input type="hidden" name="seen" value="${fingerprint(list)}">
         ${list.length > 0 ? html`<h2>${t.workspaces}</h2>${list.map((w) => fateOf(res, w, choices))}` : ''}
-        <h2>${t.alsoTitle}</h2><div class="card"><p>${t.apps}</p><p>${t.published}</p></div>
+        <h2>${t.alsoTitle}</h2><div class="card"><p>${t.apps}</p>${youtubeNote(db, all, networkConnectionsBy(db, s.user.id), s.user.id)}<p>${t.published}</p></div>
         <h2>${t.confirmTitle}</h2><div class="card">
           <input type="email" value="${s.user.email}" autocomplete="username" hidden readonly>
           <label for="password" style="margin-top:0">${t.password}</label><input id="password" type="password" name="password" autocomplete="current-password" maxlength="200" required>

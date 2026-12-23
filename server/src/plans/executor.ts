@@ -14,6 +14,7 @@ import {
 import { ApiError } from '../networks/http.js';
 import { publishStep } from '../networks/index.js';
 import { LABELS, type NetworkId } from '../networks/types.js';
+import { forgetYouTube, withdrawGoogle } from '../networks/withdraw.js';
 import { getIgAccount } from '../repo.js';
 import { PlanError, accountOf, isIgStep, networkOf, validateStep, type IgStep, type Plan, type PlanService, type Step, type StepResult } from './service.js';
 
@@ -342,7 +343,9 @@ export class Scheduler {
     db.run('DELETE FROM invitations WHERE expires_at < ?', now);
     // The activity log stays, but where somebody signed in from only matters while it can still explain a break-in.
     db.run("UPDATE audit_log SET detail = json_remove(detail, '$.ip') WHERE created_at < ? AND json_extract(detail, '$.ip') IS NOT NULL", now - KEEP_IP_DAYS * 86_400_000);
+    forgetYouTube(db);
     await this.ctx.media.cleanupStale();
     await this.ctx.media.removeDeleted();
+    await withdrawGoogle(this.ctx);
   }
 }

@@ -78,6 +78,8 @@ When you connect, pick the Google account, then the channel, and tick every box.
 
 Good to know: Google gives a project 10,000 units a day for reading and 100 uploads a day. Numbers are 2 to 3 days behind.
 
+**Disconnecting:** YouTube's rules ask for more than other networks. When somebody disconnects YouTube, leaves a workspace, or deletes a workspace or an account with a YouTube login in it, Tern withdraws the permission at Google and deletes what it has stored from YouTube, such as the links to published videos. Google then takes back everything that this Google account has allowed your project. So its logins to Analytics, Search Console and the other Google services stop too, in every workspace, and have to be connected again. Tern names the logins that this may concern before it does anything. If Google can't be reached, Tern tries again every hour for 6 days.
+
 ## Google Business Profile
 
 Google opens these APIs only to projects it has approved, and that can take a while. YouTube works without it.

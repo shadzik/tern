@@ -1,7 +1,9 @@
 import type { AppContext } from './context.js';
 import { newId } from './crypto.js';
 import type { Db } from './db.js';
+import { listNetworkConnections } from './networks/store.js';
 import type { ProviderId } from './networks/types.js';
+import { dropLogins } from './networks/withdraw.js';
 import { getRole, listMembers, removeMembership, setMembership, type Role } from './repo.js';
 
 export const INVITATION_WORKS_MS = 7 * 86_400_000;
@@ -151,7 +153,10 @@ export function removePerson(db: Db, workspaceId: string, userId: string, ownerI
   });
 }
 
-/** Leaves a workspace. The logins that the person made are theirs, so they take them along, as when they delete their account. */
+/**
+ * Leaves a workspace. The logins that the person made are theirs, so they take them along, as when they delete their account.
+ * The caller then calls `withdrawGoogle`.
+ */
 export function leaveWorkspace(db: Db, workspaceId: string, userId: string): void {
   db.transaction(() => {
     if (!getRole(db, workspaceId, userId)) return;
@@ -159,7 +164,8 @@ export function leaveWorkspace(db: Db, workspaceId: string, userId: string): voi
     if (loginsBy(db, workspaceId, userId).length > 0 && db.get("SELECT 1 FROM plans WHERE workspace_id = ? AND status = 'publishing'", workspaceId)) {
       throw new PeopleError('busy', 'A post is being published right now. Try again in a few minutes.');
     }
-    for (const table of ['meta_connections', 'connections']) db.run(`DELETE FROM ${table} WHERE workspace_id = ? AND connected_by = ?`, workspaceId, userId);
+    db.run('DELETE FROM meta_connections WHERE workspace_id = ? AND connected_by = ?', workspaceId, userId);
+    dropLogins(db, listNetworkConnections(db, workspaceId).filter((c) => c.connectedBy === userId));
     removeMembership(db, workspaceId, userId);
     db.audit(workspaceId, userId, 'member.leave');
   });

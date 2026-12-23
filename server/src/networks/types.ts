@@ -125,6 +125,8 @@ export interface Connection {
   scopes: string[];
   status: 'connected' | 'needs_reconnect';
   statusDetail: string | null;
+  /** Who logged in. Null if that account is gone. */
+  connectedBy: string | null;
   createdAt: number;
   updatedAt: number;
 }

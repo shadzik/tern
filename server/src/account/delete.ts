@@ -1,7 +1,9 @@
 import type { AppContext } from '../context.js';
 import { sha256Hex } from '../crypto.js';
 import type { Db } from '../db.js';
+import { networkConnectionsBy } from '../networks/store.js';
 import type { ProviderId } from '../networks/types.js';
+import { dropLogins } from '../networks/withdraw.js';
 import { loginsBy } from '../people.js';
 import { listMembers, listMemberships, setMembership, type MembershipView, type User } from '../repo.js';
 import { contentsOf, eraseWorkspace, forgetDeleted, isPublishing, type Contents } from '../workspaces.js';
@@ -79,7 +81,7 @@ export async function deleteAccount(ctx: AppContext, userId: string, choices: Re
     const loginsIn = db.all<{ id: string }>('SELECT workspace_id AS id FROM meta_connections WHERE connected_by = ? UNION SELECT workspace_id FROM connections WHERE connected_by = ?', userId, userId);
     for (const { id } of loginsIn) checkNotBusy(id);
     db.run('DELETE FROM meta_connections WHERE connected_by = ?', userId);
-    db.run('DELETE FROM connections WHERE connected_by = ?', userId);
+    dropLogins(db, networkConnectionsBy(db, userId));
     // What they did, and what others did to their account.
     db.run("DELETE FROM audit_log WHERE user_id = ? OR json_extract(detail, '$.userId') = ?", userId, userId);
     // Invitations to their address, whoever sent them.

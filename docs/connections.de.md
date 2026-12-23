@@ -78,6 +78,8 @@ Wähle beim Verbinden das Google-Konto, dann den Kanal, und setze jedes Häkchen
 
 Gut zu wissen: Google gibt einem Projekt pro Tag 10.000 Einheiten zum Lesen und 100 Uploads. Die Zahlen hinken 2 bis 3 Tage hinterher.
 
+**Trennen:** Die Regeln von YouTube verlangen mehr als die anderer Netzwerke. Wenn jemand YouTube trennt, einen Workspace verlässt oder einen Workspace oder ein Konto mit einer Anmeldung bei YouTube löscht, widerruft Tern die Berechtigung bei Google und löscht, was es von YouTube gespeichert hat, zum Beispiel die Links zu veröffentlichten Videos. Google nimmt damit alles zurück, was dieses Google-Konto deinem Projekt erlaubt hat. Deshalb enden auch seine Anmeldungen bei Analytics, Search Console und den anderen Google-Diensten, in jedem Workspace, und müssen neu verbunden werden. Tern nennt vorher die Anmeldungen, die das betreffen kann. Ist Google nicht erreichbar, versucht Tern es 6 Tage lang jede Stunde erneut.
+
 ## Google Unternehmensprofil
 
 Diese APIs öffnet Google nur für Projekte, die es freigegeben hat, und das kann dauern. YouTube funktioniert auch ohne.

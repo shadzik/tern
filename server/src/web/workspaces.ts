@@ -1,8 +1,10 @@
 import type { Request, Response, Router } from 'express';
 import type { AppContext } from '../context.js';
 import { sha256Hex, verifyPassword } from '../crypto.js';
+import { listNetworkConnections } from '../networks/store.js';
 import { MAX_NAME, cleanName, getWorkspace, listMembers, type Role, type User } from '../repo.js';
 import { MAX_OWNED, WorkspaceError, addWorkspace, deleteWorkspace, lossFingerprint, renameWorkspace, whatGoes } from '../workspaces.js';
+import { youtubeNote } from './disconnect.js';
 import { html, type Raw } from './html.js';
 import { tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, form, page } from './page.js';
@@ -121,7 +123,7 @@ export function workspacePages(r: Router, ctx: AppContext, membership: (req: Req
         ${others.length > 0
           ? html`<h2>${t.others}</h2><div class="card"><ul style="margin:0 0 12px;padding-left:20px">${others.map((m) => html`<li>${m.email}</li>`)}</ul><p>${ctx.mail ? t.told : t.notTold}</p></div>`
           : ''}
-        <h2>${all.account.alsoTitle}</h2><div class="card"><p>${t.apps}</p><p>${all.account.published}</p></div>
+        <h2>${all.account.alsoTitle}</h2><div class="card"><p>${t.apps}</p>${youtubeNote(db, all, listNetworkConnections(db, wsId), s.user.id)}<p>${all.account.published}</p></div>
         <h2>${all.account.confirmTitle}</h2><div class="card">
           <input type="email" value="${s.user.email}" autocomplete="username" hidden readonly>
           <label for="password" style="margin-top:0">${all.account.password}</label><input id="password" type="password" name="password" autocomplete="current-password" maxlength="200" required>

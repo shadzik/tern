@@ -306,6 +306,8 @@ export const pl: Texts = {
     connect_missing_scopes: 'Nie połączono: brakowało uprawnienia. Połącz jeszcze raz i zaznacz wszystkie pola na stronie z uprawnieniami.',
     connect_canceled: 'Logowanie zostało anulowane. Nic się nie zmieniło.',
     disconnected: 'Usunięto połączenie.',
+    disconnected_youtube: 'YouTube jest odłączony, a uprawnienia w Google zostały cofnięte.',
+    disconnected_waiting: 'YouTube jest odłączony. Google nie potwierdziło jeszcze cofnięcia uprawnień, więc Tern próbuje dalej. Możesz też samodzielnie usunąć Tern na swoim koncie Google, wśród aplikacji z dostępem.',
     saved: 'Zapisano.',
     approved: 'Zatwierdzono. Post ukaże się w zaplanowanym terminie.',
     rejected: 'Odrzucono. Nic nie zostanie opublikowane.',
@@ -322,6 +324,15 @@ export const pl: Texts = {
     two_factor_off: 'Logowanie dwuetapowe jest wyłączone.',
     workspace_created: 'Obszar roboczy jest gotowy.',
     workspace_deleted: 'Obszar roboczy został usunięty.',
+  },
+
+  disconnect: {
+    title: 'Odłącz YouTube',
+    withdraws: 'Tern usuwa swój dostęp do YouTube i cofa uprawnienia w Google. Google odbiera wtedy wszystko, na co to konto Google pozwoliło Tern, nie tylko YouTube.',
+    stops: 'Dlatego mogą przestać działać także te logowania. Jeśli korzystają z tego samego konta Google, połącz je potem ponownie:',
+    dataTitle: 'O czym Tern zapomina',
+    data: 'Tern usuwa to, co zapisał z YouTube: nazwę i liczby kanału oraz linki do filmów opublikowanych z tego obszaru roboczego. Same filmy zostają na YouTube.',
+    scheduled: (n) => `Zaplanowane filmy na tym kanale: ${n}. Ukażą się tylko wtedy, gdy kanał będzie do tego czasu znowu połączony.`,
   },
 
   workspaces: {

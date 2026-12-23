@@ -16,7 +16,10 @@ import {
   withdrawInvitation,
   type Invitation,
 } from '../people.js';
+import { listNetworkConnections } from '../networks/store.js';
+import { withdrawGoogle } from '../networks/withdraw.js';
 import { createUser, getUserByEmail, getWorkspace, listMembers, type Role } from '../repo.js';
+import { youtubeNote } from './disconnect.js';
 import { html, raw, type Raw } from './html.js';
 import { tr } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, ownFormsOnly, page } from './page.js';
@@ -205,6 +208,7 @@ export function peoplePages(r: Router, ctx: AppContext, membership: (req: Reques
         ? ''
         : html`<section><h2>${me ? t.leave : t.removeTitle}</h2><div class="card"><p>${me ? t.leaveText : t.removeText}</p>
           ${logins ? html`<p>${me ? all.account.fate.logins(logins) : t.theirLogins(logins)}</p>` : ''}
+          ${me ? youtubeNote(db, all, listNetworkConnections(db, wsId).filter((c) => c.connectedBy === person.id), person.id) : ''}
           <form method="post" action="${peopleUrl(wsId)}/${person.id}/remove">${csrfField(s)}<div class="row"><button class="danger" type="submit">${me ? t.leave : t.remove}</button><a href="${peopleUrl(wsId)}">${all.account.cancel}</a></div></form></div></section>`}</div>`,
       status,
     );
@@ -235,11 +239,12 @@ export function peoplePages(r: Router, ctx: AppContext, membership: (req: Reques
     res.redirect(303, `${peopleUrl(wsId)}?msg=role_changed`);
   });
 
-  r.post('/app/w/:ws/people/:user/remove', form, requireLogin, csrf, (req, res) => {
+  r.post('/app/w/:ws/people/:user/remove', form, requireLogin, csrf, async (req, res) => {
     const p = personOf(req, res);
     if (!p) return;
     const { wsId, person, me } = p;
     if (!attempt(res, p, () => (me ? leaveWorkspace(db, wsId, person.id) : removePerson(db, wsId, person.id, currentSession(res)!.user.id)))) return;
+    if (me) await withdrawGoogle(ctx);
     res.redirect(303, me ? '/app?all=1&msg=left' : `${peopleUrl(wsId)}?msg=person_removed`);
   });
 }

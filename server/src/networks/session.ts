@@ -42,13 +42,23 @@ async function accessToken(ctx: AppContext, channel: Channel, refused?: string):
   const token = ctx.keys.decrypt(conn.tokenEnc);
   const usable = conn.tokenExpiresAt === null || conn.tokenExpiresAt - 60_000 > Date.now();
   // A different token than the refused one means that another call has refreshed it meanwhile.
-  if (usable && token !== refused) return token;
+  return usable && token !== refused ? token : renew(ctx, conn, refused);
+}
+
+/** A new access token. Whoever asks while one is on its way gets that one. */
+function renew(ctx: AppContext, conn: Connection, refused?: string): Promise<string> {
   let running = refreshing.get(conn.id);
   if (!running) {
     running = refresh(ctx, conn, refused).finally(() => refreshing.delete(conn.id));
     refreshing.set(conn.id, running);
   }
   return running;
+}
+
+/** Finds out whether the network still accepts a login. If it doesn't, the login is marked, and people see that they have to reconnect it. */
+export async function checkLogin(ctx: AppContext, conn: Connection): Promise<void> {
+  // A passing problem says nothing about the login.
+  if (conn.refreshEnc) await renew(ctx, conn).catch(() => undefined);
 }
 
 async function refresh(ctx: AppContext, conn: Connection, refused: string | undefined): Promise<string> {

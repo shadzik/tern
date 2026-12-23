@@ -5,12 +5,11 @@ import { MetaApiError } from '../meta/graph.js';
 import { ApiError } from '../networks/http.js';
 import { KEY_LOGINS, beginLogin, callbackOf, finishLogin, isConfigured, missingPermissions, type PageLogin } from '../networks/index.js';
 import { describeStep, type DetailName } from '../networks/ops.js';
-import { deleteNetworkConnection, getChannel, getNetworkConnection, listChannels, listNetworkConnections, loginEndsAt, saveConnection } from '../networks/store.js';
+import { getChannel, getNetworkConnection, listChannels, listNetworkConnections, loginEndsAt, saveConnection } from '../networks/store.js';
 import { NETWORKS, SOURCES, isService, providerOfSource, usesKeys, type KeyService, type ProviderId } from '../networks/types.js';
 import type { TernOAuthProvider } from '../oauth/provider.js';
 import { PlanError, accountOf, isIgStep, networkOf, type Plan, type PlanService, type Step } from '../plans/service.js';
 import {
-  deleteConnection,
   getRole,
   getUserByEmail,
   getWorkspace,
@@ -28,6 +27,7 @@ import { html, raw, type Raw } from './html.js';
 import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page } from './page.js';
 import { passwordPages } from './password.js';
+import { disconnectPages } from './disconnect.js';
 import { invitationPages, peoplePages } from './people.js';
 import { signIn, twoFactorPages } from './two-factor.js';
 import { nameForm, workspacePages } from './workspaces.js';
@@ -196,6 +196,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   invitationPages(r, ctx);
   peoplePages(r, ctx, membership);
   workspacePages(r, ctx, membership);
+  disconnectPages(r, ctx, membership);
 
   // ---------- Dashboard ----------
   /** A small picture of the post: its cover or first image, or a symbol for a video without a cover or a text. */
@@ -212,8 +213,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     return html`<span class="thumb" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">${raw(shape)}</svg></span>`;
   };
 
-  /** The account a step posts to, the way people know it. */
-  const accountName = (wsId: string, st: Step): string => {
+  /** The account a step posts to, the way people know it. Undefined if Tern had to forget it. */
+  const accountName = (wsId: string, st: Step): string | undefined => {
     if (isIgStep(st)) {
       const username = listIgAccounts(ctx.db, wsId).find((a) => a.igUserId === st.args.igAccountId)?.username;
       return username ? `@${username}` : st.args.igAccountId;
@@ -222,6 +223,10 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const channel = network === 'meta_ig' ? undefined : getChannel(ctx.db, wsId, network, accountOf(st));
     if (!channel) return accountOf(st);
     return network === 'x' && channel.handle ? `@${channel.handle}` : channel.name;
+  };
+  const toAccount = (t: Texts, wsId: string, st: Step): string => {
+    const name = accountName(wsId, st);
+    return name ? t.toAccount(name) : '';
   };
 
   r.get('/app', requireLogin, (req, res) => {
@@ -327,7 +332,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       const types = postTypes(t, p);
       const name = p.summary || types;
       return html`<li>${thumb(p)}<div><a class="name" href="/app/plans/${p.id}">${name}</a>
-        <span class="small muted">${types} ${t.toAccount(accountName(wsId, p.steps[0]!))}${p.source === 'direct' ? ` ${t.fromChat}` : ''}</span>
+        <span class="small muted">${types} ${toAccount(t, wsId, p.steps[0]!)}${p.source === 'direct' ? ` ${t.fromChat}` : ''}</span>
         <span class="small muted">${when(p.publishAt, p.timeZone)}</span></div>
         <div class="end">${waiting.includes(p) ? html`<a class="btn slim" href="/app/plans/${p.id}" aria-label="${w.reviewPost(name)}">${w.review}</a>` : statusPill(t, p.status)}</div></li>`;
     };
@@ -430,19 +435,6 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     setAutoApprove(ctx.db, wsId, req.body?.auto_approve === '1');
     ctx.db.audit(wsId, currentSession(res)!.user.id, 'workspace.settings', { autoApprove: req.body?.auto_approve === '1' });
     res.redirect(303, `/app/w/${wsId}?msg=saved`);
-  });
-
-  r.post('/app/w/:ws/connections/:id/delete', form, requireLogin, csrf, (req, res) => {
-    const wsId = String(req.params['ws']);
-    const role = membership(req, res, wsId);
-    if (!role) return;
-    if (role !== 'owner') return errorPage(res, 403, tr(res).t.error.notAllowed, tr(res).t.error.ownersDisconnect);
-    const id = String(req.params['id']);
-    const network = getNetworkConnection(ctx.db, id)?.network;
-    if (network ? deleteNetworkConnection(ctx.db, wsId, id) : deleteConnection(ctx.db, wsId, id)) {
-      ctx.db.audit(wsId, currentSession(res)!.user.id, network ? 'network.disconnect' : 'meta.disconnect', { connectionId: id, network });
-    }
-    res.redirect(303, `/app/w/${wsId}?msg=disconnected`);
   });
 
   r.post('/app/grants/:family/revoke', form, requireLogin, csrf, (req, res) => {
@@ -721,7 +713,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         const result = plan.results.find((x) => x.stepId === st.id);
         return html`<div class="card review ${ids.length > 0 ? '' : 'plain'}">
           ${ids.length > 0 ? mediaPreview(t, plan.workspaceId, ids) : ''}
-          <div><h2>${stepType(t, st)} <span class="muted">${t.toAccount(accountName(plan.workspaceId, st))}</span></h2>
+          <div><h2>${stepType(t, st)} <span class="muted">${toAccount(t, plan.workspaceId, st)}</span></h2>
           ${urls.length > 0 ? html`<p class="small">${t.post.externalImages}</p><ul>${urls.map((u) => html`<li class="mono">${u}</li>`)}</ul>` : ''}
           ${st.op === 'ig_publish_reel' && st.args.thumbOffsetMs !== undefined ? html`<p class="small muted">${t.post.coverFrame(number(st.args.thumbOffsetMs))}</p>` : ''}
           <p class="small muted">${isIgStep(st) ? t.post.caption : t.post.text}</p><div class="caption">${text || html`<span class="muted">${isIgStep(st) ? t.post.noCaption : t.post.noText}</span>`}</div>

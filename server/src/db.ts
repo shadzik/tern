@@ -284,6 +284,17 @@ const MIGRATIONS: string[] = [
   );
   ALTER TABLE web_sessions ADD COLUMN two_factor_enc TEXT;
   `,
+  // v7: logins that are gone here, but whose permission still has to be withdrawn at Google. Usually empty.
+  `
+  CREATE TABLE revocations (
+    id TEXT PRIMARY KEY,
+    token_enc TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 /**
