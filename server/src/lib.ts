@@ -19,6 +19,8 @@ export type { TernOAuthProvider } from './oauth/provider.js';
 
 // People and workspaces.
 export {
+  MAX_NAME,
+  cleanName,
   createUser,
   createWorkspace,
   getRole,
@@ -50,3 +52,8 @@ export { signIn } from './web/two-factor.js';
 export { turnOffTwoFactor, twoFactorOf, type TwoFactor } from './two-factor.js';
 
 export { newId, randomToken, sha256Hex, timingSafeEqualStr } from './crypto.js';
+
+// How long Tern keeps things, for a privacy policy.
+export { INVITATION_WORKS_MS } from './people.js';
+export { KEEP_IP_DAYS } from './plans/executor.js';
+export { SESSION_TTL_MS } from './web/session.js';

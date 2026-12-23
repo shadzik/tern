@@ -223,6 +223,21 @@ describe('taking the data along', () => {
   });
 });
 
+describe('where somebody signed in from', () => {
+  it('is forgotten after 90 days, and nothing else', async () => {
+    const t = await startTern();
+    const add = (days: number, detail: Record<string, unknown>) =>
+      t.ctx.db.run('INSERT INTO audit_log (workspace_id, user_id, action, detail, created_at) VALUES (NULL, ?, ?, ?, ?)', t.owner.id, 'test', JSON.stringify(detail), Date.now() - days * DAY);
+    add(91, { ip: '203.0.113.7' });
+    add(91, { ip: '203.0.113.7', method: 'backup' });
+    add(91, { autoApprove: true });
+    add(89, { ip: '203.0.113.7' });
+    await t.tern.scheduler.tick();
+    const left = t.ctx.db.all<{ detail: string }>("SELECT detail FROM audit_log WHERE action = 'test' ORDER BY id").map((r) => JSON.parse(r.detail) as unknown);
+    expect(left).toEqual([{}, { method: 'backup' }, { autoApprove: true }, { ip: '203.0.113.7' }]);
+  });
+});
+
 describe('deleting an account', () => {
   it('leaves nothing behind, neither in the database nor on the disk', async () => {
     const t = await open();

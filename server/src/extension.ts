@@ -7,7 +7,7 @@ import type { User } from './repo.js';
 import type { Raw } from './web/html.js';
 import type { Lang } from './web/i18n/index.js';
 
-/** A link in the header of every page, for people who are signed in. */
+/** A link in the header or at the bottom of every page. */
 export interface MenuItem {
   label: string;
   href: string;
@@ -39,8 +39,10 @@ export interface Extension {
   signUpNote?(lang: Lang, ctx: AppContext): Raw | undefined;
   /** Adds pages. They come before Tern's own, so they can also replace one or stand in front of it. */
   web?(router: Router, parts: { ctx: AppContext; plans: PlanService; oauth: TernOAuthProvider }): void;
-  /** Links for the header. If it fails, the page is shown without them. */
+  /** Links for the header, for people who are signed in. If it fails, the page is shown without them. */
   menu?(who: { user: User; lang: Lang }, ctx: AppContext): MenuItem[];
+  /** Links for the bottom of every page, for everyone, such as the privacy policy. If it fails, the page is shown without them. */
+  footer?(lang: Lang, ctx: AppContext): MenuItem[];
   /** Runs before each tool. Throw a ToolError to refuse the call. Any other error refuses it too, and is logged. */
   beforeTool?(call: ToolCall, ctx: AppContext): void | Promise<void>;
   /** Runs before each post goes out, scheduled or not. Throw a PlanError to stop it: the post fails with that message. */
@@ -78,11 +80,19 @@ export class Extensions {
   }
 
   menu(who: { user: User; lang: Lang }): MenuItem[] {
+    return this.links('menu', (e) => e.menu?.(who, this.ctx()));
+  }
+
+  footer(lang: Lang): MenuItem[] {
+    return this.links('footer', (e) => e.footer?.(lang, this.ctx()));
+  }
+
+  private links(place: string, of: (e: Extension) => MenuItem[] | undefined): MenuItem[] {
     return this.list.flatMap((e) => {
       try {
-        return e.menu?.(who, this.ctx()) ?? [];
+        return of(e) ?? [];
       } catch (err) {
-        this.ctx().log.error('extension failed on the menu', { extension: e.name, err: String(err) });
+        this.ctx().log.error(`extension failed on the ${place}`, { extension: e.name, err: String(err) });
         return [];
       }
     });

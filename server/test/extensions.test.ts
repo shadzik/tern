@@ -50,6 +50,7 @@ describe('without extensions', () => {
     expect((await t.open('/login', '')).html).toContain('Accounts are created by the server admin');
     const { html: body } = await t.open(`/app/w/${t.a}`, await t.login());
     expect(body).not.toContain('class="menu"');
+    expect(body).not.toContain('class="links"');
     expect(body).toContain('<div class="bar">');
   });
 });
@@ -191,6 +192,24 @@ describe('own pages', () => {
     expect(body).toContain('Brand A');
     expect(body).toContain('>Fine</a>');
     expect(ears.problems).toEqual([['extension failed on the menu', { extension: 'ears', err: 'Error: no menu' }]]);
+  });
+
+  it('put links at the bottom of every page, for everyone and in their language', async () => {
+    const ears = listener({ footer: () => { throw new Error('no footer'); } });
+    const legal: Extension = {
+      name: 'legal',
+      footer: (lang) => [{ label: { en: 'Terms & more', de: 'Bedingungen', pl: 'Warunki' }[lang], href: '/terms' }, { label: 'Privacy', href: '/privacy' }],
+      web: (r) => void r.get('/terms', (_req, res) => page(res, 'Terms', html`<h1>Terms</h1>`)),
+    };
+    const t = await startTern({ extensions: [ears.extension, legal], log: ears.log });
+    const links = '<nav class="links" aria-label="About this service"><a href="/terms">Terms &amp; more</a><a href="/privacy">Privacy</a></nav>';
+    for (const [path, cookie] of [['/login', ''], [`/app/w/${t.a}`, await t.login()], ['/terms', '']] as const) {
+      const { html: body } = await t.open(path, cookie);
+      expect([path, body.replace(' aria-current="page">Terms', '>Terms').includes(links)]).toEqual([path, true]);
+      expect(body.includes('<a href="/terms" aria-current="page">Terms &amp; more</a>')).toBe(path === '/terms');
+    }
+    expect(await (await fetch(`${t.base}/login`, { headers: { 'accept-language': 'de' } })).text()).toContain('aria-label="Über diesen Dienst"><a href="/terms">Bedingungen</a>');
+    expect(ears.problems[0]).toEqual(['extension failed on the footer', { extension: 'ears', err: 'Error: no footer' }]);
   });
 });
 

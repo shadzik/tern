@@ -472,7 +472,7 @@ describe('managing people', () => {
     expect(t.members()).toContain(`${MEMBER} owner`);
     t.db.run("UPDATE plans SET status = 'published' WHERE id = ?", post);
     expect(where(await t.act(`${url}/remove`, {}, member))).toEqual([303, '/app?all=1&msg=left']);
-    expect((await t.open('/app?all=1&msg=left', member)).html).toMatch(/You have left the workspace[^]*Ask an owner to invite you/);
+    expect((await t.open('/app?all=1&msg=left', member)).html).toMatch(/You have left the workspace[^]*Create one, or ask an owner/);
     expect(t.db.all('SELECT id FROM meta_connections ORDER BY id')).toEqual([{ id: 'conn_102' }, { id: 'conn_202' }]);
     expect(t.db.all('SELECT id FROM connections')).toEqual([{ id: 'other' }]);
     expect(t.events().map((e) => [e.action, e.user_id])).toEqual([['member.leave', t.member.id]]);

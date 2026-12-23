@@ -6,6 +6,7 @@ export const pl: Texts = {
   signOut: 'Wyloguj się',
   language: 'Język',
   menu: 'Menu',
+  aboutService: 'O tej usłudze',
   tagline: 'Planuj posty z Claude.',
   backToTern: 'Wróć do Tern',
 
@@ -319,12 +320,44 @@ export const pl: Texts = {
     left: 'Nie należysz już do tego obszaru roboczego.',
     joined: 'Udało się. Witaj w obszarze roboczym.',
     two_factor_off: 'Logowanie dwuetapowe jest wyłączone.',
+    workspace_created: 'Obszar roboczy jest gotowy.',
+    workspace_deleted: 'Obszar roboczy został usunięty.',
   },
 
   workspaces: {
     title: 'Obszary robocze',
     all: 'Wszystkie obszary robocze',
-    none: (command) => html`Nie należysz do żadnego obszaru roboczego. Poproś właściciela o zaproszenie albo administratora serwera o uruchomienie polecenia ${command}.`,
+    none: 'Nie należysz do żadnego obszaru roboczego. Utwórz własny albo poproś właściciela istniejącego o zaproszenie.',
+    back: 'Wróć do obszaru roboczego',
+    ownersOnly: 'Zmienić nazwę obszaru roboczego lub go usunąć może tylko właściciel.',
+
+    create: 'Nowy obszar roboczy',
+    createText: 'Obszar roboczy jest przeznaczony dla jednej marki lub jednego klienta. Ma własne konta, posty i członków.',
+    createNow: 'Utwórz obszar roboczy',
+    createApps: 'Aplikacja AI, taka jak Claude, zobaczy nowy obszar roboczy tylko wtedy, gdy może korzystać ze wszystkich Twoich obszarów. W przeciwnym razie połącz ją jeszcze raz.',
+    name: 'Nazwa',
+    rename: 'Zmień nazwę',
+    noName: 'Podaj nazwę obszaru roboczego.',
+    tooMany: (n) => `Liczba obszarów roboczych, których jesteś właścicielem: ${n}. Więcej nie można mieć. Usuń ten, którego już nie potrzebujesz, albo skontaktuj się z operatorem tej usługi.`,
+    tooManyToday: 'Dzisiaj powstało już wiele Twoich obszarów roboczych. Spróbuj ponownie jutro.',
+
+    remove: {
+      title: 'Usuń obszar roboczy',
+      everything: 'Obszar roboczy zostanie usunięty dla wszystkich wraz z całą zawartością: zaplanowanymi postami i ich historią, zdjęciami i filmami, połączonymi kontami i zaproszeniami.',
+      connected: (names) => `Połączone: ${names}`,
+      others: 'Stracą go też inni',
+      told: 'Tern powiadomi ich e-mailem. Ich własne konta pozostaną.',
+      notTold: 'Powiadom ich, bo Tern tego nie zrobi. Ich własne konta pozostaną.',
+      apps: 'Aplikacje AI połączone w tym obszarze roboczym stracą dostęp, nawet jeśli mogą korzystać ze wszystkich Twoich obszarów. Połącz je ponownie, jeśli nadal ich potrzebujesz.',
+      now: 'Usuń obszar roboczy na zawsze',
+      mail: {
+        subject: 'Obszar roboczy w Tern został usunięty',
+        text: (name) => [
+          `Właściciel usunął ${name ? `obszar roboczy „${name}”` : 'jeden z Twoich obszarów roboczych'} wraz ze wszystkimi postami, plikami i połączonymi kontami.`,
+          'Twoje własne konto pozostaje bez zmian. Opublikowane już posty pozostaną w sieciach.',
+        ],
+      },
+    },
   },
 
   workspace: {
@@ -500,7 +533,7 @@ export const pl: Texts = {
     requestExpired: 'Prośba wygasła',
     requestExpiredHelp: 'Ta prośba o dostęp wygasła. Rozpocznij łączenie od nowa w swojej aplikacji AI.',
     noWorkspace: 'Brak obszaru roboczego',
-    noWorkspaceHelp: 'Nie należysz do żadnego obszaru roboczego.',
+    noWorkspaceHelp: 'Nie należysz do żadnego obszaru roboczego. Utwórz go, a potem połącz aplikację jeszcze raz.',
     noContinue: 'Nie można kontynuować',
 
     notSaved: 'Nie zapisano',

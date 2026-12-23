@@ -17,6 +17,9 @@ import { LABELS, type NetworkId } from '../networks/types.js';
 import { getIgAccount } from '../repo.js';
 import { PlanError, accountOf, isIgStep, networkOf, validateStep, type IgStep, type Plan, type PlanService, type Step, type StepResult } from './service.js';
 
+/** How long the activity log remembers the network address that somebody signed in from. */
+export const KEEP_IP_DAYS = 90;
+
 function errorMessage(err: unknown, network: NetworkId): string {
   if (err instanceof ApiError) {
     return `${LABELS[err.network]} error${err.code ? ` ${err.code}` : ''}: ${err.message.replace(/\.$/, '')}.${err.hint ? ` ${err.hint}` : ''}`;
@@ -337,6 +340,8 @@ export class Scheduler {
     db.run('DELETE FROM oauth_tokens WHERE expires_at < ?', now - 86_400_000);
     db.run('DELETE FROM connect_states WHERE expires_at < ?', now);
     db.run('DELETE FROM invitations WHERE expires_at < ?', now);
+    // The activity log stays, but where somebody signed in from only matters while it can still explain a break-in.
+    db.run("UPDATE audit_log SET detail = json_remove(detail, '$.ip') WHERE created_at < ? AND json_extract(detail, '$.ip') IS NOT NULL", now - KEEP_IP_DAYS * 86_400_000);
     await this.ctx.media.cleanupStale();
     await this.ctx.media.removeDeleted();
   }

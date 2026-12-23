@@ -6,6 +6,7 @@ export const de: Texts = {
   signOut: 'Abmelden',
   language: 'Sprache',
   menu: 'Menü',
+  aboutService: 'Über diesen Dienst',
   tagline: 'Plane deine Social-Media-Beiträge mit Claude.',
   backToTern: 'Zurück zu Tern',
 
@@ -318,12 +319,44 @@ export const de: Texts = {
     left: 'Du hast den Workspace verlassen.',
     joined: 'Du bist dabei. Willkommen im Workspace.',
     two_factor_off: 'Die Zwei-Faktor-Anmeldung ist aus.',
+    workspace_created: 'Der Workspace ist angelegt.',
+    workspace_deleted: 'Der Workspace ist gelöscht.',
   },
 
   workspaces: {
     title: 'Workspaces',
     all: 'Alle Workspaces',
-    none: (command) => html`Du bist in keinem Workspace. Lass dich von einem Inhaber einladen oder bitte den Admin des Servers, ${command} auszuführen.`,
+    none: 'Du bist in keinem Workspace. Leg einen an oder lass dich vom Inhaber eines bestehenden einladen.',
+    back: 'Zurück zum Workspace',
+    ownersOnly: 'Nur Inhaber können einen Workspace umbenennen oder löschen.',
+
+    create: 'Neuer Workspace',
+    createText: 'Ein Workspace ist für eine Marke oder einen Kunden da. Er hat eigene Konten, Beiträge und Mitglieder.',
+    createNow: 'Workspace anlegen',
+    createApps: 'Eine KI-App wie Claude sieht den neuen Workspace nur, wenn du ihr alle deine Workspaces erlaubt hast. Sonst verbinde sie noch einmal.',
+    name: 'Name',
+    rename: 'Umbenennen',
+    noName: 'Gib dem Workspace einen Namen.',
+    tooMany: (n) => `Du bist schon Inhaber von ${n} Workspaces. Lösche einen, den du nicht mehr brauchst, oder wende dich an die Betreiber dieses Dienstes.`,
+    tooManyToday: 'Du hast heute schon viele Workspaces angelegt. Versuche es morgen noch einmal.',
+
+    remove: {
+      title: 'Workspace löschen',
+      everything: 'Der Workspace wird für alle gelöscht, mit allem darin: geplante Beiträge und ihr Verlauf, Bilder und Videos, verbundene Konten und Einladungen.',
+      connected: (names) => `Verbunden: ${names}`,
+      others: 'Auch andere verlieren ihn',
+      told: 'Tern sagt ihnen per E-Mail Bescheid. Ihre Konten behalten sie.',
+      notTold: 'Sag ihnen Bescheid, denn Tern tut das nicht. Ihre Konten behalten sie.',
+      apps: 'KI-Apps, die in diesem Workspace verbunden wurden, verlieren den Zugriff, auch wenn sie alle deine Workspaces nutzen dürfen. Verbinde sie neu, wenn du sie noch brauchst.',
+      now: 'Workspace endgültig löschen',
+      mail: {
+        subject: 'Ein Workspace bei Tern wurde gelöscht',
+        text: (name) => [
+          `Einer der Inhaber hat ${name ? `den Workspace „${name}“` : 'einen Workspace, in dem du Mitglied warst,'} gelöscht, mit allen Beiträgen, Dateien und verbundenen Konten darin.`,
+          'Dein eigenes Konto bleibt, wie es ist. Beiträge, die schon veröffentlicht sind, bleiben in den Netzwerken.',
+        ],
+      },
+    },
   },
 
   workspace: {
@@ -499,7 +532,7 @@ export const de: Texts = {
     requestExpired: 'Anfrage abgelaufen',
     requestExpiredHelp: 'Diese Anmeldeanfrage ist abgelaufen. Starte die Verbindung in deiner KI-App neu.',
     noWorkspace: 'Kein Workspace',
-    noWorkspaceHelp: 'Du bist in keinem Workspace Mitglied.',
+    noWorkspaceHelp: 'Du bist in keinem Workspace Mitglied. Leg einen an und verbinde die App dann noch einmal.',
     noContinue: 'Es geht nicht weiter',
 
     notSaved: 'Nicht gespeichert',

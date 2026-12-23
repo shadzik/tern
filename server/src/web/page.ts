@@ -36,11 +36,12 @@ export function ownFormsOnly(ctx: AppContext) {
   };
 }
 
-/** Lets `page` show the links that extensions add to the header. */
+/** Lets `page` show the links that extensions add to the header and the bottom. */
 export function menuMiddleware(ctx: AppContext) {
   return (_req: Request, res: Response, next: NextFunction): void => {
     const s = currentSession(res);
     if (s) res.locals['menu'] = () => ctx.extensions.menu({ user: s.user, lang: tr(res).lang });
+    res.locals['footer'] = () => ctx.extensions.footer(tr(res).lang);
     next();
   };
 }
@@ -53,12 +54,12 @@ export function page(res: Response, title: string, body: Raw, status = 200, flas
   const { method, originalUrl, body: sent } = res.req;
   const empty = sent?.next === undefined ? originalUrl : `${originalUrl.split('?')[0]}?next=${encodeURIComponent(safeNext(sent.next))}`;
   const here = method === 'GET' && !originalUrl.startsWith('/connect/') ? originalUrl : look === 'signin' ? empty : '/app';
-  const menu = (res.locals['menu'] as (() => MenuItem[]) | undefined)?.();
+  const links = (place: 'menu' | 'footer') => (res.locals[place] as (() => MenuItem[]) | undefined)?.();
   res
     .status(status)
     .vary('Accept-Language, Cookie')
     .type('html')
-    .send(layout({ translation: tr(res), here, title, body, userEmail: s?.user.email, csrf: s?.csrfToken, menu, flash, look }));
+    .send(layout({ translation: tr(res), here, title, body, userEmail: s?.user.email, csrf: s?.csrfToken, menu: links('menu'), footer: links('footer'), flash, look }));
 }
 
 export function errorPage(res: Response, status: number, title: string, text: string, back = { href: '/app', label: tr(res).t.backToTern }): void {

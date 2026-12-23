@@ -141,7 +141,7 @@ describe('languages', () => {
     const services = ['chatgpt_ads', 'ga4', 'github', 'google_ads', 'gsc', 'linkedin_ads', 'meta_ads', 'shopify', 'vercel', 'wordpress', 'x_ads'];
     const names = [...['meta_ig', 'meta_pages', 'x', 'youtube', ...services].map((n) => `network.${n}`), 'keys.field.github.token', 'keys.field.vercel.token'];
     const same = {
-      de: [...names, 'account.name', 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags', 'twoFactor.status'],
+      de: [...names, 'account.name', 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'workspaces.name', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags', 'twoFactor.status'],
       pl: [...names, 'menu', 'keys.field.shopify.clientId', 'keys.field.shopify.clientSecret', 'post.detail.format', 'post.detail.link'],
     };
     for (const lang of OTHERS) {
@@ -184,6 +184,7 @@ describe('languages', () => {
       [`/app/changes/${changeId}`, owner], ['/app/plans/none', owner], ['/app/w/none', owner], ['/app/changes/none', owner],
       [`/app/w/${t.a}/people`, owner], [`/app/w/${t.a}/people`, member], [`/app/w/${t.a}/people/${t.member.id}`, owner], [`/app/w/${t.a}/people/${t.member.id}`, member], [`/app/w/${t.a}/people/${t.owner.id}`, owner], [`/app/w/${t.a}/people/none`, owner],
       [invitation, ''], [invitation, owner], ['/invitation', ''],
+      ['/app/workspaces/new', owner], [`/app/w/${t.a}/delete`, owner], [`/app/w/${t.a}/delete`, member], ['/app', inside],
       ['/account', owner], ['/account/delete', owner], ['/account/delete', member], ['/account/deleted', ''],
       ['/oauth/consent?req=none', owner], ['/connect/meta/callback', owner], ['/nothing-here', owner],
       ...Object.keys(translation('en').t.done).map((msg): [string, string] => [`/app/w/${t.a}?msg=${msg}`, owner]),

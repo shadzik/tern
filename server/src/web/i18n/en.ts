@@ -5,6 +5,7 @@ export const en = {
   signOut: 'Sign out',
   language: 'Language',
   menu: 'Menu',
+  aboutService: 'About this service',
   tagline: 'Plan your social media with Claude.',
   backToTern: 'Back to Tern',
 
@@ -318,12 +319,44 @@ export const en = {
     left: 'You have left the workspace.',
     joined: 'You are in. Welcome to the workspace.',
     two_factor_off: 'Two-factor login is off.',
+    workspace_created: 'The workspace is ready.',
+    workspace_deleted: 'The workspace is deleted.',
   },
 
   workspaces: {
     title: 'Workspaces',
     all: 'All workspaces',
-    none: (command: Raw) => html`You are not in any workspace. Ask an owner to invite you, or the server admin to run ${command}.`,
+    none: 'You are not in any workspace. Create one, or ask an owner of an existing one to invite you.',
+    back: 'Back to the workspace',
+    ownersOnly: 'Only owners can rename or delete a workspace.',
+
+    create: 'New workspace',
+    createText: 'A workspace is for one brand or one customer. It has its own accounts, posts and people.',
+    createNow: 'Create workspace',
+    createApps: 'An AI app such as Claude only sees the new workspace if you allowed it to use all of yours. Otherwise, connect it again.',
+    name: 'Name',
+    rename: 'Rename',
+    noName: 'Give the workspace a name.',
+    tooMany: (n: number) => `You already own ${n} workspaces. Delete one that you no longer need, or ask the people who run this service.`,
+    tooManyToday: 'You have created many workspaces today. Try again tomorrow.',
+
+    remove: {
+      title: 'Delete workspace',
+      everything: 'The workspace is deleted for everyone, with everything in it: planned posts and their history, pictures and videos, connected accounts and invitations.',
+      connected: (names: string) => `Connected: ${names}`,
+      others: 'Others lose it too',
+      told: 'Tern tells them by email. They keep their accounts.',
+      notTold: 'Tell them about it, because Tern does not. They keep their accounts.',
+      apps: 'AI apps that were connected in this workspace lose access, even if they may use all of your workspaces. Connect them again if you still need them.',
+      now: 'Delete workspace for good',
+      mail: {
+        subject: 'A workspace on Tern was deleted',
+        text: (name: string | null) => [
+          `One of its owners has deleted ${name ? `the workspace "${name}"` : 'a workspace that you were in'}, with all posts, files and connected accounts in it.`,
+          'Your own account stays as it is. Posts that are already published stay on the networks.',
+        ],
+      },
+    },
   },
 
   workspace: {
@@ -498,7 +531,7 @@ export const en = {
     requestExpired: 'Request expired',
     requestExpiredHelp: 'This sign-in request expired. Start the connection again from your AI app.',
     noWorkspace: 'No workspace',
-    noWorkspaceHelp: 'You are not a member of any workspace.',
+    noWorkspaceHelp: 'You are not a member of any workspace. Create one, then connect the app again.',
     noContinue: 'Could not continue',
 
     notSaved: 'Could not save',

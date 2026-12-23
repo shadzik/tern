@@ -9,7 +9,8 @@ import { twoFactorOf } from '../two-factor.js';
 import { html } from './html.js';
 import { tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page } from './page.js';
-import { LoginLimiter, currentSession, destroySession, requireCsrf, requireLogin } from './session.js';
+import { LoginLimiter, currentSession, destroySession, justNow, requireCsrf, requireLogin } from './session.js';
+import { tellAboutDeletion } from './workspaces.js';
 
 type Res = Parameters<typeof page>[0];
 type Problem = keyof Texts['account']['problem'];
@@ -45,9 +46,9 @@ export function accountPages(r: Router, ctx: AppContext): void {
         <div class="card"><dl class="times"><dt>${all.signIn.email}</dt><dd>${s.user.email}</dd>
           ${s.user.name ? html`<dt>${t.name}</dt><dd>${s.user.name}</dd>` : ''}
           <dt>${t.since}</dt><dd>${day(since)}</dd></dl></div>
-        ${workspaces.length > 0
-          ? html`<h2>${t.workspaces}</h2><div class="card"><table>${workspaces.map((w) => html`<tr><td><a href="/app/w/${w.id}">${w.name}</a></td><td class="fit muted small">${all.role[w.role]}</td></tr>`)}</table></div>`
-          : ''}
+        <h2>${t.workspaces}</h2><div class="card">
+          ${workspaces.length > 0 ? html`<table>${workspaces.map((w) => html`<tr><td><a href="/app/w/${w.id}">${w.name}</a></td><td class="fit muted small">${all.role[w.role]}</td></tr>`)}</table>` : ''}
+          <p style="margin-top:12px"><a class="btn secondary slim" href="/app/workspaces/new">${all.workspaces.create}</a></p></div>
       </aside></div>`,
       200,
       flashFrom(req, res),
@@ -120,10 +121,10 @@ export function accountPages(r: Router, ctx: AppContext): void {
   r.get('/account/delete', requireLogin, (_req, res) => deletePage(res));
 
   /** The forms that deleted an account in the last seconds: after a double click, the second one must not end on the sign-in page. */
-  const done = new Set<unknown>();
+  const done = justNow<true>();
   const gone = (res: Res) => res.redirect(303, '/account/deleted');
 
-  r.post('/account/delete', form, (req, res, next) => (done.has(req.body?._csrf) ? gone(res) : next()), requireLogin, csrf, async (req, res) => {
+  r.post('/account/delete', form, (req, res, next) => (done.get(String(req.body?._csrf)) ? gone(res) : next()), requireLogin, csrf, async (req, res) => {
     const { user, csrfToken } = currentSession(res)!;
     const { t, lang } = tr(res);
     const choices = new Map(
@@ -135,19 +136,20 @@ export function accountPages(r: Router, ctx: AppContext): void {
     if (!getUserById(db, user.id)) return gone(res);
     if (!right) return deletePage(res, 'password', choices);
     attempts.reset(user.id);
+    let lost: Leaving[];
     try {
-      await deleteAccount(ctx, user.id, choices, String(req.body?.seen ?? ''));
+      lost = await deleteAccount(ctx, user.id, choices, String(req.body?.seen ?? ''));
     } catch (err) {
       if (err instanceof AccountError) return deletePage(res, err.problem, choices);
       throw err;
     }
-    done.add(csrfToken);
-    setTimeout(() => done.delete(csrfToken), 10_000).unref();
+    done.keep(csrfToken, true);
     destroySession(ctx, req, res);
     gone(res);
 
     const { subject, paragraphs } = t.account.mail;
     ctx.mail?.send(user.email, { lang, subject, paragraphs }).catch((err: unknown) => ctx.log.error('email about a deleted account not sent', { userId: user.id, err: String(err) }));
+    for (const w of lost) tellAboutDeletion(ctx, res, w.name, w.others);
   });
 
   r.get('/account/deleted', (_req, res) => {

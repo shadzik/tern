@@ -30,6 +30,7 @@ import { csrfField, errorPage, flashFrom, form, page } from './page.js';
 import { passwordPages } from './password.js';
 import { invitationPages, peoplePages } from './people.js';
 import { signIn, twoFactorPages } from './two-factor.js';
+import { nameForm, workspacePages } from './workspaces.js';
 import {
   LoginLimiter,
   currentSession,
@@ -194,6 +195,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   accountPages(r, ctx);
   invitationPages(r, ctx);
   peoplePages(r, ctx, membership);
+  workspacePages(r, ctx, membership);
 
   // ---------- Dashboard ----------
   /** A small picture of the post: its cover or first image, or a symbol for a video without a cover or a text. */
@@ -237,13 +239,14 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       res,
       t.workspaces.title,
       html`<h1>${t.workspaces.title}</h1>
-      ${ws.length === 0 ? html`<div class="card">${t.workspaces.none(command('npm run cli -- workspace:add'))}</div>` : ''}
+      ${ws.length === 0 ? html`<div class="card"><p>${t.workspaces.none}</p></div>` : ''}
       ${pending.length > 0
         ? html`<section class="waiting"><h2>${t.workspace.waiting} <span class="count">${pending.length}</span></h2>${pending.map(
             (p) => html`<div class="card row"><span><strong>${p.summary || t.scheduledPost}</strong><br><span class="muted small">${ws.find((w) => w.id === p.workspace_id)?.name}, ${when(p.publish_at, p.time_zone)}</span></span><span class="spacer"></span><a class="btn slim" href="/app/plans/${p.id}" aria-label="${t.workspace.reviewPost(p.summary || t.scheduledPost)}">${t.workspace.review}</a></div>`,
           )}</section><h2>${t.workspaces.all}</h2>`
         : ''}
-      ${ws.map((w) => html`<div class="card row"><a href="/app/w/${w.id}"><strong>${w.name}</strong></a><span class="spacer"></span><span class="pill">${t.role[w.role]}</span></div>`)}`,
+      ${ws.map((w) => html`<div class="card row"><a href="/app/w/${w.id}"><strong>${w.name}</strong></a><span class="spacer"></span><span class="pill">${t.role[w.role]}</span></div>`)}
+      <p style="margin-top:24px"><a class="btn${ws.length === 0 ? '' : ' secondary'}" href="/app/workspaces/new">${t.workspaces.create}</a></p>`,
       200,
       flashFrom(req, res),
     );
@@ -398,6 +401,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         </div>
 
         <h2>${w.settings}</h2>
+        ${isOwner ? html`<div class="card">${nameForm(s, t, ws)}</div>` : ''}
         <div class="card">
           ${isOwner
             ? html`<form method="post" action="/app/w/${wsId}/settings">${csrfField(s)}
@@ -411,6 +415,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         <div class="card"><table>${members.map((m) => html`<tr><td>${m.email}</td><td class="fit muted small">${t.role[m.role]}</td></tr>`)}</table>
         <p style="margin-top:12px">${isOwner ? html`<a class="btn secondary slim" href="/app/w/${wsId}/people">${t.people.manage}</a>` : html`<a class="small" href="/app/w/${wsId}/people/${s.user.id}">${t.people.leave}</a>`}</p></div>
         <p class="small muted">${w.id} <span class="mono">${wsId}</span></p>
+        <p class="small row"><a href="/app/workspaces/new">${t.workspaces.create}</a>${isOwner ? html`<a href="/app/w/${wsId}/delete">${t.workspaces.remove.title}</a>` : ''}</p>
       </aside></div>`,
       200,
       flashFrom(req, res),
@@ -832,7 +837,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const client = ctx.db.get<{ data: string }>('SELECT data FROM oauth_clients WHERE client_id = ?', pending.clientId);
     const info = client ? JSON.parse(client.data) : {};
     const workspaces = listMemberships(ctx.db, s.user.id);
-    if (workspaces.length === 0) return errorPage(res, 403, t.error.noWorkspace, t.error.noWorkspaceHelp);
+    if (workspaces.length === 0) return errorPage(res, 403, t.error.noWorkspace, t.error.noWorkspaceHelp, { href: '/app/workspaces/new', label: t.workspaces.create });
     const redirectHost = (() => {
       try {
         const u = new URL(pending.redirectUri);

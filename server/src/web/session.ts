@@ -5,7 +5,7 @@ import { getUserById, type User } from '../repo.js';
 import { parseCookies } from './cookies.js';
 import { tr } from './i18n/index.js';
 
-const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
+export const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 
 export interface WebSession {
   user: User;
@@ -149,4 +149,17 @@ export class LoginLimiter {
   reset(key: string): void {
     this.hits.delete(key);
   }
+}
+
+/** Results of the last seconds, by form: after a double click, the second answer must be the same as the first. */
+export function justNow<T>() {
+  const results = new Map<string, T>();
+  return {
+    get: (key: string) => results.get(key),
+    keep(key: string, result: T): T {
+      results.set(key, result);
+      setTimeout(() => results.delete(key), 10_000).unref();
+      return result;
+    },
+  };
 }

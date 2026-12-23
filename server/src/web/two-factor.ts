@@ -7,7 +7,7 @@ import { html } from './html.js';
 import { tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, form, ownFormsOnly, page } from './page.js';
 import { qrPicture } from './qr.js';
-import { LoginLimiter, cookieOptions, createSession, currentSession, hostCookie, requireCsrf, requireLogin, safeNext } from './session.js';
+import { LoginLimiter, cookieOptions, createSession, currentSession, hostCookie, justNow, requireCsrf, requireLogin, safeNext } from './session.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -52,19 +52,6 @@ export function signIn(ctx: AppContext, res: Response, userId: string, next: str
   createSession(ctx, res, userId);
   res.redirect(303, safeNext(next));
   return true;
-}
-
-/** Results of the last seconds, by form: after a double click, the second answer must be the same as the first. */
-function justNow<T>() {
-  const results = new Map<string, T>();
-  return {
-    get: (key: string) => results.get(key),
-    keep(key: string, result: T): T {
-      results.set(key, result);
-      setTimeout(() => results.delete(key), 10_000).unref();
-      return result;
-    },
-  };
 }
 
 export function twoFactorPages(r: Router, ctx: AppContext): void {

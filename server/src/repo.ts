@@ -97,8 +97,20 @@ export function getUserByEmail(db: Db, email: string): (User & { passwordHash: s
   );
 }
 
+export const MAX_NAME = 80;
+
+/**
+ * A name for a workspace as somebody typed it: on one line, at a sensible length, and without characters that turn the text
+ * around them backwards. Empty if there is nothing to see in it.
+ */
+export function cleanName(typed: unknown): string {
+  if (typeof typed !== 'string') return '';
+  const name = [...typed.replace(/[\s\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, ' ').trim()].slice(0, MAX_NAME).join('').trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(name) ? name : '';
+}
+
 export function createWorkspace(db: Db, name: string, ownerId: string): Workspace {
-  const ws: Workspace = { id: newId('ws'), name: name.trim(), autoApprove: false };
+  const ws: Workspace = { id: newId('ws'), name: cleanName(name), autoApprove: false };
   if (!ws.name) throw new Error('Workspace name is required.');
   db.transaction(() => {
     db.run('INSERT INTO workspaces (id, name, auto_approve, created_at) VALUES (?, ?, 0, ?)', ws.id, ws.name, Date.now());

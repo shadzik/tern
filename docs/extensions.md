@@ -122,6 +122,7 @@ npm start
 | `migrations` | SQL scripts for your own tables. Each one runs once, in order, and its version is counted apart from Tern's. Only add to the end of the list, and start the names of your tables with the extension's name. |
 | `web` | Your pages. They come before Tern's, so they can also replace one or stand in front of it. |
 | `menu` | Links in the header, for people who are signed in. |
+| `footer` | Links at the bottom of every page, for everyone, such as your imprint and privacy policy. |
 | `signUpUrl` | Your page for creating an account. The sign-in page links to it, with the page to open afterwards in `?next=`. Pass that through `safeNext` before you redirect to it. |
 | `signUpNote` | What people agree to when they create an account, such as a link to your terms. Tern shows it on its own page for people who were invited to a workspace. Such an account does not come from your sign-up page, so don't expect a row in your tables for everyone. |
 | `beforeTool` | Runs before each tool that an AI app uses. Throw a `ToolError` to refuse the call; the app gets its message. |
@@ -129,13 +130,13 @@ npm start
 | `onEvent` | Hears about everything that is written to the activity log. |
 | `start`, `stop` | For your own timers and connections. |
 
-If `beforeTool` or `beforePublish` fails for another reason, the call or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. A mistake in `menu` or `onEvent` is logged and stops nothing.
+If `beforeTool` or `beforePublish` fails for another reason, the call or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. A mistake in `menu`, `footer` or `onEvent` is logged and stops nothing.
 
 Change Tern's data with the functions that `tern-server` exports, such as `createUser` and `setMembership`, and only read its tables directly. Tern's tables can change with a new version; `migrations` that refer to them should use nothing but their `id`.
 
 If you sign someone in yourself, use `signIn`: it also asks for the code of the two-factor login, and then opens the page you name. `createSession` skips that and is only right for an account that was created a moment ago.
 
-People can delete their account, and with it workspaces. So give every reference to `users(id)` or `workspaces(id)` either `ON DELETE CASCADE` or `ON DELETE SET NULL`; without one, it blocks the deletion. If you keep an email address or something else about a person, put it in a row with such a reference, so it goes along.
+People can delete their account and their workspaces. So give every reference to `users(id)` or `workspaces(id)` either `ON DELETE CASCADE` or `ON DELETE SET NULL`; without one, it blocks the deletion. If you keep an email address or something else about a person, put it in a row with such a reference, so it goes along.
 
 ## Events
 
@@ -154,6 +155,8 @@ An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives af
 | `member.invite`, `member.invite_withdraw` | An owner invited someone to the workspace or took the invitation back. The address is not in the event. |
 | `member.join`, `member.leave` | Someone accepted an invitation or left the workspace: `userId`. |
 | `member.role`, `member.remove` | An owner changed someone's role or removed them. `detail.userId` is the person it was done to. |
+| `workspace.create`, `workspace.rename` | Someone created a workspace on the website, or an owner renamed it: `detail.from` and `detail.to`. Workspaces from the command line or your own code are not announced. |
+| `workspace.delete` | An owner deleted a workspace. `workspaceId` is `null`, and `detail.workspaceId` has the id. |
 | `account.export`, `account.delete` | Someone downloaded their data or deleted their account. After a deletion, `userId` and `workspaceId` are `null`, and `detail` has the `userId` and the deleted `workspaceIds`. This is the moment to cancel a subscription, for example. |
 | `account.two_factor_on`, `account.two_factor_off`, `account.backup_codes` | Someone turned the two-factor login on or off, or got new backup codes. If the server admin turned it off, `userId` is `null` and `detail.userId` is the person. |
 | `workspace.settings`, `web.login`, `web.password_reset`, `oauth.authorize` | Settings were saved, someone signed in, chose a new password through an email, or connected an AI app. |
@@ -162,7 +165,7 @@ Replies, ads and changes to websites have actions that start with the network, s
 
 An event is told once. If the server stops at that moment, it is not told again, so check the table `audit_log` at the start if you can't afford to miss one.
 
-If your extension writes to the activity log with `ctx.db.audit` about something that was done to another person, put that person's id into `detail.userId`. Tern then removes the entry when the person deletes their account.
+If your extension writes to the activity log with `ctx.db.audit` about something that was done to another person, put that person's id into `detail.userId`. Tern then removes the entry when the person deletes their account. An IP address belongs into `detail.ip`: Tern removes it after 90 days. For a privacy policy, `tern-server` exports this and other periods: `KEEP_IP_DAYS`, `SESSION_TTL_MS` and `INVITATION_WORKS_MS`.
 
 ## Sending emails
 
