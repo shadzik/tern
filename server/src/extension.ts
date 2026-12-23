@@ -42,6 +42,15 @@ export interface ToolCall {
   args: Readonly<Record<string, unknown>>;
 }
 
+/** What somebody is about to delete. */
+export interface Deletion {
+  user: User;
+  lang: Lang;
+  workspaceId: string;
+  /** Whether the workspace goes, stays with its other owners, or `user` still has to choose, because it has members but no other owner. */
+  fate: 'delete' | 'keep' | 'choose';
+}
+
 /**
  * What another project can add to Tern without changing it. Everything but the name is optional. docs/extensions.md
  * explains it with an example.
@@ -66,6 +75,11 @@ export interface Extension {
    * any; the visitor is a member. If it fails, the page is shown without it.
    */
   notice?(who: { user: User; lang: Lang; workspaceId?: string }, ctx: AppContext): Notice | undefined;
+  /**
+   * What else happens when `user` deletes a workspace, or an account that has this workspace, such as a subscription that ends.
+   * They read it before they confirm. If it fails, the page is shown without it.
+   */
+  deletionNote?(what: Deletion, ctx: AppContext): string | undefined;
   /** The message of one of this extension's own PlanErrors in another language, for the website and emails. Undefined for any other text. */
   problem?(text: string, lang: Lang): string | undefined;
   /** What this extension stores about a person, for the download of their data. If it fails, so does the download: it has to be complete. */
@@ -120,6 +134,13 @@ export class Extensions {
     return this.links('notice', (e) => {
       const notice = e.notice?.(who, this.ctx());
       return notice && [notice];
+    });
+  }
+
+  deletionNotes(what: Deletion): string[] {
+    return this.links('page for deleting', (e) => {
+      const note = e.deletionNote?.(what, this.ctx());
+      return note ? [note] : undefined;
     });
   }
 

@@ -90,18 +90,19 @@ export function accountPages(r: Router, ctx: AppContext): void {
 
   // ---------- Deleting it ----------
   const fateOf = (res: Res, w: Leaving, choices: ReadonlyMap<string, string>) => {
-    const { t: all, number } = tr(res);
+    const { t: all, lang, number } = tr(res);
     const t = all.account.fate;
     const logins = w.logins.map((n) => all.network[n]).join(', ');
     const content = html`<p class="small muted">${t.posts(number(w.posts))}<br>${t.media(number(w.media))}</p>`;
     const pill = html`<span class="pill ${w.fate === 'keep' ? 'ok' : w.fate === 'delete' ? 'bad' : 'warn'}">${t.pill[w.fate]}</span>`;
     const head = html`<p class="row"><strong>${w.name}</strong><span class="spacer"></span>${pill}</p>`;
-    if (w.fate === 'delete') return html`<div class="card">${head}<p>${t.delete}</p>${content}</div>`;
-    if (w.fate === 'keep') return html`<div class="card">${head}<p>${t.keep}</p>${logins ? html`<p class="small">${t.logins(logins)}</p>` : ''}</div>`;
+    const notes = ctx.extensions.deletionNotes({ user: currentSession(res)!.user, lang, workspaceId: w.id, fate: w.fate }).map((note) => html`<p>${note}</p>`);
+    if (w.fate === 'delete') return html`<div class="card">${head}<p>${t.delete}</p>${content}${notes}</div>`;
+    if (w.fate === 'keep') return html`<div class="card">${head}<p>${t.keep}</p>${logins ? html`<p class="small">${t.logins(logins)}</p>` : ''}${notes}</div>`;
     const field = `ws_${w.id}`;
     const chosen = choices.get(w.id);
     const option = (value: string, label: string) => html`<option value="${value}" ${value === chosen ? 'selected' : ''}>${label}</option>`;
-    return html`<div class="card">${head}<p>${t.choose}</p>${content}
+    return html`<div class="card">${head}<p>${t.choose}</p>${content}${notes}
       <label for="${field}">${t.what}</label><select id="${field}" name="${field}" required><option value="">${t.pick}</option>
         ${w.others.map((o) => option(o.id, t.handOver(o.email)))}${option('delete', t.deleteForAll)}</select>
       <p class="small muted" style="margin-top:12px">${t.handOverHelp}${logins ? html` ${t.logins(logins)}` : ''}</p></div>`;

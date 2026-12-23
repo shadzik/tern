@@ -106,7 +106,7 @@ export function workspacePages(r: Router, ctx: AppContext, membership: (req: Req
 
   const deletePage = (res: Response, wsId: string, problem?: Problem) => {
     const s = currentSession(res)!;
-    const { t: all, number } = tr(res);
+    const { t: all, lang, number } = tr(res);
     const t = all.workspaces.remove;
     const loss = whatGoes(db, wsId);
     const others = loss.members.filter((m) => m.id !== s.user.id);
@@ -120,7 +120,7 @@ export function workspacePages(r: Router, ctx: AppContext, membership: (req: Req
         <h2>${loss.name}</h2><div class="card"><p>${t.everything}</p>
           <p class="small muted">${all.account.fate.posts(number(loss.posts))}<br>${all.account.fate.media(number(loss.media))}${
             loss.connected.length > 0 ? html`<br>${t.connected(loss.connected.map((n) => all.network[n]).join(', '))}` : ''
-          }</p></div>
+          }</p>${ctx.extensions.deletionNotes({ user: s.user, lang, workspaceId: wsId, fate: 'delete' }).map((note) => html`<p>${note}</p>`)}</div>
         ${others.length > 0
           ? html`<h2>${t.others}</h2><div class="card"><ul style="margin:0 0 12px;padding-left:20px">${others.map((m) => html`<li>${m.email}</li>`)}</ul><p>${ctx.mail ? t.told : t.notTold}</p></div>`
           : ''}

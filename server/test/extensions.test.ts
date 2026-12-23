@@ -12,6 +12,7 @@ import {
   PlanError,
   ToolError,
   createContext,
+  createWorkspace,
   csrfField,
   currentSession,
   form,
@@ -20,6 +21,7 @@ import {
   page,
   requireCsrf,
   requireLogin,
+  setMembership,
   type AuditEvent,
   type Extension,
   type ToolCall,
@@ -321,6 +323,33 @@ describe('a check before each post', () => {
     const own = await read('de');
     expect(own).not.toContain('the login has ended');
     expect(ears.problems[0]).toEqual(['extension failed on the problem', { extension: 'broken', err: 'Error: no words' }]);
+  });
+});
+
+describe('deleting a workspace or an account', () => {
+  it('shows what else goes with it, before anything is deleted', async () => {
+    const seen: string[] = [];
+    const ears = listener({
+      deletionNote({ user, lang, workspaceId, fate }) {
+        seen.push(`${user.email} ${lang} ${workspaceId} ${fate}`);
+        return fate === 'keep' ? undefined : `The <plan> of ${workspaceId} ends (${fate}).`;
+      },
+    });
+    const t = await startTern({ extensions: [{ name: 'broken', deletionNote: () => { throw new Error('no note'); } }, ears.extension], log: ears.log });
+    const shared = createWorkspace(t.ctx.db, 'Shared', t.owner.id).id;
+    setMembership(t.ctx.db, shared, t.member.id, 'owner');
+    const cookie = await t.login();
+    const read = async (path: string) => (await fetch(`${t.base}${path}`, { headers: { cookie, 'accept-language': 'de' } })).text();
+    expect(await read(`/app/w/${t.b}/delete`)).toContain(`<p>The &lt;plan&gt; of ${t.b} ends (delete).</p>`);
+    const account = await read('/account/delete');
+    // A has a member but no other owner, B has nobody else, and the third has another owner.
+    expect(account).toContain(`<p>The &lt;plan&gt; of ${t.a} ends (choose).</p>`);
+    expect(account).toContain(`<p>The &lt;plan&gt; of ${t.b} ends (delete).</p>`);
+    expect(account).not.toContain(`of ${shared} ends`);
+    const who = 'owner@example.test de';
+    expect(seen).toHaveLength(4);
+    expect(new Set(seen)).toEqual(new Set([`${who} ${t.b} delete`, `${who} ${t.a} choose`, `${who} ${shared} keep`]));
+    expect(ears.problems[0]).toEqual(['extension failed on the page for deleting', { extension: 'broken', err: 'Error: no note' }]);
   });
 });
 
