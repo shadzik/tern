@@ -6,11 +6,14 @@ Tern is under the [Functional Source License](../LICENSE.md): you may not offer 
 
 ## Set up the project
 
-The project keeps Tern in the folder `core` as a git submodule. That pins one exact version of Tern, and you decide when to move to a newer one.
+The project keeps one exact version of Tern in the folder `core`, and you decide when to move to a newer one.
 
 ```bash
-git submodule add https://github.com/shadzik/tern.git core
+git clone https://github.com/shadzik/tern.git core
+git -C core checkout <commit>
 ```
+
+Add `core/` to the project's `.gitignore` and write the commit down in the project, so that everyone builds with the same one. A git submodule would do that for you, but Tern's repository uses SHA-256, and git can only connect it to a project that does too (`git init --object-format=sha256`). Most projects use SHA-1.
 
 `package.json`:
 
@@ -158,5 +161,6 @@ git -C core fetch
 git -C core checkout <commit>
 npm install
 npm run build
-git add core package-lock.json
 ```
+
+Then commit the new version of Tern and `package-lock.json` in your project.
