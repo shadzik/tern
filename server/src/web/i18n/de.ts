@@ -434,7 +434,7 @@ export const de: Texts = {
     library: 'In der Bibliothek',
     summary: (n, size) => `Bilder und Videos: ${n}, ${size}`,
     manage: 'Dateien verwalten',
-    none: 'Noch keine Dateien. Bilder und Videos, die du deiner KI-App für einen Beitrag gibst, liegen hier.',
+    none: 'Noch keine Dateien. Hier liegt, was du hochlädst oder deiner KI-App für einen Beitrag gibst.',
     newest: 'Neueste zuerst',
     largest: 'Größte zuerst',
     select: (name) => `${name} auswählen`,

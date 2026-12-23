@@ -41,14 +41,18 @@ export {
 export { acceptInvitation, changeRole, invitationOf, leaveWorkspace, listInvitations, removePerson, withdrawInvitationsBy, PeopleError, type Invitation } from './people.js';
 export { listChannels, listNetworkConnections, loginEndsAt } from './networks/store.js';
 export { LABELS, type ProviderId } from './networks/types.js';
+export { configuredProviders } from './networks/index.js';
+export { GROUPS } from './web/routes.js';
 export { hasLink } from './networks/x-text.js';
+export { MEDIA_LIMITS, type NewFile } from './media/store.js';
 export { MEDIA_IN_USE, deleteFiles, storageOf, type Storage } from './media/library.js';
 export { languageOf } from './notices.js';
 export { listBackups, type Backup, type Backups } from './backup.js';
 
 // Pages that look and behave like Tern's own.
 export { Raw, esc, html, raw } from './web/html.js';
-export { LANGUAGES, tr, translation, type Lang, type Translation } from './web/i18n/index.js';
+export { LANGUAGES, sameLanguage, speak, tr, translation, type Lang, type Texts, type Translation } from './web/i18n/index.js';
+export { COLORS, glide } from './web/brand.js';
 export type { LayoutOptions } from './web/layout.js';
 export { csrfField, errorPage, form, ownFormsOnly, page } from './web/page.js';
 export { LoginLimiter, createSession, currentSession, destroySession, keepNext, networkOf, requireCsrf, requireLogin, safeNext, takeNext, type WebSession } from './web/session.js';

@@ -21,7 +21,9 @@ import {
   page,
   requireCsrf,
   requireLogin,
+  sameLanguage,
   setMembership,
+  speak,
   type AuditEvent,
   type Extension,
   type ToolCall,
@@ -194,6 +196,64 @@ describe('own pages', () => {
     expect(body).toContain('Brand A');
     expect(body).toContain('>Fine</a>');
     expect(ears.problems).toEqual([['extension failed on the menu', { extension: 'ears', err: 'Error: no menu' }]]);
+  });
+
+  it('show visitors links in the header, but not on pages with a single question', async () => {
+    const ears = listener({ visitorMenu: () => { throw new Error('no menu'); } });
+    const shop: Extension = {
+      name: 'shop',
+      menu: () => [{ label: 'My plan', href: '/plan' }],
+      visitorMenu: (lang) => [
+        { label: { en: 'Prices & plans', de: 'Preise', pl: 'Cennik' }[lang], href: '/prices' },
+        { label: 'Sign in', href: '/login', end: 'link' },
+        { label: 'Try it', href: '/signup', end: 'button' },
+      ],
+      web: (r) => {
+        r.get('/prices', (_req, res) => page(res, 'Prices', html`<h1>Prices</h1>`, 200, undefined, 'wide'));
+        r.get('/one', (_req, res) => page(res, 'One', html`<h1>One</h1>`, 200, undefined, 'center'));
+      },
+    };
+    const t = await startTern({ extensions: [ears.extension, shop], log: ears.log });
+    const visitor = (await t.open('/prices', '')).html;
+    expect(visitor).toContain('<nav class="menu" aria-label="Menu"><a href="/prices" aria-current="page">Prices &amp; plans</a></nav>');
+    expect(visitor).toContain('<div class="who"><a href="/login">Sign in</a><a class="btn slim" href="/signup">Try it</a></div>');
+    expect(visitor).toContain('<body class="wide">');
+    expect(visitor).toContain('<a class="brand" href="/">');
+    expect(ears.problems).toEqual([['extension failed on the menu', { extension: 'ears', err: 'Error: no menu' }]]);
+    for (const path of ['/one', '/login']) expect([path, (await t.open(path, '')).html.includes('Prices &amp; plans')]).toEqual([path, false]);
+    // Whoever is signed in has a menu of their own.
+    const { html: member } = await t.open('/prices', await t.login());
+    expect(member).toContain('>My plan</a>');
+    expect(member).not.toContain('Prices &amp; plans');
+    expect(member).not.toContain('Try it');
+    expect(member).toContain('<a class="brand" href="/app">');
+  });
+
+  it('can show a page in the language that its address names', async () => {
+    const site: Extension = {
+      name: 'site',
+      visitorMenu: (lang) => [{ label: lang, href: '/prices#top' }, { label: 'Shop', href: 'https://shop.example.test/' }],
+      footer: () => [{ label: 'Terms', href: '/terms' }],
+      web: (r) => void r.get('/de', (_req, res) => {
+        speak(res, 'de');
+        page(res, 'Start', html`<h1>Start</h1><a href="${sameLanguage(res, '/signup')}">Los</a>`, 200, undefined, 'wide', { head: html`<meta name="description" content="Hallo">`, addresses: { en: '/en', de: '/de', pl: '/pl' } });
+      }),
+    };
+    const t = await startTern({ extensions: [site] });
+    const open = async (lang: string, cookie = '') => (await fetch(`${t.base}/de`, { headers: { 'accept-language': lang, cookie } })).text();
+    const foreign = await open('en');
+    expect(foreign).toContain('<html lang="de">');
+    expect(foreign).toContain('<title>Start · Tern</title><meta name="description" content="Hallo">');
+    // The rest of the website would otherwise go on in English.
+    for (const href of ['/language/de?next=%2Fsignup', '/language/de?next=%2Fprices%23top', '/language/de?next=%2Fterms', '/language/de?next=%2F']) expect(foreign).toContain(`href="${href}"`);
+    expect(foreign).toContain('href="https://shop.example.test/"');
+    expect(foreign).toContain('<a href="/language/pl?next=%2Fpl"');
+    const own = await open('de');
+    for (const href of ['/signup', '/prices#top', '/terms', '/']) expect(own).toContain(`href="${href}"`);
+    // Reading one page in German doesn't turn somebody's own Tern German.
+    const member = await open('en', await t.login());
+    expect(member).toContain('<html lang="de">');
+    expect(member).not.toContain('/language/de?');
   });
 
   it('put links at the bottom of every page, for everyone and in their language', async () => {

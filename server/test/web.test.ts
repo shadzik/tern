@@ -59,6 +59,10 @@ describe('web pages', () => {
       expect([width, height]).toEqual([size, size]);
       if (file !== 'icon.png') expect(page).toContain(`href="/${file}"`);
     }
+    const cover = await fetch(`${t.base}/cover.png`);
+    expect(cover.headers.get('content-type')).toBe('image/png');
+    const { width, height } = await sharp(Buffer.from(await cover.arrayBuffer())).metadata();
+    expect([width, height]).toEqual([1200, 630]);
     expect((await fetch(`${t.base}/icon.svg`)).headers.get('content-type')).toContain('image/svg+xml');
     const mcp = createMcpServer({ ctx: t.ctx, plans: t.tern.plans, executor: t.tern.executor }, { userId: t.owner.id, workspaceId: t.a, allWorkspaces: false, clientId: 'c' });
     const [x, y] = InMemoryTransport.createLinkedPair();

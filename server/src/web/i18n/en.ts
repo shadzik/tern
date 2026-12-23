@@ -435,7 +435,7 @@ export const en = {
     library: 'In the library',
     summary: (n: string, size: string) => `Pictures and videos: ${n}, ${size}`,
     manage: 'Manage files',
-    none: 'No files yet. Pictures and videos that you give your AI app for a post are kept here.',
+    none: 'No files yet. What you upload, or give your AI app for a post, is kept here.',
     newest: 'Newest first',
     largest: 'Largest first',
     select: (name: string) => `Select ${name}`,

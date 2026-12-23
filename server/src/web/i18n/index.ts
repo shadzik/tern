@@ -133,6 +133,18 @@ export function languageMiddleware(req: Request, res: Response, next: NextFuncti
   next();
 }
 
+/** Shows this page in a certain language, whatever the visitor has chosen, for example because its address says so. */
+export function speak(res: Response, lang: Lang): void {
+  // People who are signed in have chosen their language, and reading one page in another one doesn't change that.
+  res.locals['switched'] = tr(res).lang !== lang && !res.locals['session'];
+  res.locals['translation'] = translation(lang);
+}
+
+/** The address of another page of this website for a link. After `speak`, it takes the language along for visitors. */
+export function sameLanguage(res: Response, href: string): string {
+  return res.locals['switched'] && href.startsWith('/') ? `/language/${tr(res).lang}?next=${encodeURIComponent(href)}` : href;
+}
+
 export function tr(res: Response): Translation {
   return (res.locals['translation'] as Translation | undefined) ?? TRANSLATIONS.en;
 }

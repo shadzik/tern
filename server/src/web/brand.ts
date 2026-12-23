@@ -82,6 +82,19 @@ export function assetFiles(): Record<string, string> {
   };
 }
 
+let cover: Promise<Buffer> | undefined;
+/** The picture that chat apps and social networks show next to a link to this website. */
+export const coverPng = (): Promise<Buffer> => (cover ??= sharp(Buffer.from(coverSvg())).png().toBuffer());
+
+function coverSvg(): string {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="${COLORS.sea}"/>` +
+    '<path fill="#0e5069" d="M0 500C260 460 520 540 780 505C960 480 1090 480 1200 500V630H0Z"/><path fill="#0b4259" d="M0 566C240 540 470 590 740 566C920 550 1080 548 1200 560V630H0Z"/>' +
+    '<path fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 19" d="M-20 470C230 480 420 430 560 300C590 270 620 262 660 262"/>' +
+    `<g transform="translate(700 130) scale(2.6)">${glideShapes('#fff', COLORS.billOnDark)}</g><g transform="translate(90 90) scale(1.15)">${tick('#fff', COLORS.billOnDark) + wordmark('#fff')}</g></svg>`
+  );
+}
+
 /** The sign-in picture: a tern over the sea, at the end of its long flight. */
 export function signInArt(): Raw {
   return html`<svg class="art" aria-hidden="true" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice">

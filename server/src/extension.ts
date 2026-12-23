@@ -13,6 +13,8 @@ import type { Lang, Translation } from './web/i18n/index.js';
 export interface MenuItem {
   label: string;
   href: string;
+  /** Only in `visitorMenu`: puts it at the right end of the header, as a link or as a button. */
+  end?: 'link' | 'button';
 }
 
 /** A line at the top of a page, above everything else. */
@@ -78,6 +80,8 @@ export interface Extension {
   web?(router: Router, parts: { ctx: AppContext; plans: PlanService; oauth: TernOAuthProvider }): void;
   /** Links for the header, for people who are signed in. If it fails, the page is shown without them. */
   menu?(who: { user: User; lang: Lang }, ctx: AppContext): MenuItem[];
+  /** Links for the header, for visitors who are not signed in, such as your prices. If it fails, the page is shown without them. */
+  visitorMenu?(lang: Lang, ctx: AppContext): MenuItem[];
   /** Links for the bottom of every page, for everyone, such as the privacy policy. If it fails, the page is shown without them. */
   footer?(lang: Lang, ctx: AppContext): MenuItem[];
   /**
@@ -146,6 +150,10 @@ export class Extensions {
 
   menu(who: { user: User; lang: Lang }): MenuItem[] {
     return this.links('menu', (e) => e.menu?.(who, this.ctx()));
+  }
+
+  visitorMenu(lang: Lang): MenuItem[] {
+    return this.links('menu', (e) => e.visitorMenu?.(lang, this.ctx()));
   }
 
   footer(lang: Lang): MenuItem[] {

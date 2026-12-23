@@ -435,7 +435,7 @@ export const pl: Texts = {
     library: 'W bibliotece',
     summary: (n, size) => `Zdjęcia i filmy: ${n}, ${size}`,
     manage: 'Zarządzaj plikami',
-    none: 'Nie ma jeszcze plików. Tutaj trafiają zdjęcia i filmy, które przekazujesz aplikacji AI do postów.',
+    none: 'Nie ma jeszcze plików. Tutaj trafia to, co prześlesz lub przekażesz aplikacji AI do posta.',
     newest: 'Od najnowszych',
     largest: 'Od największych',
     select: (name) => `Zaznacz ${name}`,

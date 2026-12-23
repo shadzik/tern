@@ -24,7 +24,7 @@ import {
 } from '../repo.js';
 import { LoginProblem } from '../services/common.js';
 import { accountPages } from './account.js';
-import { appIcon, glide, iconPng, iconSvg } from './brand.js';
+import { appIcon, coverPng, glide, iconPng, iconSvg } from './brand.js';
 import { html, raw, type Raw } from './html.js';
 import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page } from './page.js';
@@ -133,6 +133,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   r.get('/favicon.ico', async (_req, res) => void icon(res).type('png').send(await iconPng(48, 22)));
   r.get('/icon.png', async (_req, res) => void icon(res).type('png').send(await iconPng(512, 22)));
   r.get('/apple-touch-icon.png', async (_req, res) => void icon(res).type('png').send(await iconPng(180, 0)));
+  r.get('/cover.png', async (_req, res) => void icon(res).type('png').send(await coverPng()));
 
   // ---------- Language ----------
   r.get('/language/:lang', (req, res) => {

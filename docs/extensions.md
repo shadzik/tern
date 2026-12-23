@@ -123,6 +123,7 @@ npm start
 | `web` | Your pages. They come before Tern's, so they can also replace one or stand in front of it. |
 | `menu` | Links in the header, for people who are signed in. |
 | `notice` | A line at the top of Tern's pages, such as "Your trial ends in 3 days", with a link if you like. It is told which workspace the page is about. |
+| `visitorMenu` | Links in the header for visitors who are not signed in, such as your prices. `end: 'link'` or `end: 'button'` puts one at the right end, for example "Sign in". Pages with a single question, such as the sign-in, don't show them. |
 | `footer` | Links at the bottom of every page, for everyone, such as your imprint and privacy policy. |
 | `signUpUrl` | Your page for creating an account. The sign-in page links to it, with the page to open afterwards in `?next=`. Pass that through `safeNext` before you redirect to it. |
 | `signUpNote` | What people agree to when they create an account, such as a link to your terms. Tern shows it on its own page for people who were invited to a workspace. Such an account does not come from your sign-up page, so don't expect a row in your tables for everyone. |
@@ -140,6 +141,8 @@ npm start
 If `beforeTool`, `beforeUpload` or `beforePublish` fails for another reason, the call, the file or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. If `exportData` fails, the download fails, so nobody gets half of their data. A mistake in `menu`, `footer`, `notice`, `deletionNote`, `problem`, `onCharge`, `onEvent` or `onError` is logged and stops nothing.
 
 Change Tern's data with the functions that `tern-server` exports, such as `createUser` and `setMembership`, and only read its tables directly. `storageOf` says how many files a workspace has and how big they are together. Tern's tables can change with a new version; `migrations` that refer to them should use nothing but their `id`.
+
+For a start page that uses the whole width, give `page` the look `'wide'`. If the address of a page names its language, such as `/de`, call `speak(res, 'de')` first, and pass your links to other pages through `sameLanguage(res, …)`, so that visitors stay in that language. `head` and `addresses` add a description and the same page in the other languages, and `/cover.png` is a picture that you can name as `og:image`.
 
 If you sign someone in yourself, use `signIn`: it also asks for the code of the two-factor login, and then opens the page you name. `createSession` skips that and is only right for an account that was created a moment ago.
 

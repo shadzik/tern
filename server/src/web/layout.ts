@@ -12,7 +12,7 @@ a{color:var(--sea);text-underline-offset:3px}a:hover{color:var(--sea-dark)}
 header{background:var(--ink);color:#fff}
 header .bar{max-width:1120px;margin:0 auto;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px}
 header form{margin:0}header .who{display:flex;gap:14px;align-items:center;min-width:0;font-size:14px;color:#c3d0d9}
-header .who .me{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .who a{color:#fff;font-weight:600;text-decoration:none}header .who a:hover,header .who a[aria-current]{text-decoration:underline}
+header .who .me{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .who a{color:#fff;font-weight:600;text-decoration:none}header .who a:hover,header .who a[aria-current]{text-decoration:underline}header .who .btn{background:#fff;border-color:#fff;color:var(--ink)}header .who .btn:hover{background:#dcf0f6;border-color:#dcf0f6;text-decoration:none}
 header button{background:transparent;border-color:#51636f;color:#fff;padding:5px 13px;font-size:14px}header button:hover{background:#24343f;border-color:#7f95a4}
 .menu{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 auto 0 10px;font-size:15px}.menu a{color:#c3d0d9;text-decoration:none}.menu a:hover,.menu a[aria-current]{color:#fff;text-decoration:underline}
 footer{width:100%;max-width:1120px;margin:auto auto 0;padding:0 24px 28px}.bottom{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 32px;font-size:14px}.bottom nav{display:flex;flex-wrap:wrap;gap:6px 18px}.bottom a{color:var(--muted)}.bottom strong,.bottom a[aria-current]{color:var(--ink)}.split .bottom{margin-top:28px}
@@ -59,6 +59,7 @@ label.check{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;font-we
 .account+.account{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 details+details{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}summary{font-weight:600;cursor:pointer}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 8px 8px 0;border-bottom:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}tr:last-child td{border-bottom:0}th{font-size:14px;color:var(--muted);font-weight:600}td:last-child,th:last-child{padding-right:0;text-align:right}td form{margin:0}
+.wide header{background:var(--sea)}.wide main{max-width:none;padding:0}
 .center main{max-width:560px;flex:1;display:flex;flex-direction:column;justify-content:center}.center .card{padding:32px}.center h1{font-size:25px;margin:18px 0 14px}
 .split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:100vh}
 .sea{position:relative;overflow:hidden;background:var(--sea);color:#fff;padding:40px 48px;display:flex;flex-direction:column;justify-content:space-between}
@@ -67,7 +68,7 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 8px 
 .split main{max-width:440px;margin:auto;padding:40px 32px}.split main h1{margin-bottom:8px}.split main button{width:100%;margin:22px 0 18px;padding:11px 18px}
 @media (prefers-reduced-motion:no-preference){.bird{animation:glide 1.4s cubic-bezier(.2,.7,.2,1) both}@keyframes glide{from{transform:translate(-60px,18px)}}}
 @media (max-width:900px){.columns{grid-template-columns:minmax(0,1fr);gap:8px}aside h2:first-child{margin-top:26px}}
-@media (max-width:760px){header .who .me{display:none}.row.end{flex-direction:column;align-items:stretch}.scan{grid-template-columns:minmax(0,1fr);gap:16px}.codes{gap:10px 16px;font-size:17px}.row.end button{width:100%}main{padding:24px 16px 48px}footer{padding:0 16px 24px}header .bar{padding:12px 16px}header .bar.two{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 16px}.two .who{justify-content:flex-end}.two .menu{order:1;grid-column:1/-1;margin:0}h1{font-size:25px}.review{grid-template-columns:minmax(0,1fr)}.media img,.media video{max-height:440px}
+@media (max-width:760px){header .who .me{display:none}.row.end{flex-direction:column;align-items:stretch}.scan{grid-template-columns:minmax(0,1fr);gap:16px}.codes{gap:10px 16px;font-size:17px}.row.end button{width:100%}main{padding:24px 16px 48px}footer{padding:0 16px 24px}header .bar{padding:12px 16px}header .bar.two{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 16px}.two .who{justify-content:flex-end}.two .menu{order:1;grid-column:1/-1;margin:0}header .bar.visitor{grid-template-columns:minmax(0,1fr) auto}.visitor .menu{grid-column:1}.visitor .who{display:contents}.visitor .who a{grid-area:2/2;justify-self:end;font-size:15px}.visitor .who .btn{grid-area:1/2;font-size:14px}h1{font-size:25px}.review{grid-template-columns:minmax(0,1fr)}.media img,.media video{max-height:440px}
 .split{grid-template-columns:minmax(0,1fr);grid-template-rows:240px auto}.sea{padding:22px 20px}.sea p{font-size:22px;max-width:12ch}.sea .art{left:auto;right:-44px;top:18px;width:320px}.split main{margin:0 auto;width:100%;padding:28px 20px 40px}
 .posts li{grid-template-columns:44px minmax(0,1fr);gap:12px;padding:12px}.thumb{width:44px;height:55px;align-self:start;margin-top:3px}.posts .end{grid-column:2}.start{grid-template-columns:minmax(0,1fr);gap:18px;padding:24px 20px}.card{padding:18px 16px}.center .card{padding:24px 20px}}
 `;
@@ -76,6 +77,12 @@ export interface LayoutOptions {
   translation: Translation;
   /** The address of this page, to come back to after switching the language. */
   here: string;
+  /** Where the logo leads. */
+  home: string;
+  /** The same page in each language, if each one has an address of its own. */
+  addresses?: Record<Lang, string>;
+  /** For search engines and other websites: a description, for example. */
+  head?: Raw;
   title: string;
   body: Raw;
   userEmail?: string;
@@ -89,9 +96,10 @@ export interface LayoutOptions {
   flash?: { kind: 'info' | 'error'; text: string };
   /**
    * 'center' is for a single question or message, 'signin' has the picture next to the form. 'once' is for what cannot be
-   * shown again: it has no links at the bottom, because they would lead away from it.
+   * shown again: it has no links at the bottom, because they would lead away from it. 'wide' leaves the whole width to the
+   * page, below a header that belongs to it.
    */
-  look?: 'page' | 'center' | 'signin' | 'once';
+  look?: 'page' | 'center' | 'signin' | 'once' | 'wide';
 }
 
 export function layout(o: LayoutOptions): string {
@@ -99,24 +107,26 @@ export function layout(o: LayoutOptions): string {
   const languages = html`<nav class="languages" aria-label="${t.language}">${(Object.keys(LANGUAGES) as Lang[]).map((l) =>
     l === lang
       ? html`<strong lang="${l}" aria-current="true">${LANGUAGES[l]}</strong>`
-      : html`<a href="/language/${l}?next=${encodeURIComponent(o.here)}" lang="${l}" hreflang="${l}" rel="nofollow">${LANGUAGES[l]}</a>`,
+      : html`<a href="/language/${l}?next=${encodeURIComponent(o.addresses?.[l] ?? o.here)}" lang="${l}" hreflang="${l}" rel="nofollow">${LANGUAGES[l]}</a>`,
   )}</nav>`;
   const path = o.here.split('?')[0];
   const links = (items: MenuItem[]) => items.map((m) => html`<a href="${m.href}"${m.href === path ? raw(' aria-current="page"') : ''}>${m.label}</a>`);
-  const menu = o.menu?.length ? html`<nav class="menu" aria-label="${t.menu}">${links(o.menu)}</nav>` : '';
+  const start = (o.menu ?? []).filter((m) => !m.end);
+  const end = (o.menu ?? []).filter((m) => m.end);
+  const menu = start.length ? html`<nav class="menu" aria-label="${t.menu}">${links(start)}</nav>` : '';
   const bottom = html`<div class="bottom">${languages}${o.footer?.length ? html`<nav class="links" aria-label="${t.aboutService}">${links(o.footer)}</nav>` : ''}</div>`;
   const notices = (o.notices ?? []).map((n) => html`<div class="flash ${n.kind === 'error' ? 'error' : ''}">${n.text}${n.link ? html` <a href="${n.link.href}">${n.link.label}</a>` : ''}</div>`);
   const main = html`<main>${notices}${o.flash ? html`<div class="flash ${o.flash.kind === 'error' ? 'error' : ''}" role="status">${o.flash.text}</div>` : ''}${o.body}${o.look === 'signin' ? bottom : ''}</main>`;
   const page =
     o.look === 'signin'
-      ? html`<body><div class="split"><div class="sea">${signInArt()}<div>${logo(44, 'dark')}</div><p>${t.tagline}</p></div>${main}</div></body>`
-      : html`<body class="${o.look === 'center' ? 'center' : ''}"><header><div class="bar${menu ? ' two' : ''}"><a class="brand" href="/app">${logo(34, 'dark')}</a>${menu}
+      ? html`<body><div class="split"><div class="sea">${signInArt()}<div><a class="brand" href="${o.home}">${logo(44, 'dark')}</a></div><p>${t.tagline}</p></div>${main}</div></body>`
+      : html`<body class="${o.look === 'center' || o.look === 'wide' ? o.look : ''}"><header><div class="bar${menu ? (end.length ? ' two visitor' : ' two') : ''}"><a class="brand" href="${o.home}">${logo(34, 'dark')}</a>${menu}
 ${o.userEmail
     ? html`<div class="who"><span class="me">${o.userEmail}</span><a href="/account"${path === '/account' ? raw(' aria-current="page"') : ''}>${t.account.menu}</a><form method="post" action="/logout"><input type="hidden" name="_csrf" value="${o.csrf}"><button type="submit">${t.signOut}</button></form></div>`
-    : ''}</div></header>${main}${o.look === 'once' ? '' : html`<footer>${bottom}</footer>`}</body>`;
+    : end.length ? html`<div class="who">${end.map((m) => html`<a${m.end === 'button' ? raw(' class="btn slim"') : ''} href="${m.href}">${m.label}</a>`)}</div>` : ''}</div></header>${main}${o.look === 'once' ? '' : html`<footer>${bottom}</footer>`}</body>`;
   return html`<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="same-origin"><meta name="theme-color" content="${o.look === 'signin' ? COLORS.sea : COLORS.ink}"><title>${o.title} · Tern</title>
+<meta name="referrer" content="same-origin"><meta name="theme-color" content="${o.look === 'signin' || o.look === 'wide' ? COLORS.sea : COLORS.ink}"><title>${o.title} · Tern</title>${o.head ?? ''}
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>${raw(STYLE)}</style></head>
 ${page}</html>`.value;
