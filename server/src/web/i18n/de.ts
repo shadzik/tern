@@ -360,6 +360,8 @@ export const de: Texts = {
     two_factor_off: 'Die Zwei-Faktor-Anmeldung ist aus.',
     workspace_created: 'Der Workspace ist angelegt.',
     workspace_deleted: 'Der Workspace ist gelöscht.',
+    files_deleted: 'Die Dateien sind gelöscht.',
+    files_kept: 'Einige Dateien bleiben, weil inzwischen ein Beitrag sie braucht.',
   },
 
   disconnect: {
@@ -404,6 +406,32 @@ export const de: Texts = {
           'Dein eigenes Konto bleibt, wie es ist. Beiträge, die schon veröffentlicht sind, bleiben in den Netzwerken.',
         ],
       },
+    },
+  },
+
+  files: {
+    title: 'Dateien',
+    summary: (n, size) => `Bilder und Videos: ${n}, ${size}`,
+    manage: 'Dateien verwalten',
+    none: 'Noch keine Dateien. Bilder und Videos, die du deiner KI-App für einen Beitrag gibst, liegen hier.',
+    newest: 'Neueste zuerst',
+    largest: 'Größte zuerst',
+    select: (name) => `${name} auswählen`,
+    added: (day) => `hinzugefügt am ${day}`,
+    inUse: 'Wird für einen Beitrag gebraucht, der noch nicht veröffentlicht ist',
+    pages: 'Seiten',
+    pageOf: (n, all) => `Seite ${n} von ${all}`,
+    back: 'Zurück',
+    next: 'Weiter',
+    ownersOnly: 'Nur Eigentümer des Workspace können Dateien löschen.',
+    remove: {
+      title: 'Dateien löschen',
+      select: 'Ausgewählte Dateien löschen',
+      text: 'Diese Dateien werden endgültig gelöscht. Beiträge, die schon veröffentlicht sind, bleiben in den Netzwerken, wie sie sind. Hier erscheinen sie dann ohne das Bild oder Video.',
+      stay: 'Diese bleiben, weil ein Beitrag sie noch braucht',
+      allInUse: 'Die ausgewählten Dateien bleiben, weil Beiträge sie brauchen, die noch nicht veröffentlicht sind.',
+      nothing: 'Geh zurück und wähle mindestens eine Datei aus.',
+      now: 'Endgültig löschen',
     },
   },
 

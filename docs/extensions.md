@@ -122,18 +122,21 @@ npm start
 | `migrations` | SQL scripts for your own tables. Each one runs once, in order, and its version is counted apart from Tern's. Only add to the end of the list, and start the names of your tables with the extension's name. |
 | `web` | Your pages. They come before Tern's, so they can also replace one or stand in front of it. |
 | `menu` | Links in the header, for people who are signed in. |
+| `notice` | A line at the top of Tern's pages, such as "Your trial ends in 3 days", with a link if you like. It is told which workspace the page is about. |
 | `footer` | Links at the bottom of every page, for everyone, such as your imprint and privacy policy. |
 | `signUpUrl` | Your page for creating an account. The sign-in page links to it, with the page to open afterwards in `?next=`. Pass that through `safeNext` before you redirect to it. |
 | `signUpNote` | What people agree to when they create an account, such as a link to your terms. Tern shows it on its own page for people who were invited to a workspace. Such an account does not come from your sign-up page, so don't expect a row in your tables for everyone. |
 | `exportData` | What your tables store about a person. It gets into the file with their data ("Download my data"), under `more` and the name of your extension. |
 | `beforeTool` | Runs before each tool that an AI app uses. Throw a `ToolError` to refuse the call; the app gets its message. |
 | `beforePublish` | Runs before each post goes out, scheduled or direct. Throw a `PlanError` to stop it; the post fails with that message. |
+| `problem` | The message of one of your `PlanError`s in the other languages. Write the message itself in English: it is stored with the post, and the website and emails show what this returns for it. |
+| `onCharge` | Hears what the use of a network costs you, so that you can count it per workspace. Only X charges: for each post, more if it has a link, for each post and profile it sends, and for small changes. `hasLink` says beforehand whether a text has a link. |
 | `onEvent` | Hears about everything that is written to the activity log. |
 | `start`, `stop` | For your own timers and connections. |
 
-If `beforeTool` or `beforePublish` fails for another reason, the call or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. If `exportData` fails, the download fails, so nobody gets half of their data. A mistake in `menu`, `footer` or `onEvent` is logged and stops nothing.
+If `beforeTool` or `beforePublish` fails for another reason, the call or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. If `exportData` fails, the download fails, so nobody gets half of their data. A mistake in `menu`, `footer`, `notice`, `problem`, `onCharge` or `onEvent` is logged and stops nothing.
 
-Change Tern's data with the functions that `tern-server` exports, such as `createUser` and `setMembership`, and only read its tables directly. Tern's tables can change with a new version; `migrations` that refer to them should use nothing but their `id`.
+Change Tern's data with the functions that `tern-server` exports, such as `createUser` and `setMembership`, and only read its tables directly. `storageOf` says how many files a workspace has and how big they are together. Tern's tables can change with a new version; `migrations` that refer to them should use nothing but their `id`.
 
 If you sign someone in yourself, use `signIn`: it also asks for the code of the two-factor login, and then opens the page you name. `createSession` skips that and is only right for an account that was created a moment ago.
 
@@ -160,6 +163,7 @@ An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives af
 | `workspace.delete` | An owner deleted a workspace. `workspaceId` is `null`, and `detail.workspaceId` has the id. |
 | `account.export`, `account.delete` | Someone downloaded their data or deleted their account. After a deletion, `userId` and `workspaceId` are `null`, and `detail` has the `userId` and the deleted `workspaceIds`. This is the moment to cancel a subscription, for example. |
 | `account.two_factor_on`, `account.two_factor_off`, `account.backup_codes` | Someone turned the two-factor login on or off, or got new backup codes. If the server admin turned it off, `userId` is `null` and `detail.userId` is the person. |
+| `media.delete` | An owner deleted files from the media library: `detail.mediaIds`. |
 | `backup.failed` | The daily backup did not work: `detail.error`. Told once, until a backup works again; meanwhile `ctx.backups.problem` says what is wrong. |
 | `workspace.settings`, `web.login`, `web.password_reset`, `oauth.authorize` | Settings were saved, someone signed in, chose a new password through an email, or connected an AI app. |
 

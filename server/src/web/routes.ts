@@ -1,6 +1,7 @@
 import express, { type Request, type Response, type Router } from 'express';
 import type { AppContext } from '../context.js';
 import { DUMMY_PASSWORD_HASH, newId, randomToken, sha256Hex, verifyPassword } from '../crypto.js';
+import { storageOf } from '../media/library.js';
 import { MetaApiError } from '../meta/graph.js';
 import { ApiError } from '../networks/http.js';
 import { KEY_LOGINS, beginLogin, callbackOf, finishLogin, isConfigured, missingPermissions, type PageLogin } from '../networks/index.js';
@@ -29,6 +30,7 @@ import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page } from './page.js';
 import { passwordPages } from './password.js';
 import { disconnectPages } from './disconnect.js';
+import { filePages } from './files.js';
 import { invitationPages, peoplePages } from './people.js';
 import { signIn, twoFactorPages } from './two-factor.js';
 import { nameForm, workspacePages } from './workspaces.js';
@@ -117,7 +119,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const s = currentSession(res)!;
     const role = getRole(ctx.db, wsId, s.user.id);
     const { t } = tr(res);
-    if (!role) errorPage(res, 404, t.error.notFound, t.error.noSuchWorkspace);
+    if (role) res.locals['workspaceId'] = wsId;
+    else errorPage(res, 404, t.error.notFound, t.error.noSuchWorkspace);
     return role;
   };
 
@@ -198,6 +201,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   peoplePages(r, ctx, membership);
   workspacePages(r, ctx, membership);
   disconnectPages(r, ctx, membership);
+  filePages(r, ctx, membership);
 
   // ---------- Dashboard ----------
   /** A small picture of the post: its cover or first image, or a symbol for a video without a cover or a text. */
@@ -318,7 +322,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       Date.now(),
     );
     const isOwner = role === 'owner';
-    const { t, when, day, number, problem } = tr(res);
+    const { t, when, day, number, size, problem } = tr(res);
     const w = t.workspace;
     const waiting = isOwner ? pending.filter((p) => p.status === 'pending_approval') : [];
     const upcoming = pending.filter((p) => !waiting.includes(p));
@@ -327,6 +331,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     // Instagram is always offered: its page says what the admin has to set up.
     const offered = (g: keyof typeof GROUPS) => GROUPS[g].filter((n) => n === 'meta_ig' || isConfigured(ctx.cfg, n));
     const connected = logins.length > 0;
+    const storage = storageOf(ctx.db, wsId);
     // The start card already has the social networks.
     const open = GROUP_NAMES.filter((g) => connected || g !== 'posts')
       .map((g) => ({ g, items: offered(g).filter((n) => !logins.some((c) => c.network === n)) }))
@@ -407,6 +412,10 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
               })}</table>`
             : html`<p class="small muted">${w.noApps}</p>`}
         </div>
+
+        ${storage.files > 0
+          ? html`<h2>${t.files.title}</h2><div class="card"><p>${t.files.summary(number(storage.files), size(storage.bytes))}</p><a class="btn secondary slim" href="/app/w/${wsId}/files">${t.files.manage}</a></div>`
+          : ''}
 
         <h2>${w.settings}</h2>
         ${isOwner ? html`<div class="card">${nameForm(s, t, ws)}</div>` : ''}
@@ -692,7 +701,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const loaded = loadPlanFor(req, res);
     if (!loaded) return;
     const { plan, role } = loaded;
-    const { t, when, number, problem } = tr(res);
+    const { t, when, number } = tr(res);
+    const problem = (text: string) => ctx.extensions.problem(text, tr(res));
     const publishAt = when(plan.publishAt, plan.timeZone);
     const overdue = plan.publishAt < Date.now();
     const open = plan.status === 'pending_approval' || plan.status === 'approved' || plan.status === 'publishing';

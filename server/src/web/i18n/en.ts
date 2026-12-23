@@ -360,6 +360,8 @@ export const en = {
     two_factor_off: 'Two-factor login is off.',
     workspace_created: 'The workspace is ready.',
     workspace_deleted: 'The workspace is deleted.',
+    files_deleted: 'The files are deleted.',
+    files_kept: 'Some files stay, because a post needs them by now.',
   },
 
   /** YouTube only. The first two texts are also shown when a YouTube login goes with a workspace or an account. */
@@ -405,6 +407,32 @@ export const en = {
           'Your own account stays as it is. Posts that are already published stay on the networks.',
         ],
       },
+    },
+  },
+
+  files: {
+    title: 'Files',
+    summary: (n: string, size: string) => `Pictures and videos: ${n}, ${size}`,
+    manage: 'Manage files',
+    none: 'No files yet. Pictures and videos that you give your AI app for a post are kept here.',
+    newest: 'Newest first',
+    largest: 'Largest first',
+    select: (name: string) => `Select ${name}`,
+    added: (day: string) => `added ${day}`,
+    inUse: 'Needed for a post that has not gone out yet',
+    pages: 'Pages',
+    pageOf: (n: string, all: string) => `Page ${n} of ${all}`,
+    back: 'Back',
+    next: 'Next',
+    ownersOnly: 'Only owners of the workspace can delete files.',
+    remove: {
+      title: 'Delete files',
+      select: 'Delete selected files',
+      text: 'These files are deleted for good. Posts that are already published stay on the networks as they are. Here, they appear without the picture or video from then on.',
+      stay: 'These stay, because a post still needs them',
+      allInUse: 'The files that you selected stay, because posts that have not gone out yet need them.',
+      nothing: 'Go back and select at least one file.',
+      now: 'Delete for good',
     },
   },
 

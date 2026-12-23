@@ -24,6 +24,12 @@ function weigh(text: string): number {
   return n;
 }
 
+/**
+ * Whether a post has a link. An address without https:// only counts with `bare`: whether X makes a link of it depends on the
+ * ending, so "Node.js" is counted then too.
+ */
+export const hasLink = (text: string, bare = true): boolean => text.search(FULL_URL) >= 0 || (bare && text.search(BARE_URL) >= 0);
+
 /** The length of a post the way X counts it. */
 export function xLength(text: string): number {
   let extra = 0;

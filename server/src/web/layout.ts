@@ -1,4 +1,4 @@
-import type { MenuItem } from '../extension.js';
+import type { MenuItem, Notice } from '../extension.js';
 import { COLORS, logo, signInArt } from './brand.js';
 import { html, raw, type Raw } from './html.js';
 import { LANGUAGES, type Lang, type Translation } from './i18n/index.js';
@@ -32,7 +32,7 @@ button:hover,.btn:hover{background:var(--sea-dark);border-color:var(--sea-dark);
 button.secondary,.btn.secondary{background:var(--card);border-color:#b9c8d2;color:var(--ink)}button.secondary:hover,.btn.secondary:hover{background:var(--bg);border-color:#8fa4b1;color:var(--ink)}
 button.danger{background:var(--bad);border-color:var(--bad)}button.danger:hover{background:#7c170e;border-color:#7c170e}
 button.slim,.btn.slim{padding:5px 13px;font-size:14px}
-input[type=email],input[type=password],input[type=text],select{font:inherit;padding:10px 12px;border:1px solid #b9c8d2;border-radius:9px;width:100%;background:#fff;color:var(--ink)}
+input[type=email],input[type=password],input[type=text],input[type=date],select{font:inherit;padding:10px 12px;border:1px solid #b9c8d2;border-radius:9px;width:100%;background:#fff;color:var(--ink)}
 select{appearance:none;padding-right:40px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2353646f' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center}select+p{margin-top:8px}
 label{display:block;margin:16px 0 6px;font-weight:600}
 input.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;letter-spacing:.12em}
@@ -83,6 +83,8 @@ export interface LayoutOptions {
   menu?: MenuItem[];
   /** Links at the bottom, next to the languages. */
   footer?: MenuItem[];
+  /** Lines from extensions, above everything else. */
+  notices?: Notice[];
   flash?: { kind: 'info' | 'error'; text: string };
   /**
    * 'center' is for a single question or message, 'signin' has the picture next to the form. 'once' is for what cannot be
@@ -102,7 +104,8 @@ export function layout(o: LayoutOptions): string {
   const links = (items: MenuItem[]) => items.map((m) => html`<a href="${m.href}"${m.href === path ? raw(' aria-current="page"') : ''}>${m.label}</a>`);
   const menu = o.menu?.length ? html`<nav class="menu" aria-label="${t.menu}">${links(o.menu)}</nav>` : '';
   const bottom = html`<div class="bottom">${languages}${o.footer?.length ? html`<nav class="links" aria-label="${t.aboutService}">${links(o.footer)}</nav>` : ''}</div>`;
-  const main = html`<main>${o.flash ? html`<div class="flash ${o.flash.kind === 'error' ? 'error' : ''}" role="status">${o.flash.text}</div>` : ''}${o.body}${o.look === 'signin' ? bottom : ''}</main>`;
+  const notices = (o.notices ?? []).map((n) => html`<div class="flash ${n.kind === 'error' ? 'error' : ''}">${n.text}${n.link ? html` <a href="${n.link.href}">${n.link.label}</a>` : ''}</div>`);
+  const main = html`<main>${notices}${o.flash ? html`<div class="flash ${o.flash.kind === 'error' ? 'error' : ''}" role="status">${o.flash.text}</div>` : ''}${o.body}${o.look === 'signin' ? bottom : ''}</main>`;
   const page =
     o.look === 'signin'
       ? html`<body><div class="split"><div class="sea">${signInArt()}<div>${logo(44, 'dark')}</div><p>${t.tagline}</p></div>${main}</div></body>`

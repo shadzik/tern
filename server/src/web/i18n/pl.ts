@@ -361,6 +361,8 @@ export const pl: Texts = {
     two_factor_off: 'Logowanie dwuetapowe jest wyłączone.',
     workspace_created: 'Obszar roboczy jest gotowy.',
     workspace_deleted: 'Obszar roboczy został usunięty.',
+    files_deleted: 'Pliki zostały usunięte.',
+    files_kept: 'Niektóre pliki pozostały, bo w międzyczasie potrzebuje ich jakiś post.',
   },
 
   disconnect: {
@@ -405,6 +407,32 @@ export const pl: Texts = {
           'Twoje własne konto pozostaje bez zmian. Opublikowane już posty pozostaną w sieciach.',
         ],
       },
+    },
+  },
+
+  files: {
+    title: 'Pliki',
+    summary: (n, size) => `Zdjęcia i filmy: ${n}, ${size}`,
+    manage: 'Zarządzaj plikami',
+    none: 'Nie ma jeszcze plików. Tutaj trafiają zdjęcia i filmy, które przekazujesz aplikacji AI do postów.',
+    newest: 'Od najnowszych',
+    largest: 'Od największych',
+    select: (name) => `Zaznacz ${name}`,
+    added: (day) => `dodano ${day}`,
+    inUse: 'Potrzebny do posta, który nie został jeszcze opublikowany',
+    pages: 'Strony',
+    pageOf: (n, all) => `Strona ${n} z ${all}`,
+    back: 'Wstecz',
+    next: 'Dalej',
+    ownersOnly: 'Tylko właściciele obszaru roboczego mogą usuwać pliki.',
+    remove: {
+      title: 'Usuń pliki',
+      select: 'Usuń zaznaczone pliki',
+      text: 'Te pliki zostaną usunięte na zawsze. Opublikowane już posty pozostaną w sieciach bez zmian. Tutaj będą odtąd widoczne bez zdjęcia lub filmu.',
+      stay: 'Te pozostaną, bo potrzebuje ich jeszcze jakiś post',
+      allInUse: 'Zaznaczone pliki pozostaną, bo potrzebują ich posty, które nie zostały jeszcze opublikowane.',
+      nothing: 'Wróć i zaznacz co najmniej jeden plik.',
+      now: 'Usuń na zawsze',
     },
   },
 

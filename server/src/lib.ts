@@ -1,6 +1,6 @@
 /** What another project can use when it builds on Tern. docs/extensions.md explains how. */
 export { start } from './server.js';
-export type { Extension, MenuItem, ToolCall } from './extension.js';
+export type { Charge, Extension, MenuItem, Notice, ToolCall } from './extension.js';
 
 // For tests, and for tools that work on the data without running the server.
 export { createApp, type TernApp } from './app.js';
@@ -41,6 +41,8 @@ export {
 export { acceptInvitation, changeRole, invitationOf, leaveWorkspace, listInvitations, removePerson, withdrawInvitationsBy, PeopleError, type Invitation } from './people.js';
 export { listChannels, listNetworkConnections, loginEndsAt } from './networks/store.js';
 export { LABELS, type ProviderId } from './networks/types.js';
+export { hasLink } from './networks/x-text.js';
+export { MEDIA_IN_USE, deleteFiles, storageOf, type Storage } from './media/library.js';
 export { languageOf } from './notices.js';
 export { listBackups, type Backup, type Backups } from './backup.js';
 

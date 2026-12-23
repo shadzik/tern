@@ -46,6 +46,11 @@ export class Translation {
   readonly when = (utcMs: number, timeZone: string): string => humanInZone(utcMs, timeZone, this.locale);
   readonly day = (utcMs: number): string => new Intl.DateTimeFormat(this.locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(utcMs);
   readonly number = (n: number): string => n.toLocaleString(this.locale);
+  /** The size of files, such as "1.4 GB". */
+  readonly size = (bytes: number): string => {
+    const [unit, by] = bytes < 1e6 ? ['kilobyte', 1e3] : bytes < 1e9 ? ['megabyte', 1e6] : ['gigabyte', 1e9];
+    return new Intl.NumberFormat(this.locale, { style: 'unit', unit, maximumFractionDigits: unit === 'gigabyte' ? 1 : 0 }).format(bytes === 0 ? 0 : Math.max(bytes / by, 1));
+  };
 
   /** A problem from the database, in this language if Tern wrote it. Meta's own words stay as Meta sent them. */
   readonly problem = (text: string): string => {

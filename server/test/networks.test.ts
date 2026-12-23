@@ -1,6 +1,7 @@
 /** Facebook Pages, X, YouTube, LinkedIn and Google Business Profile: logging in, reading and posting. */
 import http from 'node:http';
 import { describe, expect, it } from 'vitest';
+import type { Charge, Extension } from '../src/extension.js';
 import { PAGE_SCOPES } from '../src/meta/oauth.js';
 import { plainText, toLittleText } from '../src/networks/linkedin.js';
 import { listChannels, listNetworkConnections } from '../src/networks/store.js';
@@ -12,9 +13,9 @@ import { DAY, IG_A, json, rawServer, startTern } from './support.js';
 type Net = ReturnType<typeof fakeNetworks>;
 const OTHERS = ['meta_pages', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp'] as const;
 
-async function start(o: { connect?: readonly NetworkId[]; env?: Record<string, string>; timeout?: number } = {}) {
+async function start(o: { connect?: readonly NetworkId[]; env?: Record<string, string>; timeout?: number; extensions?: Extension[] } = {}) {
   const net: Net = fakeNetworks();
-  const t = await startTern({ net: net.net, env: { ...ENV, ...o.env }, containerTimeoutSeconds: o.timeout ?? 5 });
+  const t = await startTern({ net: net.net, env: { ...ENV, ...o.env }, containerTimeoutSeconds: o.timeout ?? 5, extensions: o.extensions });
   t.meta.state.override = net.facebook;
   const cookie = await t.login();
   const get = (url: string) => fetch(new URL(url, t.base), { redirect: 'manual', headers: { cookie } });
@@ -281,6 +282,42 @@ describe('reading', () => {
     expect((await call('meta_page_reply_comment', { commentId: '700_801_5', message: 'Tomorrow' })).error).toBe('confirmation_required');
     expect(ok(await call('meta_page_reply_comment', { commentId: '700_801_5', message: 'Tomorrow', confirm: true })).replyId).toBe('700_801_9');
     expect(ok(await call('meta_page_set_comment_hidden', { commentId: '700_801_5', hidden: true, confirm: true })).success).toBe(true);
+  });
+
+  it('tells extensions what X charges for', async () => {
+    const charges: Charge[] = [];
+    const { t, net, call } = await start({ connect: ['x'], extensions: [{ name: 'broken', onCharge: () => { throw new Error('no'); } }, { name: 'meter', onCharge: (c) => void charges.push(c) }] });
+    const cost = async (work: Promise<any>) => {
+      charges.length = 0;
+      await work;
+      expect(charges.every((c) => c.network === 'x' && c.workspaceId === t.a)).toBe(true);
+      const sum: Record<string, number> = {};
+      for (const c of charges) sum[c.what] = (sum[c.what] ?? 0) + c.count;
+      return sum;
+    };
+    expect(await cost(call('x_list_accounts'))).toEqual({ profileRead: 1 });
+    // X charges for what it sends, and it never sends fewer than five posts.
+    expect(await cost(call('x_list_posts', { rowLimit: 2 }))).toEqual({ postRead: 5 });
+    expect(await cost(call('x_list_posts', { rowLimit: 6 }))).toEqual({ postRead: 6 });
+    expect(await cost(call('x_list_mentions', { rowLimit: 5 }))).toEqual({ postRead: 5, profileRead: 1 });
+    expect(await cost(call('x_reply_post', { postId: '502', text: 'Thanks', confirm: true }))).toEqual({ post: 1 });
+    expect(await cost(call('x_set_reply_hidden', { replyId: '503', hidden: true, confirm: true }))).toEqual({ change: 1 });
+    expect(await cost(call('x_create_post', { text: 'See https://a.example/b', confirm: true }))).toEqual({ linkPost: 1 });
+    const photo = await t.image();
+    expect(await cost(call('x_create_post', { text: 'Photo', mediaIds: [photo.id], altTexts: ['A court'], confirm: true }))).toEqual({ change: 1, post: 1 });
+
+    // Without https://, only X knows whether it is a link.
+    const answer = (text: string) => { net.state.override = (c) => (c.at === 'api.x.com/2/tweets' ? json({ data: { id: '777', text } }, 201) : undefined); };
+    answer('Try https://t.co/a');
+    expect(await cost(call('x_create_post', { text: 'Try shop.example', confirm: true }))).toEqual({ linkPost: 1 });
+    answer('Node.js');
+    expect(await cost(call('x_create_post', { text: 'Node.js', confirm: true }))).toEqual({ post: 1 });
+    answer('Node.js https://t.co/photo');
+    expect(await cost(call('x_create_post', { text: 'Node.js', mediaIds: [photo.id], confirm: true }))).toEqual({ post: 1 });
+
+    // Nothing for what X refuses.
+    net.state.override = (c) => (c.at.startsWith('api.x.com') ? json({ title: 'Forbidden', detail: 'No.' }, 403) : undefined);
+    expect(await cost(Promise.all([call('x_reply_post', { postId: '1', text: 'Hi', confirm: true }), call('x_create_post', { text: 'Hi', confirm: true }), call('x_list_mentions'), call('x_list_accounts')]))).toEqual({});
   });
 
   it('reads X, also when X only knows the old field names', async () => {

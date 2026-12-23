@@ -236,14 +236,14 @@ describe('what Claude is told', () => {
     expect(some.instructions).not.toContain('LinkedIn profile');
   });
 
-  it('marks what acts in public, and asks for a yes there', async () => {
+  it('asks for a yes before it acts in public or deletes something', async () => {
     const { tools } = await listed(ENV);
     for (const tool of tools) {
       expect([tool.name, tool.description!.length < 2000]).toEqual([tool.name, true]);
       const writes = !tool.annotations?.readOnlyHint;
-      const isPublic = /_(create_post|publish_\w+|upload_video|reply_\w+|set_\w+_hidden|create_local_post|(delete|update)_\w+)$/.test(tool.name) && tool.name !== 'tern_publish_status';
-      expect([tool.name, writes && 'confirm' in tool.inputSchema.properties!]).toEqual([tool.name, isPublic]);
-      if (isPublic) expect([tool.name, tool.description!.includes('confirm: true')]).toEqual([tool.name, true]);
+      const needsYes = /_(create_post|publish_\w+|upload_video|reply_\w+|set_\w+_hidden|create_local_post|delete|(delete|update)_\w+)$/.test(tool.name) && tool.name !== 'tern_publish_status';
+      expect([tool.name, writes && 'confirm' in tool.inputSchema.properties!]).toEqual([tool.name, needsYes]);
+      if (needsYes) expect([tool.name, tool.description!.includes('confirm: true')]).toEqual([tool.name, true]);
     }
   });
 

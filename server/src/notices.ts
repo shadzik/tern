@@ -264,7 +264,7 @@ export class Notices {
     if (!plan || plan.status !== { approval: 'pending_approval', change: 'approved', failed: 'failed', rejected: 'rejected' }[kind]) return undefined;
     const lines = [`${tl.t.network[plan.provider]}, ${tl.when(plan.publish_at, plan.time_zone)}.`];
     if (change) lines.push(change.kind === 'cancel' ? t.toCancel : t.toMove(tl.when(change.new_publish_at!, change.new_time_zone ?? plan.time_zone)));
-    if ((kind === 'approval' || kind === 'failed') && plan.error) lines.push(tl.problem(plan.error));
+    if ((kind === 'approval' || kind === 'failed') && plan.error) lines.push(this.ctx.extensions.problem(plan.error, tl));
     return { kind, title: shorten(plan.summary) || tl.t.scheduledPost, text: lines.join(' '), href: kind === 'change' ? `/app/changes/${id}` : `/app/plans/${plan.id}` };
   }
 }

@@ -1,6 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { AppContext } from '../context.js';
-import type { MenuItem } from '../extension.js';
+import type { MenuItem, Notice } from '../extension.js';
 import { glide } from './brand.js';
 import { html, type Raw } from './html.js';
 import { tr } from './i18n/index.js';
@@ -8,7 +8,7 @@ import { layout, type LayoutOptions } from './layout.js';
 import { currentSession, safeNext, type WebSession } from './session.js';
 
 /** Messages after an action that report a problem; the others report success. */
-const PROBLEMS = new Set(['connected_no_ig', 'connected_missing_scopes', 'connect_missing_scopes', 'connect_canceled', 'invite_failed']);
+const PROBLEMS = new Set(['connected_no_ig', 'connected_missing_scopes', 'connect_missing_scopes', 'connect_canceled', 'invite_failed', 'files_kept']);
 
 /** The message that `?msg=` stands for, after an action that led back to a page. */
 export function flashFrom(req: Request, res: Response): LayoutOptions['flash'] {
@@ -36,11 +36,14 @@ export function ownFormsOnly(ctx: AppContext) {
   };
 }
 
-/** Lets `page` show the links that extensions add to the header and the bottom. */
+/** Lets `page` show what extensions add: links in the header and at the bottom, and lines at the top. */
 export function menuMiddleware(ctx: AppContext) {
   return (_req: Request, res: Response, next: NextFunction): void => {
     const s = currentSession(res);
-    if (s) res.locals['menu'] = () => ctx.extensions.menu({ user: s.user, lang: tr(res).lang });
+    if (s) {
+      res.locals['menu'] = () => ctx.extensions.menu({ user: s.user, lang: tr(res).lang });
+      res.locals['notices'] = () => ctx.extensions.notices({ user: s.user, lang: tr(res).lang, workspaceId: res.locals['workspaceId'] });
+    }
     res.locals['footer'] = () => ctx.extensions.footer(tr(res).lang);
     next();
   };
@@ -55,11 +58,13 @@ export function page(res: Response, title: string, body: Raw, status = 200, flas
   const empty = sent?.next === undefined ? originalUrl : `${originalUrl.split('?')[0]}?next=${encodeURIComponent(safeNext(sent.next))}`;
   const here = method === 'GET' && !originalUrl.startsWith('/connect/') ? originalUrl : look === 'signin' ? empty : '/app';
   const links = (place: 'menu' | 'footer') => (res.locals[place] as (() => MenuItem[]) | undefined)?.();
+  // Pages with a single question or message stay as they are.
+  const notices = look === undefined || look === 'page' ? (res.locals['notices'] as (() => Notice[]) | undefined)?.() : undefined;
   res
     .status(status)
     .vary('Accept-Language, Cookie')
     .type('html')
-    .send(layout({ translation: tr(res), here, title, body, userEmail: s?.user.email, csrf: s?.csrfToken, menu: links('menu'), footer: links('footer'), flash, look }));
+    .send(layout({ translation: tr(res), here, title, body, userEmail: s?.user.email, csrf: s?.csrfToken, menu: links('menu'), footer: links('footer'), notices, flash, look }));
 }
 
 export function errorPage(res: Response, status: number, title: string, text: string, back = { href: '/app', label: tr(res).t.backToTern }): void {

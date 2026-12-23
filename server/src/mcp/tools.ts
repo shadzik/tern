@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { SERVER_NAME, SERVER_VERSION } from '../config.js';
 import { noteMetaError, tokenForAccount } from '../context.js';
+import { deleteFiles } from '../media/library.js';
 import { mediaView } from '../media/store.js';
 import {
   accountInsights,
@@ -726,6 +727,32 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       const rec = ctx.media.get(wsId, a.mediaId);
       if (!rec) throw new ToolError('not_found', `No media ${a.mediaId} in this workspace.`);
       return ok({ media: mediaView(ctx.media, rec, true) });
+    },
+  );
+
+  tool(
+    'media_delete',
+    {
+      title: 'Delete files',
+      description:
+        'Deletes files from the media library for good, for example to make room. Files that a post still needs stay and are listed in kept. Published posts stay on the networks. Show the user which files you mean first; requires confirm: true and an owner.',
+      inputSchema: { workspaceId: workspaceIdArg, mediaIds: z.array(z.string().regex(/^med_[A-Za-z0-9_-]+$/)).min(1).max(100), confirm: confirmArg },
+      annotations: DESTRUCTIVE,
+    },
+    async (a) => {
+      const wsId = workspaceFor(a.workspaceId);
+      requireOwner(wsId, 'Deleting files');
+      requireConfirm(a.confirm, 'Deleting files', 'cannot be undone. Show the user which files');
+      const known = a.mediaIds.filter((id) => ctx.media.get(wsId, id));
+      const missing = a.mediaIds.filter((id) => !known.includes(id));
+      if (known.length === 0) throw new ToolError('not_found', `No media ${missing.join(', ')} in this workspace.`);
+      const deleted = await deleteFiles(ctx, wsId, known, caller.userId);
+      const kept = known.filter((id) => !deleted.includes(id));
+      return ok({
+        deleted,
+        ...(kept.length > 0 ? { kept, note: 'Kept files belong to posts that have not gone out yet, or are still being uploaded.' } : {}),
+        ...(missing.length > 0 ? { notFound: missing } : {}),
+      });
     },
   );
 

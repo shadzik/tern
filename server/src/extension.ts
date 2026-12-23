@@ -5,12 +5,30 @@ import type { TernOAuthProvider } from './oauth/provider.js';
 import type { Plan, PlanService } from './plans/service.js';
 import type { User } from './repo.js';
 import type { Raw } from './web/html.js';
-import type { Lang } from './web/i18n/index.js';
+import type { Lang, Translation } from './web/i18n/index.js';
 
 /** A link in the header or at the bottom of every page. */
 export interface MenuItem {
   label: string;
   href: string;
+}
+
+/** A line at the top of a page, above everything else. */
+export interface Notice {
+  kind: 'info' | 'error';
+  text: string;
+  link?: MenuItem;
+}
+
+/**
+ * What a network has just charged whoever runs the server for. Only X does. `linkPost` is a post with a link, which costs far
+ * more than one without, and `change` is something small, such as hiding a reply.
+ */
+export interface Charge {
+  network: 'x';
+  what: 'post' | 'linkPost' | 'postRead' | 'profileRead' | 'change';
+  count: number;
+  workspaceId: string;
 }
 
 /** A tool that an AI app is about to use. The caller is a member of the workspace; that has been checked. */
@@ -43,12 +61,21 @@ export interface Extension {
   menu?(who: { user: User; lang: Lang }, ctx: AppContext): MenuItem[];
   /** Links for the bottom of every page, for everyone, such as the privacy policy. If it fails, the page is shown without them. */
   footer?(lang: Lang, ctx: AppContext): MenuItem[];
+  /**
+   * A line at the top of Tern's pages, for people who are signed in. `workspaceId` is the workspace that the page is about, if
+   * any; the visitor is a member. If it fails, the page is shown without it.
+   */
+  notice?(who: { user: User; lang: Lang; workspaceId?: string }, ctx: AppContext): Notice | undefined;
+  /** The message of one of this extension's own PlanErrors in another language, for the website and emails. Undefined for any other text. */
+  problem?(text: string, lang: Lang): string | undefined;
   /** What this extension stores about a person, for the download of their data. If it fails, so does the download: it has to be complete. */
   exportData?(userId: string, ctx: AppContext): Record<string, unknown> | undefined;
   /** Runs before each tool. Throw a ToolError to refuse the call. Any other error refuses it too, and is logged. */
   beforeTool?(call: ToolCall, ctx: AppContext): void | Promise<void>;
   /** Runs before each post goes out, scheduled or not. Throw a PlanError to stop it: the post fails with that message. */
   beforePublish?(plan: Plan, ctx: AppContext): void | Promise<void>;
+  /** Hears what the use of a network costs, right after it. An error here is logged and stops nothing. */
+  onCharge?(charge: Charge, ctx: AppContext): void;
   /** Hears about everything that is written to the activity log, once it is saved. An error here is logged and stops nothing. */
   onEvent?(event: AuditEvent, ctx: AppContext): void | Promise<void>;
   /** Runs once the server takes requests. Scheduled posts wait for it. If it fails, the server stops. */
@@ -89,7 +116,14 @@ export class Extensions {
     return this.links('footer', (e) => e.footer?.(lang, this.ctx()));
   }
 
-  private links(place: string, of: (e: Extension) => MenuItem[] | undefined): MenuItem[] {
+  notices(who: { user: User; lang: Lang; workspaceId?: string }): Notice[] {
+    return this.links('notice', (e) => {
+      const notice = e.notice?.(who, this.ctx());
+      return notice && [notice];
+    });
+  }
+
+  private links<T>(place: string, of: (e: Extension) => T[] | undefined): T[] {
     return this.list.flatMap((e) => {
       try {
         return of(e) ?? [];
@@ -98,6 +132,15 @@ export class Extensions {
         return [];
       }
     });
+  }
+
+  /** A problem from the database in the language of `to`, no matter who wrote it. */
+  problem(text: string, to: Translation): string {
+    return this.links('problem', (e) => [e.problem?.(text, to.lang)]).find((own) => own !== undefined) ?? to.problem(text);
+  }
+
+  charge(charge: Charge): void {
+    if (charge.count > 0) this.links('charge', (e) => (e.onCharge?.(charge, this.ctx()), undefined));
   }
 
   /** By the name of the extension. */

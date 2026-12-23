@@ -1,5 +1,6 @@
 import fsp from 'node:fs/promises';
 import type { AppContext } from '../context.js';
+import type { Charge } from '../extension.js';
 import type { MediaRecord } from '../media/store.js';
 import { num, str, toUnixSeconds } from '../meta/instagram.js';
 import { ApiError, callApi } from './http.js';
@@ -7,6 +8,7 @@ import type { OpArgsOf } from './ops.js';
 import { goPublic, isPassing, mediaRefused, poll, readPart, readyMedia, stillProcessing } from './publishing.js';
 import { Session } from './session.js';
 import { updateChannel } from './store.js';
+import { hasLink } from './x-text.js';
 import type { Channel, Discovered, Published } from './types.js';
 
 const API = 'https://api.x.com/2';
@@ -21,6 +23,16 @@ const toAccount = (u: any) => ({
   data: { subscription: str(u.subscription_type) },
 });
 
+/** X charges whoever runs the server, so extensions can count what each workspace uses. */
+const charge = (ctx: AppContext, account: Channel, what: Charge['what'], count = 1): void => ctx.extensions.charge({ network: 'x', what, count, workspaceId: account.workspaceId });
+
+/** A post, by the answer to it. X writes links as t.co addresses, and gives one to the pictures or the video as well. */
+function chargePost(ctx: AppContext, account: Channel, sent: string | undefined, answer: string | null, withMedia = false): void {
+  const text = sent ?? '';
+  const links = (answer?.match(/https:\/\/t\.co\//g) ?? []).length - (withMedia ? 1 : 0);
+  charge(ctx, account, hasLink(text, false) || (links > 0 && hasLink(text)) ? 'linkPost' : 'post');
+}
+
 export async function discoverX(ctx: AppContext, token: string): Promise<Discovered> {
   const { body } = await callApi(ctx.fetch, 'x', { url: `${API}/users/me`, query: { 'user.fields': USER_FIELDS }, token });
   const me = toAccount(body.data);
@@ -29,6 +41,7 @@ export async function discoverX(ctx: AppContext, token: string): Promise<Discove
 
 export async function xProfile(ctx: AppContext, account: Channel) {
   const { data } = await new Session(ctx, account).get(`${API}/users/me`, { 'user.fields': USER_FIELDS });
+  charge(ctx, account, 'profileRead');
   const me = toAccount(data);
   updateChannel(ctx.db, account, me);
   const m = data.public_metrics ?? {};
@@ -41,7 +54,8 @@ export async function xProfile(ctx: AppContext, account: Channel) {
 let oldNames = false;
 const OLD: Record<string, string> = { note_post: 'note_tweet' };
 
-async function readPosts(session: Session, path: string, fields: string[], query: Record<string, string | number | undefined>, limit: number, pageSize: [min: number, max: number]) {
+async function readPosts(ctx: AppContext, account: Channel, path: string, fields: string[], query: Record<string, string | number | undefined>, limit: number, pageSize: [min: number, max: number]) {
+  const session = new Session(ctx, account);
   const rows: Array<{ post: any; author: any }> = [];
   const ask = (next: string | undefined) => {
     const names = oldNames ? fields.map((f) => OLD[f] ?? f) : fields;
@@ -61,6 +75,8 @@ async function readPosts(session: Session, path: string, fields: string[], query
       oldNames = true;
       page = await ask(next);
     }
+    charge(ctx, account, 'postRead', page.data?.length ?? 0);
+    charge(ctx, account, 'profileRead', page.includes?.users?.length ?? 0);
     const authors = new Map<string, any>((page.includes?.users ?? []).map((u: any) => [String(u.id), u]));
     for (const post of page.data ?? []) if (rows.length < limit) rows.push({ post, author: authors.get(String(post.author_id)) });
     next = page.meta?.next_token;
@@ -81,7 +97,8 @@ export async function xPosts(ctx: AppContext, account: Channel, o: { limit: numb
     if (!since || since < earliest) since = earliest;
   }
   const rows = await readPosts(
-    new Session(ctx, account),
+    ctx,
+    account,
     `/users/${account.id}/tweets`,
     ['created_at', 'public_metrics', 'note_post', ...(o.clicks ? ['non_public_metrics'] : [])],
     { exclude: o.replies ? 'retweets' : 'retweets,replies', start_time: since, end_time: o.until && iso(o.until, 'until') },
@@ -123,13 +140,13 @@ const WITH_AUTHOR = { expansions: 'author_id', 'user.fields': 'username,name' };
 
 export async function xMentions(ctx: AppContext, account: Channel, o: { limit: number; since?: string }) {
   const query = { ...WITH_AUTHOR, start_time: o.since && iso(o.since, 'since') };
-  return (await readPosts(new Session(ctx, account), `/users/${account.id}/mentions`, MENTION_FIELDS, query, o.limit, [5, 100])).map(toMention);
+  return (await readPosts(ctx, account, `/users/${account.id}/mentions`, MENTION_FIELDS, query, o.limit, [5, 100])).map(toMention);
 }
 
 /** Replies under one post, from X's search, which covers the last 7 days. */
 export async function xReplies(ctx: AppContext, account: Channel, postId: string, limit: number) {
   const query = { ...WITH_AUTHOR, query: `conversation_id:${postId}` };
-  const rows = await readPosts(new Session(ctx, account), '/tweets/search/recent', MENTION_FIELDS, query, limit, [10, 100]);
+  const rows = await readPosts(ctx, account, '/tweets/search/recent', MENTION_FIELDS, query, limit, [10, 100]);
   return rows.map(toMention).filter((r) => r.id !== postId);
 }
 
@@ -138,11 +155,13 @@ export async function xReplies(ctx: AppContext, account: Channel, postId: string
 export async function xReply(ctx: AppContext, account: Channel, postId: string, text: string): Promise<{ replyId: string; permalink: string }> {
   const json = { text, reply: { in_reply_to_tweet_id: postId } };
   const { body } = await new Session(ctx, account).call({ method: 'POST', url: `${API}/tweets`, json, publishes: true });
+  chargePost(ctx, account, text, str(body.data?.text));
   return { replyId: String(body.data?.id), permalink: `https://x.com/${account.handle ?? 'i'}/status/${body.data?.id}` };
 }
 
 export async function setXReplyHidden(ctx: AppContext, account: Channel, replyId: string, hidden: boolean): Promise<boolean> {
   const { body } = await new Session(ctx, account).call({ method: 'PUT', url: `${API}/tweets/${replyId}/hidden`, json: { hidden } });
+  charge(ctx, account, 'change');
   return body.data?.hidden === hidden;
 }
 
@@ -153,7 +172,10 @@ export async function publishXPost(ctx: AppContext, account: Channel, a: OpArgsO
     const rec = readyMedia(ctx, account.workspaceId, id);
     const uploaded = rec.kind === 'image' ? await uploadImage(ctx, session, rec) : await uploadVideo(ctx, session, rec);
     const alt = a.altTexts?.[i];
-    if (alt) await session.call({ method: 'POST', url: `${API}/media/metadata`, json: { id: uploaded, metadata: { alt_text: { text: alt } } } });
+    if (alt) {
+      await session.call({ method: 'POST', url: `${API}/media/metadata`, json: { id: uploaded, metadata: { alt_text: { text: alt } } } });
+      charge(ctx, account, 'change');
+    }
     mediaIds.push(uploaded);
   }
   const json = {
@@ -162,6 +184,7 @@ export async function publishXPost(ctx: AppContext, account: Channel, a: OpArgsO
     ...(a.madeWithAi ? { made_with_ai: true } : {}),
   };
   const { body } = await goPublic('X', () => session.call({ method: 'POST', url: `${API}/tweets`, json, publishes: true }));
+  chargePost(ctx, account, a.text, str(body.data?.text), mediaIds.length > 0);
   const postId = str(body.data?.id);
   if (!postId) return { postId: null, permalink: account.url, note: 'X accepted the post but did not say its id. Check the profile.' };
   return { postId, permalink: `https://x.com/${account.handle ?? 'i'}/status/${postId}` };

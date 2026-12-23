@@ -334,6 +334,7 @@ describe('MCP tools', () => {
         'channel_submit_plan',
         'media_complete',
         'media_create_upload',
+        'media_delete',
         'media_get',
         'media_list',
         'meta_ig_account_insights',

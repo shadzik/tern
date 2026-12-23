@@ -213,6 +213,44 @@ describe('own pages', () => {
   });
 });
 
+describe('a line at the top', () => {
+  it('knows the workspace of the page, and leaves out pages with a single message', async () => {
+    const seen: Array<string | undefined> = [];
+    const trial: Extension = {
+      name: 'trial',
+      notice({ user, lang, workspaceId }) {
+        seen.push(workspaceId);
+        return workspaceId ? { kind: 'error', text: `${lang}: ${user.email} has <3 days left.`, link: { label: 'Plans & prices', href: '/plans' } } : undefined;
+      },
+      web: (r) => void r.get('/pricing', (_req, res) => page(res, 'Prices', html`<h1>Prices</h1>`)),
+    };
+    const t = await startTern({ extensions: [trial] });
+    const cookie = await t.login();
+    const photo = await t.image();
+    const id = await t.plan(photo.id, { approve: false });
+    const line = '<main><div class="flash error">en: owner@example.test has &lt;3 days left. <a href="/plans">Plans &amp; prices</a></div>';
+    for (const p of [`/app/w/${t.a}`, `/app/plans/${id}`, `/app/w/${t.a}/files`, `/app/w/${t.a}/people`]) expect([p, (await t.open(p, cookie)).html.includes(line)]).toEqual([p, true]);
+    expect(new Set(seen)).toEqual(new Set([t.a]));
+    seen.length = 0;
+    for (const p of ['/app?all=1', '/account', '/pricing']) expect((await t.open(p, cookie)).html).not.toContain('days left');
+    expect(seen).toEqual([undefined, undefined, undefined]);
+    // A workspace that the visitor is not in, a message on its own, and visitors who are not signed in.
+    seen.length = 0;
+    const member = await t.login('member@example.test');
+    expect((await t.open(`/app/w/${t.b}`, member)).html).not.toContain('days left');
+    expect((await t.open('/login', '')).html).not.toContain('days left');
+    expect((await t.open('/pricing', '')).html).not.toContain('days left');
+    expect(seen).toEqual([]);
+  });
+
+  it('is left out if it fails', async () => {
+    const ears = listener({ notice: () => { throw new Error('no line'); } });
+    const t = await startTern({ extensions: [ears.extension, { name: 'fine', notice: () => ({ kind: 'info', text: 'All good.' }) }], log: ears.log });
+    expect((await t.open(`/app/w/${t.a}`, await t.login())).html).toContain('<main><div class="flash ">All good.</div><h1>Brand A</h1>');
+    expect(ears.problems).toEqual([['extension failed on the notice', { extension: 'ears', err: 'Error: no line' }]]);
+  });
+});
+
 describe('a check before each tool', () => {
   it('knows who uses which tool where, and can refuse it', async () => {
     const calls: ToolCall[] = [];
@@ -263,6 +301,26 @@ describe('a check before each post', () => {
     stopped = false;
     expect(await direct()).toMatchObject({ ok: true, published: true });
     expect(t.meta.published()).toHaveLength(1);
+  });
+
+  it('can say in every language why it stopped one', async () => {
+    const ears = listener({
+      beforePublish: () => { throw new PlanError('paused', 'This is paused.'); },
+      problem: (text, lang) => (text === 'This is paused.' ? { en: text, de: 'Das ruht gerade.', pl: 'To jest wstrzymane.' }[lang] : undefined),
+    });
+    const t = await startTern({ extensions: [{ name: 'broken', problem: () => { throw new Error('no words'); } }, ears.extension], log: ears.log });
+    const rec = await t.image();
+    const id = await t.plan(rec.id, { dueInMs: -1000 });
+    await t.tern.scheduler.tick();
+    const cookie = await t.login();
+    const read = async (lang: string) => (await fetch(`${t.base}/app/plans/${id}`, { headers: { cookie, 'accept-language': lang } })).text();
+    expect(await read('de')).toContain('<p class="flash error">Das ruht gerade.</p>');
+    expect(await read('pl')).toContain('<p class="flash error">To jest wstrzymane.</p>');
+    // Tern's own texts are translated as before.
+    t.ctx.db.run("UPDATE plans SET error = 'the login has ended' WHERE id = ?", id);
+    const own = await read('de');
+    expect(own).not.toContain('the login has ended');
+    expect(ears.problems[0]).toEqual(['extension failed on the problem', { extension: 'broken', err: 'Error: no words' }]);
   });
 });
 
