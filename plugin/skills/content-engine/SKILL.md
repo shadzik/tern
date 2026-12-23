@@ -14,7 +14,7 @@ Every write (publishing, scheduling, replying) happens only after an explicit ye
 
 Follow the settings, scope and capability rules ("How every skill talks to the user" in this folder's `rules.md`). In short:
 - Read `brand/settings.md` (or the assistant's memory) for workspace, accounts, default platforms, timezone and output mode. Ask only what's missing, in one bundled multiple-choice question, and save the answers.
-- Scope = the platforms the user named, else the defaults; ask once if there are none ("All connected" as an option). Instagram (`meta_ig`) is the core. A platform in scope that isn't connected is mentioned every run, with `tern_connect_link` for Instagram (Tern connects Instagram only; other platforms need their own connector, see `rules.md`).
+- Scope = the platforms the user named, else the defaults; ask once if there are none ("All connected" as an option). Instagram (`meta_ig`) is the core. A platform in scope that isn't connected is mentioned every run, with its `tern_connect_link`.
 - **Capability check**: look at which Tern tools this session has (or `tern_list_connections`) once, and note it: scheduling (`channel_submit_plan`), publish (`meta_ig_publish_reel`, ...), comment replies (`meta_ig_reply_comment`, ...). Each step below uses that note; don't promise a write the connection can't do.
 - Output is visual by default (artifact / HTML file / canvas) unless settings or the user say chat.
 
@@ -70,7 +70,7 @@ Ask: "Approve this pack, or tell me what to change?"
 ## STOP D: publish, schedule or queue
 
 Show the final caption, the media, the cover and the time. On a yes, take the first path this connection allows:
-1. **Tern scheduling** (only if your Tern connection includes `channel_submit_plan`): video in the Tern library (`media_list`), then `channel_submit_plan` (provider `meta_ig`, op `ig_publish_reel`, `publishAt` with offset, `timeZone`). It returns an `approveUrl` unless the workspace auto-approves; say "scheduled" only if the result says `scheduled: true`. `tern_schedule_list` confirms.
+1. **Tern scheduling** (only if your Tern connection includes `channel_submit_plan`): video in the Tern library (`media_list`), then `channel_submit_plan` (provider `meta_ig`, op `ig_publish_reel`, `publishAt` with offset, `timeZone`; other platforms: one more plan each, with their provider and op from `rules.md` and `additional: true`). It returns an `approveUrl` unless the workspace auto-approves; say "scheduled" only if the result says `scheduled: true`. `tern_schedule_list` confirms.
 2. **Publish tools, no scheduling**: post now with `meta_ig_publish_reel` (mediaId, caption, optional coverMediaId or thumbOffsetMs, `confirm: true`; the cover can only be set at publish) and, for Facebook, `meta_page_publish_video` (pageId, mediaId, the caption as `description`, `confirm: true`; Facebook Reels must be 3-90 s), or for a later time hand it to `post-queue`.
 3. **Neither**: give the user the video, cover, caption and time, and the steps to post it in the app.
 

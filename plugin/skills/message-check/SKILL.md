@@ -25,12 +25,12 @@ Then:
 
 **What you say**
 - `voc_fetch_url` on the homepage, the main service/product page and the about page (`maxChars` 6000; use `query` to jump to "about", "why", "reviews" on long pages). JavaScript-only pages may return little: ask for a screenshot.
-- Platforms in scope only: `meta_ig_list_media` (rowLimit 30) captions; `meta_page_posts` (rowLimit 20) messages; `linkedin_page_posts` (rowLimit 20) commentary.
+- Platforms in scope only: `meta_ig_list_media` (rowLimit 30) captions; `meta_page_posts` (rowLimit 20) messages; `linkedin_page_posts` (rowLimit 20) text.
 
 **What people find you for**
 - `gsc_search_analytics`, last 90 days, dimension `query`, rowLimit 500. Then again with dimension `page` to see which pages earn the clicks.
 - `gbp_search_keywords` if Google Business Profile is connected (the searches that showed your listing).
-- If GSC isn't connected: `tern_connect_link` with source `search_console`, and continue without the "found for" column. Say the audit is weaker without it.
+- If no connector in this session provides Search Console (Tern doesn't), continue without the "found for" column. Say the audit is weaker without it.
 
 **What you can prove**
 - `gbp_list_reviews` (often not connected; then skip), testimonials found on your site in the fetch above, and `brand/facts.md`. Or run `social-proof-finder` first.

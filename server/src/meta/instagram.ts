@@ -41,11 +41,11 @@ export function durationFromMediaUrl(mediaUrl: string | null | undefined): numbe
   }
 }
 
-function num(v: unknown): number | null {
+export function num(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
-function str(v: unknown): string | null {
+export function str(v: unknown): string | null {
   return typeof v === 'string' ? v : null;
 }
 
@@ -137,7 +137,7 @@ export class ProductTypeCache {
   }
 }
 
-function parseInsightValues(data: any[]): Record<string, unknown> {
+export function parseInsightValues(data: any[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const d of data ?? []) {
     const name = String(d?.name ?? '');
@@ -313,14 +313,13 @@ export async function accountInsights(
   igUserId: string,
   o: AccountInsightsOptions,
 ): Promise<AccountInsightsResult> {
-  const result: AccountInsightsResult = { series: {}, totals: {}, errors: {} };
   // Time series can be split into ≤30-day windows and concatenated exactly; totals cannot be split.
   const windows: Array<[string | undefined, string | undefined]> =
     o.metricType === 'time_series' && o.startDate && o.endDate && !o.timeframe
       ? dateWindows(o.startDate, o.endDate)
       : [[o.startDate, o.endDate]];
 
-  const fetchFor = async (metrics: string[], since?: string, until?: string) => {
+  return collectInsights(o.metrics, windows, async (metrics, since, until) => {
     const params: Record<string, string | number | undefined> = {
       metric: metrics.join(','),
       period: o.period,
@@ -330,16 +329,25 @@ export async function accountInsights(
     };
     if (since) params['since'] = toUnixSeconds(since, 'startDate');
     if (until) params['until'] = toUnixSeconds(until, 'endDate');
-    const r = await graph.get<any>(`${igUserId}/insights`, params, token);
-    mergeAccountData(r.data, result);
-  };
+    return (await graph.get<any>(`${igUserId}/insights`, params, token)).data;
+  });
+}
+
+/** Asks for all metrics window by window. A metric that Meta refuses ends up in `errors` and doesn't cost the others. */
+export async function collectInsights(
+  metrics: string[],
+  windows: Array<[string | undefined, string | undefined]>,
+  read: (metrics: string[], since?: string, until?: string) => Promise<any[]>,
+): Promise<AccountInsightsResult> {
+  const result: AccountInsightsResult = { series: {}, totals: {}, errors: {} };
+  const fetchFor = async (names: string[], since?: string, until?: string) => mergeAccountData(await read(names, since, until), result);
 
   // Errors that say nothing about an individual metric must surface instead of being filed per metric.
   const isMetricLevel = (err: unknown): err is MetaApiError =>
     err instanceof MetaApiError && !err.isAuthError && !err.isRateLimit && !err.isPermissionError && err.httpStatus !== 0;
 
   for (const [since, until] of windows) {
-    const active = o.metrics.filter((m) => !result.errors[m]);
+    const active = metrics.filter((m) => !result.errors[m]);
     if (active.length === 0) break;
     try {
       await fetchFor(active, since, until);

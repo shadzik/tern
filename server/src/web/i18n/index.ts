@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { LABELS, NETWORKS } from '../../networks/types.js';
 import { humanInZone } from '../../time.js';
 import { parseCookies } from '../cookies.js';
 import { de } from './de.js';
@@ -14,7 +15,25 @@ const CODES = Object.keys(LANGUAGES) as Lang[];
 export const isLang = (v: unknown): v is Lang => CODES.includes(v as Lang);
 
 const META_ERROR =
-  /^Meta API error(?: (\d+))?: ([^]*?)\.( The Meta connection must be reconnected\.| The connection is missing a permission \(instagram_content_publish\)\.| Meta rate limit reached; try later\.)?$/;
+  /^Meta API error(?: (\d+))?: ([^]*?)\.( The Meta connection must be reconnected\.| The connection is missing a permission \((?:\w+)\)\.| Meta rate limit reached; try later\.)?$/;
+
+const HINTS: Array<[string, keyof NonNullable<Texts['stored']>['hint']]> = [
+  ["does not accept the app's client id and secret", 'app'],
+  ['login must be reconnected', 'login'],
+  ['X charges for API calls', 'credits'],
+  ['connection may lack a permission', 'permission'],
+  ['limit reached; try later', 'limit'],
+];
+const API_ERROR = new RegExp(
+  `^(${NETWORKS.map((n) => LABELS[n]).join('|')}) error(?: ([^:]+))?: ([^]*?)\\.( [^.:]*(?:${HINTS.map(([words]) => words).join('|')})(?:[^.]|\\.(?=\\S))*\\.(?: Check them in the server's settings\\.)?)?$`,
+);
+const ADVICE: Array<[string, keyof NonNullable<Texts['stored']>['advice']]> = [
+  ['A reel needs 9:16', 'reel'],
+  ['It takes MP4 or MOV', 'xVideo'],
+  ['It is in YouTube Studio but not visible', 'hidden'],
+  ['It is in YouTube Studio but not playable', 'unplayable'],
+  ['Nothing was published', 'nothing'],
+];
 
 /** Texts of one language, and dates, numbers and stored problems written the way it does. */
 export class Translation {
@@ -32,11 +51,12 @@ export class Translation {
   readonly problem = (text: string): string => {
     const s = this.t.stored;
     if (!s) return text;
+    const name = (label: string): string => this.networkName(label);
     let m: RegExpExecArray | null;
     if (/^This post was not published: Tern could not start it/.test(text)) return s.missed;
     if (/^The server stopped while this was publishing/.test(text)) return s.interrupted;
     if ((m = META_ERROR.exec(text))) {
-      const hint = m[3]?.includes('must') ? s.hintReconnect : m[3]?.includes('missing') ? s.hintPermission : m[3] ? s.hintLater : '';
+      const hint = m[3]?.includes('must') ? s.hintReconnect : m[3]?.includes('missing') ? s.hintPermission(/\((\w+)\)/.exec(m[3])![1]!) : m[3] ? s.hintLater : '';
       return `${s.metaError(m[1], m[2]!)} ${hint}`.trim();
     }
     if ((m = /^Instagram could not process the media \(([^]*?)\)\. Check the file/.exec(text))) return s.badFile(m[1]!);
@@ -46,9 +66,45 @@ export class Translation {
     if ((m = /^This account has used its Instagram publishing limit \((\d+)\/(\d+) /.exec(text))) return s.limit(m[1]!, m[2]!);
     if (/^(This Instagram account|Instagram account \S+) is (no longer connected|not connected to this workspace)\.$/.test(text)) return s.accountGone;
     if ((m = /^The Meta connection for @(\S+) needs to be reconnected \(([^]*)\)\.$/.exec(text))) return s.needsReconnect(m[1]!, m[2]!);
+    if ((m = API_ERROR.exec(text))) {
+      const hint = HINTS.find(([words]) => m![4]?.includes(words))?.[1];
+      return `${s.apiError(name(m[1]!), m[2], m[3]!)} ${hint ? s.hint[hint] : ''}`.trim();
+    }
+    if (/^the login (?:was revoked or )?has ended$/.test(text)) return s.loginEnded;
+    if ((m = /^The (.+?) login needs to be reconnected \(([^]*)\)\.$/.exec(text))) return s.loginNeeded(name(m[1]!), this.problem(m[2]!));
+    if ((m = /^This (.+) account is no longer connected\.$/.exec(text))) return s.otherAccountGone(name(m[1]!));
+    if ((m = /^(.+?)(?:: \S+)? is not connected to this workspace(?: yet)?\.$/.exec(text))) return s.otherAccountGone(name(m[1]!));
+    if ((m = /^The publish request did not complete \(([^]*)\)\. The post may be on (.+?) all the same:/.exec(text))) return s.otherUncertain(m[2]!, m[1]!);
+    if ((m = /^(\w+) could not process the (photo|video) \(([^]*)\)\.(?: ([^]*))?$/.exec(text))) {
+      const [, network, file, why, more = ''] = m;
+      const advice = ADVICE.find(([words]) => more.startsWith(words))?.[1];
+      return `${s.refused(network!, s.file[file as 'photo' | 'video'], why === 'no reason given' ? s.noReason : why!)} ${advice ? s.advice[advice] : more}`.trim();
+    }
+    if ((m = /^(\w+) was still processing the \w+ after (\d+) s\. Nothing/.exec(text))) return s.tooSlow(m[1]!, m[2]!);
+    if ((m = /^(\w+) gave no usable upload address\./.exec(text))) return s.noUpload(m[1]!);
+    if ((m = /^The upload to YouTube broke off \(([^]*)\)\. Nothing/.exec(text))) return s.uploadBroke(m[1]!);
+    if (text.startsWith('Google rejected the post:')) return s.againstPolicy;
+    if (text.startsWith('Facebook accepted the video and is still processing it:')) return s.note.facebookBusy;
+    if ((m = /^The video is out, but (Facebook|YouTube) did not take the (?:cover|thumbnail) \(([^]*)\)\. Set it/.exec(text))) {
+      return m[1] === 'Facebook' ? s.note.cover(m[2]!) : s.note.thumbnail(m[2]!);
+    }
+    if ((m = /^(X|LinkedIn) (?:accepted|took) the post but did not say its id\./.exec(text))) return s.note.noId(m[1]!);
+    if ((m = /^YouTube set the video to "(\w+)" instead of "(\w+)"\./.exec(text))) return s.note.privacy(this.visibility(m[1]!), this.visibility(m[2]!));
+    if (text.startsWith('YouTube has the video and is still processing it.')) return s.note.youtubeBusy;
+    if (text.startsWith('Google has the post and is still checking it:')) return s.note.googleChecks;
     if ((m = /\bmedia (\S+) is (?:not in this workspace's library|not ready|uploading|failed)\b/i.exec(text))) return s.mediaGone(m[1]!);
     return text;
   };
+
+  /** A network's name in this language, from the English one that stored texts use. */
+  private networkName(label: string): string {
+    const id = NETWORKS.find((n) => LABELS[n] === label);
+    return id ? this.t.network[id] : label;
+  }
+
+  private visibility(value: string): string {
+    return this.t.post.privacy[value as keyof Texts['post']['privacy']] ?? value;
+  }
 }
 
 const TRANSLATIONS: Record<Lang, Translation> = {

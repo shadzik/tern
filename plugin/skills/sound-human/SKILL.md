@@ -19,7 +19,7 @@ Follow the settings, scope and capability rules in `rules.md` (in this skill's f
 
 ## 2. Pull the owner's real voice
 - `meta_ig_list_media` (rowLimit 30): the captions. Keep the ones the owner wrote themselves (ask if unsure); drop ones made by a tool or an agency.
-- `linkedin_page_posts` for LinkedIn text if that's the destination. Tern doesn't connect LinkedIn: use a LinkedIn connector if this session has one, otherwise ask for 3-5 pasted posts.
+- `linkedin_page_posts` for LinkedIn text if that's the destination. That covers company Pages. LinkedIn doesn't let Tern read what a person posted on their own profile, so ask for 3-5 pasted posts for that.
 - From 10+ real captions, note the fingerprint: average sentence length, capital letters or not, emoji per post, how they start (straight in? a question?), how they end, the words they repeat, how they write numbers.
 
 Under 10 real samples: say the fingerprint is thin. Not connected or `ok: false`: use `brand/voice.md` and the owner's answers only.

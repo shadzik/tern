@@ -11,15 +11,21 @@ import {
   publishContainer,
   waitForContainer,
 } from '../meta/publish.js';
+import { ApiError } from '../networks/http.js';
+import { publishStep } from '../networks/index.js';
+import { LABELS, type NetworkId } from '../networks/types.js';
 import { getIgAccount } from '../repo.js';
-import { PlanError, type Plan, type PlanService, type Step, type StepResult, validateStep } from './service.js';
+import { PlanError, accountOf, isIgStep, networkOf, validateStep, type IgStep, type Plan, type PlanService, type Step, type StepResult } from './service.js';
 
-function errorMessage(err: unknown): string {
+function errorMessage(err: unknown, network: NetworkId): string {
+  if (err instanceof ApiError) {
+    return `${LABELS[err.network]} error${err.code ? ` ${err.code}` : ''}: ${err.message.replace(/\.$/, '')}.${err.hint ? ` ${err.hint}` : ''}`;
+  }
   if (err instanceof MetaApiError) {
     const hint = err.isAuthError
       ? ' The Meta connection must be reconnected.'
       : err.isPermissionError
-        ? ' The connection is missing a permission (instagram_content_publish).'
+        ? ` The connection is missing a permission (${network === 'meta_ig' ? 'instagram_content_publish' : 'pages_manage_posts'}).`
         : err.isRateLimit
           ? ' Meta rate limit reached; try later.'
           : '';
@@ -27,6 +33,13 @@ function errorMessage(err: unknown): string {
   }
   return err instanceof Error ? err.message : String(err);
 }
+
+/** Instagram's results name the account differently from those of all other networks. */
+const resultFor = (step: Step): Pick<StepResult, 'stepId' | 'op' | 'igAccountId' | 'accountId'> => ({
+  stepId: step.id,
+  op: step.op,
+  ...(isIgStep(step) ? { igAccountId: step.args.igAccountId } : { accountId: accountOf(step) }),
+});
 
 export class PlanExecutor {
   private readonly running = new Map<string, Promise<Plan>>();
@@ -71,19 +84,21 @@ export class PlanExecutor {
     let failure: string | null = null;
     for (const raw of plan.steps) {
       if (failure) {
-        results.push({ stepId: raw.id, op: raw.op, igAccountId: raw.args.igAccountId, status: 'skipped', note: 'An earlier step failed.' });
+        results.push({ ...resultFor(raw), status: 'skipped', note: 'An earlier step failed.' });
         continue;
       }
       try {
         // Re-validate at publish time: media or accounts may have changed since approval.
-        const step = validateStep(this.ctx, plan.workspaceId, raw, 0);
+        const step = validateStep(this.ctx, plan.workspaceId, plan.provider, raw, 0);
         step.id = raw.id;
-        const r = await this.publishStep(plan, step);
+        const r = isIgStep(step) ? await this.publishInstagram(plan, step) : await this.publishOther(plan, step);
         results.push(r);
       } catch (err) {
-        failure = errorMessage(err);
-        const r: StepResult = { stepId: raw.id, op: raw.op, igAccountId: raw.args.igAccountId, status: 'failed', error: failure };
+        failure = errorMessage(err, plan.provider);
+        const r: StepResult = { ...resultFor(raw), status: 'failed', error: failure };
         if (err instanceof PublishError && typeof err.detail['containerId'] === 'string') r.containerId = err.detail['containerId'];
+        // The network has the post, although nobody can see it.
+        if (err instanceof PublishError && typeof err.detail['postId'] === 'string') r.postId = err.detail['postId'];
         results.push(r);
         this.ctx.log.warn('plan step failed', { planId, stepId: raw.id, error: failure });
       }
@@ -103,7 +118,12 @@ export class PlanExecutor {
     return this.plans.get(planId)!;
   }
 
-  private async publishStep(plan: Plan, step: Step): Promise<StepResult> {
+  private async publishOther(plan: Plan, step: Exclude<Step, IgStep>): Promise<StepResult> {
+    const { postId, permalink, note } = await publishStep(this.ctx, plan.workspaceId, step);
+    return { ...resultFor(step), status: 'published', postId, permalink, timestamp: new Date().toISOString(), ...(note ? { note } : {}) };
+  }
+
+  private async publishInstagram(plan: Plan, step: IgStep): Promise<StepResult> {
     const account = getIgAccount(this.ctx.db, plan.workspaceId, step.args.igAccountId);
     if (!account) throw new PlanError('account_not_found', `Instagram account ${step.args.igAccountId} is no longer connected.`);
     const token = tokenForAccount(this.ctx, account);
@@ -171,9 +191,7 @@ export class PlanExecutor {
       }
       const published = await publishContainer(graph, token, ig, containerId, caption);
       const result: StepResult = {
-        stepId: step.id,
-        op: step.op,
-        igAccountId: ig,
+        ...resultFor(step),
         status: 'published',
         mediaId: published.mediaId,
         permalink: published.permalink,
@@ -190,7 +208,7 @@ export class PlanExecutor {
   }
 }
 
-/** Scheduled posts that run side by side, so one waiting for Instagram to process a video doesn't hold up the others. */
+/** Scheduled posts that run side by side, so one waiting for a network to process a video doesn't hold up the others. */
 const MAX_PARALLEL_PLANS = 5;
 /** A post that could not start within this time goes back to an owner instead of going out late. */
 export const MAX_LATE_MS = 3600_000;
@@ -202,7 +220,7 @@ export class Scheduler {
   private timer: NodeJS.Timeout | undefined;
   private stopping = false;
   private lastCleanup = 0;
-  /** Plans this scheduler is running, with the Instagram accounts they post to. */
+  /** Plans this scheduler is running, with the accounts they post to. */
   private readonly active = new Map<string, string[]>();
   private readonly ticks = new Set<Promise<void>>();
 
@@ -214,7 +232,7 @@ export class Scheduler {
   /** A crash mid-publish leaves plans in 'publishing'; they are failed, never retried, to avoid double posts. */
   recoverInterrupted(): number {
     return this.ctx.db.run(
-      `UPDATE plans SET status = 'failed', error = 'The server stopped while this was publishing. Check the Instagram profile before posting it again.',
+      `UPDATE plans SET status = 'failed', error = 'The server stopped while this was publishing. Check the profile before posting it again.',
          finished_at = ?, updated_at = ? WHERE status = 'publishing'`,
       Date.now(),
       Date.now(),
@@ -274,7 +292,7 @@ export class Scheduler {
     }
   }
 
-  /** Starts due plans up to the parallel limit. Posts for the same Instagram account go out one after another, in order. */
+  /** Starts due plans up to the parallel limit. Posts for the same account go out one after another, in order. */
   private startDue(): Array<Promise<void>> {
     if (this.stopping) return [];
     const due = this.ctx.db.all<{ id: string; steps: string }>(
@@ -285,7 +303,7 @@ export class Scheduler {
     const runs: Array<Promise<void>> = [];
     for (const { id, steps } of due) {
       if (this.active.size >= MAX_PARALLEL_PLANS) break;
-      const accounts = (JSON.parse(steps) as Step[]).map((s) => s.args.igAccountId);
+      const accounts = (JSON.parse(steps) as Step[]).map((s) => `${networkOf(s)}:${accountOf(s)}`);
       const free = accounts.every((a) => !taken.has(a));
       // Reserved even when this plan has to wait, so that a later one for the same account can't overtake it.
       for (const a of accounts) taken.add(a);
@@ -312,7 +330,7 @@ export class Scheduler {
     db.run('DELETE FROM oauth_pending WHERE expires_at < ?', now);
     db.run('DELETE FROM oauth_codes WHERE expires_at < ?', now - 86_400_000);
     db.run('DELETE FROM oauth_tokens WHERE expires_at < ?', now - 86_400_000);
-    db.run('DELETE FROM meta_oauth_states WHERE expires_at < ?', now);
+    db.run('DELETE FROM connect_states WHERE expires_at < ?', now);
     await this.ctx.media.cleanupStale();
   }
 }

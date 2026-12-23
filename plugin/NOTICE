@@ -13,10 +13,11 @@ Changes made for Tern:
   endorsed by IslaIntel LLC or Otto Webmaster.
 - Tool names otto_* became tern_* (tern_list_workspaces, tern_list_connections,
   tern_connect_link, tern_schedule_list, tern_schedule_move, tern_schedule_cancel,
-  tern_health). Instagram tool names (meta_ig_*), media_* and channel_submit_plan
-  are unchanged.
+  tern_health). The names of the network tools (meta_ig_*, meta_page_*, youtube_*,
+  linkedin_*, gbp_*), media_* and channel_submit_plan are unchanged.
 - The shared otto-rules.md was rewritten as rules.md to describe Tern's tools,
-  which cover Instagram only; other platforms are left to other connectors.
+  which cover Instagram, Facebook Pages, X, YouTube, LinkedIn and Google Business
+  Profile; other platforms are left to other connectors.
 - Statements that would be false for Tern were edited (see porting/fixups.py).
 - Two skills were left out because they need platforms Tern does not connect:
   linkedin-post (LinkedIn) and search-and-social (Search Console / GA4).

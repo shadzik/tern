@@ -29,7 +29,7 @@ Check the tool list first and use the first source that works for each rival; sa
 
 1. **Tools in this session**
    - `meta_ig_business_discovery`, if present: per rival handle, followers and recent posts with captions, like and comment counts and timestamps. Works for business and creator accounts only (a personal account returns nothing: say so). Views may not be included; then rank their posts on likes + comments.
-   - A YouTube public-stats tool for other channels, if one is present (Tern has no YouTube tools).
+   - A YouTube public-stats tool for other channels, if one is present (Tern's YouTube tools read only your own channel).
    - Ad library, if enabled: `ad_library_find_advertisers(query: <rival name or category>, country)` to find each rival's advertiser Page, then `ad_library_list_ads(pageId, country, limit 30)` for copy, CTA, format, start dates and platforms. If it returns `ok: false` (e.g. `ad_library_disabled`), say ad research is off right now, give the returned `libraryUrl` if any, and ask for pasted ad text or screenshots of 5-10 active ads. Ad longevity and volume are **not** performance: an ad running 90 days is a hint it pays, never proof.
    - `voc_fetch_url` on each rival's homepage, pricing page and one service or product page (`maxChars` 6000; pass `query` such as "pricing", "reviews", "guarantee" on long pages). A JavaScript-only page can come back nearly empty: say so and ask for a screenshot.
 2. **What the user supplies**: links, screenshots of each rival's **last 12-20 posts with the visible numbers**, or videos they downloaded themselves. Break down supplied videos with `reel-breakdown`. If they share fewer than 8 posts per rival, say the read is thin.

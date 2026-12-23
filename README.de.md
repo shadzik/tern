@@ -5,45 +5,41 @@
   </picture>
 </p>
 
-# Tern: ein selbst gehosteter MCP-Server für Instagram-Marketing
+# Tern: ein selbst gehosteter MCP-Server für Social-Media-Marketing
 
 [English](README.md) | **Deutsch**
 
-Tern ist ein selbst gehosteter Ersatz für den gehosteten MCP-Connector von Otto, beschränkt auf Instagram. Es besteht aus zwei Teilen:
+Tern ist ein selbst gehosteter Ersatz für den gehosteten MCP-Connector von Otto. Es verbindet Claude mit Instagram, Facebook-Seiten, X, YouTube, LinkedIn und dem Google Unternehmensprofil. Es besteht aus zwei Teilen:
 
-- **`server/`**: ein MCP-Server mit einer kleinen Web-App (TypeScript, Node 22.13+). Er liest deine Instagram-Beiträge, Insights und Kommentare, beantwortet und verbirgt Kommentare, veröffentlicht Bilder, Karussells und Reels, verwaltet eine Medienbibliothek und plant Beiträge, die ein Workspace-Inhaber im Browser freigibt. Mit der Instagram Graph API spricht er über Facebook Login.
+- **`server/`**: ein MCP-Server mit einer kleinen Web-App (TypeScript, Node 22.13+). Er liest deine Beiträge, Zahlen, Kommentare und Rezensionen, beantwortet und verbirgt Kommentare, veröffentlicht Beiträge, Fotos und Videos, verwaltet eine Medienbibliothek und plant Beiträge, die ein Workspace-Inhaber im Browser freigibt. Er nutzt nur die offiziellen APIs der Netzwerke, mit Entwickler-Apps, die dir gehören.
 - **`plugin/`**: ein Claude-Code-Plugin mit 37 Marketing-Skills (Wochenrückblick, Reel-Diagnose, Caption-Texter, Karussell-Designer, Posting-Plan und mehr). 36 davon stammen aus den MIT-lizenzierten Otto Content Skills und sind auf die Tools von Tern umgestellt. `reel-editor` ist eine Eigenentwicklung von Tern: Der Skill schneidet deine gefilmten Clips zu einem fertigen Reel.
 
 Ottos Server ist nicht quelloffen, daher ist Tern eine eigenständige Neuimplementierung und keine Kopie. Die Namen und Argumente der Tools folgen dem, was Ottos Skills erwarten. Die `otto_*`-Tools heißen hier `tern_*`, und Name und Logo von Otto werden nicht verwendet (siehe `plugin/NOTICE`).
 
 ```
-KI-Client (Claude Code, claude.ai, ...)  ────────MCP über HTTPS + OAuth 2.1────────▶  Tern-Server  ──Graph API v27.0──▶  Instagram
-                                                                                        │  SQLite (Tokens verschlüsselt)
-Browser des Workspace-Inhabers  ──anmelden, Instagram verbinden, Beiträge freigeben──▶  ┘  Mediendateien auf der Festplatte
+KI-Client (Claude Code, claude.ai, ...)  ───────MCP über HTTPS + OAuth 2.1───────▶  Tern-Server  ──offizielle APIs──▶  Instagram, Facebook, X, YouTube,
+                                                                                      │  SQLite (Tokens verschlüsselt)     LinkedIn, Google Unternehmensprofil
+Browser des Workspace-Inhabers  ──anmelden, Konten verbinden, Beiträge freigeben──▶  ┘  Mediendateien auf der Festplatte
 ```
 
 ## Was du brauchst
 
 1. **Einen Server mit öffentlicher HTTPS-Adresse**, zum Beispiel einen kleinen VPS hinter Caddy oder einen Cloudflare Tunnel. Drei Dinge hängen davon ab:
-   - **Veröffentlichen.** Instagram lädt jedes Bild und Video von einer URL herunter, die du angibst. Die Medien müssen also aus dem Internet erreichbar sein.
+   - **Veröffentlichen.** Instagram und Facebook laden jedes Foto und Video von einer URL herunter, das Google Unternehmensprofil ebenso. Die Medien müssen also aus dem Internet erreichbar sein.
    - **Der OAuth-Issuer.** Das MCP-SDK lehnt einen `http://`-Issuer überall außer auf `localhost` ab.
    - **Benutzerdefinierte Connectors in claude.ai**, die eine öffentliche HTTPS-URL brauchen.
 
    Nur zum Lesen reicht `http://localhost` mit Claude Code auf demselben Rechner.
-2. **Ein professionelles Instagram-Konto** (Business oder Creator), das mit einer Facebook-Seite verknüpft ist. Wer es verbindet, muss diese Seite verwalten können.
-3. **Eine Meta-App**, siehe unten.
+2. **Für Instagram ein professionelles Konto** (Business oder Creator), das mit einer Facebook-Seite verknüpft ist. Wer es verbindet, muss diese Seite verwalten können.
+3. **Eine Entwickler-App** für jedes Netzwerk, das du nutzen willst, siehe unten.
 
-Menü- und Schaltflächennamen von Meta und Claude stehen in dieser Anleitung auf Englisch, so wie sie im englischsprachigen Meta-Dashboard und in Claude heißen. Die Web-App von Tern gibt es auf Deutsch, Englisch und Polnisch; hier stehen die deutschen Namen.
+Menü- und Schaltflächennamen der Netzwerke und von Claude stehen in dieser Anleitung auf Englisch, so wie sie in den englischsprachigen Portalen und in Claude heißen. Die Web-App von Tern gibt es auf Deutsch, Englisch und Polnisch; hier stehen die deutschen Namen.
 
-## 1. Die Meta-App anlegen
+## 1. Die Entwickler-Apps anlegen
 
-Metas Anleitung: <https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login>.
+Tern spricht mit den Netzwerken über Apps, die dir gehören. Für Instagram legst du eine Meta-App an; dieselbe App gilt auch für Facebook-Seiten. X, YouTube, Google Unternehmensprofil und LinkedIn sind optional und brauchen jeweils eine App beim Netzwerk. Ein Netzwerk ohne Schlüssel taucht in Tern nirgends auf.
 
-1. Lege unter <https://developers.facebook.com/apps> eine **Business**-App an und füge das Produkt **Facebook Login for Business** hinzu.
-2. Trage in den Einstellungen von Facebook Login unter **Valid OAuth Redirect URIs** diese Adresse ein: `https://DEIN-HOST/connect/meta/callback`. Sie muss genau zu `PUBLIC_BASE_URL` passen.
-3. Tern fordert diese Berechtigungen an: `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`. Wenn du stattdessen eine *Konfiguration* von Facebook Login for Business verwendest, trag ihre ID in `META_LOGIN_CONFIG_ID` ein und nimm dieselben Berechtigungen darin auf.
-4. Solange die App im Modus **Development** ist, können sich nur Personen verbinden, die eine Rolle in der App haben (Admin, Developer oder Tester). Für deine eigenen Konten und die deines Teams reicht das; füge Teammitglieder unter **App roles** hinzu. App Review und Business Verification brauchst du nur, um Konten von Personen außerhalb der App zu verbinden.
-5. Kopiere **App ID** und **App Secret** unter App settings > Basic.
+**[Verbindungen einrichten](docs/connections.de.md)** beschreibt für jedes Netzwerk die Schritte, die Redirect-Adresse, die du eintragen musst, und was das Netzwerk berechnet oder begrenzt.
 
 ## 2. Den Server starten
 
@@ -54,7 +50,7 @@ cp .env.example .env
 npm run cli -- gen-key        # die Ausgabe in .env bei ENCRYPTION_KEY eintragen
 ```
 
-Trag in `.env` die Werte für `PUBLIC_BASE_URL`, `META_APP_ID` und `META_APP_SECRET` ein. Hinter einem Reverse Proxy setzt du zusätzlich `TRUST_PROXY=loopback` (oder die Adresse des Proxys); für Apache siehe [Betrieb hinter Apache](#betrieb-hinter-apache). Lege dann deinen Login und einen Workspace an:
+Trag in `.env` den Wert für `PUBLIC_BASE_URL` und die Schlüssel deiner Apps ein. Hinter einem Reverse Proxy setzt du zusätzlich `TRUST_PROXY=loopback` (oder die Adresse des Proxys); für Apache siehe [Betrieb hinter Apache](#betrieb-hinter-apache). Lege dann deinen Login und einen Workspace an:
 
 ```bash
 npm run cli -- user:add --email you@example.com --name "Dein Name"     # gibt einmalig ein generiertes Passwort aus
@@ -70,11 +66,11 @@ npm run build && npm start
 
 `npm run dev` startet den Server mit Live-Reload. Betreibe nur eine Instanz: Der Scheduler läuft im selben Prozess, und die Datenbank ist SQLite. Sichere `DATA_DIR` und `ENCRYPTION_KEY` immer zusammen.
 
-## 3. Instagram verbinden
+## 3. Deine Konten verbinden
 
 Die Web-App von Tern richtet sich nach der Sprache des Browsers; über die Links unten auf jeder Seite stellst du sie um. Claude antwortet unabhängig davon in der Sprache, in der du schreibst.
 
-Öffne `https://DEIN-HOST`, melde dich an und klicke auf der Workspace-Seite auf **Instagram verbinden**. Facebook fragt, welche Seiten und Instagram-Konten freigegeben werden sollen; lass alle Berechtigungen eingeschaltet. Danach listet die Workspace-Seite die Konten auf. Tokens werden verschlüsselt gespeichert. Tern verwendet das Seiten-Token, das nicht abläuft, solange du den Zugriff nicht widerrufst oder dein Facebook-Passwort änderst. Lehnt Meta später ein Token ab, markiert Tern die Verbindung, und die Tools antworten mit `reconnect_required` und dem Link, über den du sie wiederherstellst.
+Öffne `https://DEIN-HOST`, melde dich an und verbinde auf der Workspace-Seite jedes Netzwerk. Das Netzwerk fragt, was du freigeben willst; lass alle Berechtigungen eingeschaltet. Danach listet die Workspace-Seite die Konten auf. Tokens werden verschlüsselt gespeichert, und Tern erneuert sie selbst. Die Ausnahme ist LinkedIn: Dort endet die Anmeldung nach 60 Tagen, und die Workspace-Seite zeigt, wann. Lehnt ein Netzwerk eine Anmeldung später ab, markiert Tern die Verbindung, und die Tools antworten mit `reconnect_required` und dem Link, über den du sie wiederherstellst.
 
 ## 4. Claude verbinden
 
@@ -213,6 +209,7 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 |---|---|
 | `tern_list_workspaces`, `tern_list_connections`, `tern_connect_link`, `tern_health` | Workspaces, Verbindungsstatus, Verbindungslink, Health-Check |
 | `meta_page_list` | Facebook-Seiten mit den IDs ihrer Instagram-Konten |
+| **Instagram** | |
 | `meta_ig_list_media` | Beiträge mit Caption, Typ, Permalink, Zählern, Reel-Länge (`durationSec`) und Medienlinks |
 | `meta_ig_media_insights` | Metriken pro Beitrag (bis zu 25 Beiträge). Nicht unterstützte Metriken werden pro Beitrag übersprungen; eine ungültige ID lässt nicht den ganzen Batch scheitern |
 | `meta_ig_account_insights` | Tägliche oder Gesamtmetriken des Kontos. Zeiträume über 30 Tage werden automatisch aufgeteilt; das Enddatum ist exklusiv |
@@ -220,6 +217,27 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 | `meta_ig_business_discovery` | Öffentliche Kennzahlen und neueste Beiträge eines anderen Business- oder Creator-Kontos |
 | `meta_ig_reply_comment`, `meta_ig_set_comment_hidden` | Öffentlich antworten oder verbergen; braucht `confirm: true` |
 | `meta_ig_publish_image`, `meta_ig_publish_carousel`, `meta_ig_publish_reel` | Sofort veröffentlichen; braucht `confirm: true` und einen Inhaber des Workspace (Mitglieder nur bei automatischer Freigabe); gibt den Permalink zurück |
+| **Facebook-Seiten** | |
+| `meta_page_posts`, `meta_page_post_insights`, `meta_page_insights` | Beiträge, Zahlen pro Beitrag, tägliche Zahlen der Seite |
+| `meta_page_list_comments`, `meta_page_reply_comment`, `meta_page_set_comment_hidden` | Kommentare lesen, beantworten und verbergen |
+| `meta_page_create_post`, `meta_page_publish_video` | Text, einen Link, Fotos, ein Reel oder ein Video veröffentlichen |
+| **X** | |
+| `x_list_accounts`, `x_list_posts`, `x_list_mentions`, `x_list_replies` | Follower, Beiträge mit ihren Zahlen, Erwähnungen, Antworten der letzten 7 Tage |
+| `x_reply_post`, `x_set_reply_hidden`, `x_create_post` | Erwähnungen beantworten, Antworten verbergen, Text, Fotos oder ein Video veröffentlichen |
+| **YouTube** | |
+| `youtube_list_channels`, `youtube_list_recent_videos`, `youtube_top_videos` | Kanäle, Uploads, meistgesehene Videos |
+| `youtube_channel_analytics`, `youtube_traffic_sources`, `youtube_demographics`, `youtube_geo_countries` | Berichte aus YouTube Analytics |
+| `youtube_list_comments`, `youtube_reply_comment`, `youtube_set_comment_hidden` | Kommentare lesen, beantworten und verbergen |
+| `youtube_upload_video` | Ein Video oder Short hochladen |
+| **LinkedIn** | |
+| `linkedin_page_list`, `linkedin_page_posts`, `linkedin_page_insights` | Unternehmensseiten, ihre Beiträge, tägliche Zahlen |
+| `linkedin_page_list_comments`, `linkedin_page_reply_comment` | Kommentare lesen und beantworten |
+| `linkedin_page_create_post`, `linkedin_profile_create_post` | Auf einer Unternehmensseite oder einem persönlichen Profil veröffentlichen |
+| **Google Unternehmensprofil** | |
+| `gbp_list_locations`, `gbp_daily_metrics`, `gbp_search_keywords`, `gbp_list_local_posts` | Standorte, tägliche Zahlen, Suchanfragen, die das Profil gezeigt haben, Beiträge |
+| `gbp_list_reviews`, `gbp_reply_review` | Rezensionen lesen und beantworten |
+| `gbp_create_local_post` | Einen Beitrag, eine Veranstaltung oder ein Angebot veröffentlichen |
+| **Für alle Netzwerke** | |
 | `tern_publish_status` | Status eines Veröffentlichungsauftrags abfragen, der noch in Verarbeitung war |
 | `media_create_upload`, `media_complete`, `media_list`, `media_get` | Medienbibliothek. Direkter oder mehrteiliger Upload (multipart); PNG und WebP werden zu JPEG |
 | `channel_submit_plan` | Einen Beitrag planen; ein Inhaber gibt ihn unter `approveUrl` frei (oder der Workspace gibt automatisch frei). Per URL angegebene Bilder werden in die Medienbibliothek kopiert |
@@ -230,11 +248,11 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 - **Zwei Sicherungen bei öffentlichen Aktionen.** Jeder öffentliche Schreibvorgang (antworten, verbergen, veröffentlichen) braucht `confirm: true` im Tool-Aufruf. Geplante Beiträge warten zusätzlich darauf, dass ein **Inhaber** des Workspace (Rolle `owner`) sie in der Web-App freigibt, außer du schaltest die automatische Freigabe ein. Ohne automatische Freigabe können Mitglieder (Rolle `member`) Entwürfe erstellen und planen, aber nicht freigeben oder direkt veröffentlichen.
 - **Inhaber geben frei, was sie sehen.** Wird ein Beitrag verschoben, während ein Inhaber seine Seite geöffnet hat, lehnt Tern die Freigabe ab und bittet darum, ihn noch einmal anzusehen. Per URL angegebene Bilder werden beim Planen kopiert und können sich nach der Freigabe nicht mehr ändern.
 - **MCP-Authentifizierung.** OAuth 2.1 mit PKCE, Dynamic Client Registration und Tokens, die an die Ressource `/mcp` dieses Servers gebunden sind. Eine verbundene App kann nur den bei der Anmeldung gewählten Workspace nutzen, außer man erlaubt ihr alle eigenen. Refresh-Tokens rotieren; wird ein altes erneut verwendet, wird die gesamte Berechtigung widerrufen. Entfernt man jemanden aus einem Workspace oder ändert dessen Passwort, werden die zugehörigen Tokens widerrufen.
-- **Meta-Tokens.** Mit AES-256-GCM verschlüsselt, nie protokolliert und mit `appsecret_proof` gesendet. Jede ID, die in einen Graph-API-Pfad eingesetzt wird, muss numerisch sein.
-- **Medienlinks.** Upload- und Download-Links sind mit HMAC signiert und laufen ab. Download-Links für Meta gelten 24 Stunden, Links zum Ansehen 1 Stunde.
+- **Tokens.** Mit AES-256-GCM verschlüsselt und nie protokolliert. Aufrufe an Meta enthalten `appsecret_proof`. Jede ID, die in die Adresse eines API-Aufrufs eingesetzt wird, prüft Tern vorher.
+- **Medienlinks.** Upload- und Download-Links sind mit HMAC signiert und laufen ab. Download-Links für die Netzwerke gelten 24 Stunden, Links zum Ansehen 1 Stunde.
 - **Web-App.** CSRF-Tokens plus Origin-Prüfung, HttpOnly-Cookies mit `SameSite=Lax` und eine CSP, die das Einbetten in Frames verhindert. Fehlgeschlagene Anmeldungen sind auf 10 pro Adresse und 20 pro Konto in 15 Minuten begrenzt.
 - **Datenordner.** `DATA_DIR` enthält die Datenbank und alle Medien. Tern sorgt bei jedem Start dafür, dass nur der Systembenutzer, unter dem es läuft, den Ordner öffnen kann.
-- **Keine doppelten Beiträge.** Läuft ein Veröffentlichungsaufruf in einen Timeout, fragt Tern bei Instagram nach, ob der Beitrag erschienen ist, bevor es einen Fehler meldet. Eine Veröffentlichung, die durch einen Neustart unterbrochen wird, gilt als fehlgeschlagen und wird nie automatisch wiederholt.
+- **Keine doppelten Beiträge.** Läuft ein Veröffentlichungsaufruf in einen Timeout, fragt Tern beim Netzwerk nach, ob der Beitrag erschienen ist, wo das möglich ist. Sonst sagt es, dass der Beitrag vielleicht schon online ist. Von selbst sendet es ihn nie noch einmal. Eine Veröffentlichung, die durch einen Neustart unterbrochen wird, gilt als fehlgeschlagen und wird nie automatisch wiederholt.
 - **Keine verspäteten Beiträge.** Kann Tern einen Beitrag nicht innerhalb einer Stunde nach seinem Termin starten, etwa weil der Server aus war, wartet er wieder auf Freigabe, statt verspätet zu erscheinen.
 
 ## Tests
@@ -244,7 +262,7 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 95 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und eine End-to-End-Suite, die den echten Server gegen eine nachgebildete Graph API laufen lässt. Die Nachbildung erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suite deckt den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden von Instagram, jedes Lese-Tool, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in allen drei Formaten, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 151 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks, jedes Lese-Tool, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Logo
 
@@ -252,8 +270,9 @@ Tern hat zwei Zeichen. Der Haken, eine herabstoßende Seeschwalbe, die zugleich 
 
 ## Bekannte Einschränkungen
 
-- **Noch nicht mit der echten Graph API getestet.** Dafür braucht es deine Meta-App. Der Code folgt Metas Dokumentation zu v27.0. Für eine erste Prüfung im Live-Betrieb: `tern_health`, dann ein Lesezugriff, dann eine Veröffentlichung auf einem Testkonto.
+- **Noch nicht mit den echten Netzwerken getestet.** Dafür braucht es deine Entwickler-Apps. Der Code folgt der Dokumentation der Netzwerke, Stand Dezember 2026. Für eine erste Prüfung im Live-Betrieb, je Netzwerk: `tern_list_connections`, dann ein Lesezugriff, dann eine Veröffentlichung auf einem Testkonto.
 - **Nur Facebook Login.** Das Instagram-Konto muss mit einer Facebook-Seite verknüpft sein. Instagram Login (ohne Seite) ist nicht implementiert; dort fehlen außerdem Business Discovery und `media_product_type`.
-- **Nicht unterstützt:** Stories, DMs und Hashtag-Suche. Facebook-Seiten, LinkedIn, YouTube, GA4, Search Console, Business Profile und Werbeanzeigen bleiben anderen Connectors überlassen; die Skills kommen damit zurecht, wenn sie fehlen.
+- **Nicht unterstützt:** Stories, DMs, Hashtag-Suche, Threads und Umfragen auf X und alles auf TikTok. GA4, Search Console und Werbeanzeigen bleiben anderen Connectors überlassen; die Skills kommen damit zurecht, wenn sie fehlen.
+- **Grenzen der Netzwerke:** keine Zahlen pro Beitrag bei LinkedIn und im Google Unternehmensprofil, keine lesbaren Daten aus persönlichen LinkedIn-Profilen, und Antworten auf X nur an Personen, die dich erwähnt oder zitiert haben.
 - **`follower_count`.** Ottos Skills verwenden diese Kontometrik, sie taucht aber nicht mehr in Metas Metriktabelle auf. Tern reicht sie trotzdem weiter und führt sie unter `errors` auf, wenn Meta sie ablehnt.
 - **Einheit von `ig_reels_avg_watch_time`.** Metas Referenz nennt keine Einheit. Tern gibt Millisekunden aus, wie Otto es bei echten Konten beobachtet hat.

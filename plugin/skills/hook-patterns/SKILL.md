@@ -1,6 +1,6 @@
 ---
 name: hook-patterns
-description: Mine the hooks from your own posts (first caption line or first spoken line), rank them on the numbers Tern pulls from Instagram (Facebook and YouTube through their own connectors, if present) (skip rate, watch time, shares per 1,000 reach, views), sort them into patterns, and remix the winners into new hooks that keep the structure and change the words. Optionally takes a CSV of other hooks. Use when asked to "mine my hooks", "which openings work for me", "remix my best hooks", "hook variations from what's working", or "give me hooks based on my data".
+description: Mine the hooks from your own posts (first caption line or first spoken line), rank them on the numbers Tern pulls from Instagram, Facebook and YouTube (skip rate, watch time, shares per 1,000 reach, views), sort them into patterns, and remix the winners into new hooks that keep the structure and change the words. Optionally takes a CSV of other hooks. Use when asked to "mine my hooks", "which openings work for me", "remix my best hooks", "hook variations from what's working", or "give me hooks based on my data".
 license: MIT
 ---
 
@@ -25,6 +25,7 @@ Then:
 - **Facebook**: `meta_page_posts` (message) + `meta_page_post_insights`.
 - **LinkedIn**: `linkedin_page_posts` has no per-post numbers. Its hooks (the text before "see more") are sorted into patterns but not ranked; say so.
 - **YouTube**: `youtube_channel_analytics` dimensions `["video"]`, metrics `["views","averageViewPercentage","shares"]`, sort `-views`, rowLimit 200; the title is the hook (titles from `youtube_top_videos` or `youtube_list_recent_videos`).
+- **X** (if in scope): `x_list_posts` with `since` = the start of the window; `impressions` is a post's views. X charges per post read: pull once.
 
 Window: the last 90 days (or the 60 rows pulled), posts at least 3 days old. `ok: false` on a platform: say so and mine the rest.
 

@@ -21,9 +21,10 @@ Before anything else (full rules: "How every skill talks to the user" in this fo
 ## 1. Pull (platforms in scope only)
 
 - **Instagram**: `meta_ig_list_media` (rowLimit 75, enough for the 4-week baseline at up to 2 posts a day; if the result is saved to a file, read the file). `meta_ig_media_insights` (batches of 25): `views, reach, likes, comments, shares, saved` for every post, plus `ig_reels_avg_watch_time, reels_skip_rate` for `mediaType: VIDEO` ids only (one image in the batch fails the whole call). `meta_ig_account_insights`, `metricType: time_series`, metric `reach`, last 8 days, `endDate` = today (end dates are exclusive). Record `profile.followersCount`.
-- **Facebook**: `meta_page_posts` (rowLimit 60), then `meta_page_post_insights` for yesterday's posts and the baseline posts; `meta_page_insights` for the last 8 days for the daily chart (its `end_time` marks the end of the day). Use `post_media_view` as a post's views.
+- **Facebook**: `meta_page_posts` (rowLimit 60), then `meta_page_post_insights` for yesterday's posts and the baseline posts; `meta_page_insights` for the last 8 days for the daily chart (`endDate` = today, exclusive; each row's `date` is the day itself). Use `post_media_view` as a post's views.
 - **YouTube**: `youtube_list_recent_videos`, then `youtube_channel_analytics` with dimension `video`, metrics `views, averageViewPercentage, subscribersGained`, sort `-views`, for the previous 31 days (yesterday plus the 28-day baseline). YouTube data often lags 1-3 days: if yesterday is empty, say it isn't in yet.
 - **LinkedIn**: `linkedin_page_insights` for yesterday and the previous 28 days (page-level only; posts have no per-post numbers). LinkedIn gets one line: yesterday's page views vs the median day of the previous 28.
+- **X** (if in scope): `x_list_posts` with `since` = the start of the baseline; `impressions` is a post's views. X charges per post read: pull once.
 
 ## 2. Baseline
 

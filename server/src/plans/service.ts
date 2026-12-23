@@ -3,23 +3,21 @@ import type { AppContext } from '../context.js';
 import { newId } from '../crypto.js';
 import { MEDIA_LIMITS, type MediaRecord } from '../media/store.js';
 import { captionProblems } from '../meta/publish.js';
+import { isConfigured } from '../networks/index.js';
+import { OPS, accountArg, describeStep, isNetworkOp, opsOf, stepAccount, validateNetworkStep, type NetworkStep } from '../networks/ops.js';
+import { LABELS, NETWORKS, SOURCES, type NetworkId } from '../networks/types.js';
 import { getIgAccount, getRole, getWorkspace, listIgAccounts, type IgAccount } from '../repo.js';
 import { formatInZone, humanInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
+import { PlanError, requireReadyMedia } from './common.js';
 
-export class PlanError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly detail: Record<string, unknown> = {},
-  ) {
-    super(message);
-    this.name = 'PlanError';
-  }
-}
+export { PlanError } from './common.js';
 
-export const SUPPORTED_PROVIDERS = ['meta_ig'] as const;
-export const SUPPORTED_OPS = ['ig_publish_image', 'ig_publish_carousel', 'ig_publish_reel'] as const;
-export type Op = (typeof SUPPORTED_OPS)[number];
+const IG_OPS = ['ig_publish_image', 'ig_publish_carousel', 'ig_publish_reel'] as const;
+export type IgOp = (typeof IG_OPS)[number];
+export type Op = Step['op'];
+
+/** The kinds of post a plan for this network can hold. */
+export const supportedOps = (provider: NetworkId): readonly string[] => (provider === 'meta_ig' ? IG_OPS : opsOf(provider));
 
 const httpsUrl = z
   .string()
@@ -68,11 +66,17 @@ export type StepArgs = {
   ig_publish_reel: z.infer<(typeof OpArgs)['ig_publish_reel']>;
 };
 
-/** A validated step. `igAccountId` is always resolved before a plan is stored. */
-export type Step =
+/** A validated Instagram step. `igAccountId` is always resolved before a plan is stored. */
+export type IgStep =
   | { id: string; op: 'ig_publish_image'; args: StepArgs['ig_publish_image'] & { igAccountId: string } }
   | { id: string; op: 'ig_publish_carousel'; args: StepArgs['ig_publish_carousel'] & { igAccountId: string } }
   | { id: string; op: 'ig_publish_reel'; args: StepArgs['ig_publish_reel'] & { igAccountId: string } };
+
+export type Step = IgStep | NetworkStep;
+export const isIgStep = (step: Step): step is IgStep => !isNetworkOp(step.op);
+export const networkOf = (step: Step): NetworkId => (isIgStep(step) ? 'meta_ig' : OPS[step.op].network);
+/** The id of the account, Page or channel that a step posts to. */
+export const accountOf = (step: Step): string => (isIgStep(step) ? step.args.igAccountId : stepAccount(step));
 
 export type PlanStatus =
   | 'pending_approval'
@@ -87,9 +91,13 @@ export type PlanStatus =
 export interface StepResult {
   stepId: string;
   op: Op;
-  igAccountId: string;
-  status: 'published' | 'failed' | 'skipped';
+  /** Instagram's results name the account and the post like this ... */
+  igAccountId?: string;
   mediaId?: string | null;
+  /** ... and those of all other networks like this. */
+  accountId?: string;
+  postId?: string | null;
+  status: 'published' | 'failed' | 'skipped';
   permalink?: string | null;
   timestamp?: string | null;
   containerId?: string;
@@ -100,7 +108,7 @@ export interface StepResult {
 export interface Plan {
   id: string;
   workspaceId: string;
-  provider: string;
+  provider: NetworkId;
   steps: Step[];
   summary: string;
   publishAt: number;
@@ -167,18 +175,6 @@ export function resolveAccount(ctx: AppContext, workspaceId: string, igAccountId
   return accounts[0]!;
 }
 
-function requireReadyMedia(ctx: AppContext, workspaceId: string, id: string, kind: 'image' | 'video' | 'any', role: string): MediaRecord {
-  const rec = ctx.media.get(workspaceId, id);
-  if (!rec) throw new PlanError('media_not_found', `${role}: media ${id} is not in this workspace's library.`);
-  if (rec.status !== 'ready') {
-    throw new PlanError('media_not_ready', `${role}: media ${id} is ${rec.status}; finish the upload with media_complete first.`);
-  }
-  if (kind !== 'any' && rec.kind !== kind) {
-    throw new PlanError('wrong_media_kind', `${role}: media ${id} is ${rec.kind === 'image' ? 'an image' : 'a video'}; a${kind === 'image' ? 'n image' : ' video'} is required.`);
-  }
-  return rec;
-}
-
 function checkFeedImage(rec: MediaRecord, role: string): void {
   if (rec.width && rec.width < MEDIA_LIMITS.instagramMinWidth) {
     throw new PlanError('image_too_small', `${role}: image is ${rec.width}px wide; Instagram needs at least ${MEDIA_LIMITS.instagramMinWidth}px.`);
@@ -194,13 +190,34 @@ function checkFeedImage(rec: MediaRecord, role: string): void {
   }
 }
 
-/** Validates one step against the workspace (account, media, caption) and resolves its account. */
-export function validateStep(ctx: AppContext, workspaceId: string, raw: { id?: string; op: string; args: unknown }, index: number): Step {
-  const stepId = raw.id && raw.id.trim() ? raw.id.trim().slice(0, 64) : `step-${index + 1}`;
-  if (!(SUPPORTED_OPS as readonly string[]).includes(raw.op)) {
-    throw new PlanError('unsupported_op', `Step ${stepId}: op "${raw.op}" is not supported. Supported: ${SUPPORTED_OPS.join(', ')}.`);
+/** What Instagram takes. The library also holds bigger videos, for the networks that allow them. */
+function checkIgVideo(rec: MediaRecord, role: string): void {
+  if (rec.kind === 'video' && (rec.byteSize ?? 0) > MEDIA_LIMITS.instagramVideoMaxBytes) {
+    const mb = (n: number) => Math.round(n / 1024 / 1024);
+    throw new PlanError(
+      'file_too_big',
+      `${role}: the video is ${mb(rec.byteSize!)} MB; Instagram takes up to ${mb(MEDIA_LIMITS.instagramVideoMaxBytes)} MB.`,
+    );
   }
-  const op = raw.op as Op;
+}
+
+/** Validates one step against the workspace (account, media, text) and resolves its account. */
+export function validateStep(
+  ctx: AppContext,
+  workspaceId: string,
+  provider: NetworkId,
+  raw: { id?: string; op: string; args: unknown },
+  index: number,
+): Step {
+  const stepId = raw.id && raw.id.trim() ? raw.id.trim().slice(0, 64) : `step-${index + 1}`;
+  if (!supportedOps(provider).includes(raw.op)) {
+    throw new PlanError(
+      'unsupported_op',
+      `Step ${stepId}: op "${raw.op}" is not supported for provider "${provider}" (${LABELS[provider]}). Supported: ${supportedOps(provider).join(', ')}. A plan posts to one provider; submit one plan per network.`,
+    );
+  }
+  if (isNetworkOp(raw.op)) return validateNetworkStep(ctx, workspaceId, stepId, raw.op, raw.args);
+  const op = raw.op as IgOp;
   const parsed = OpArgs[op].safeParse(raw.args ?? {});
   if (!parsed.success) {
     throw new PlanError(
@@ -226,6 +243,7 @@ export function validateStep(ctx: AppContext, workspaceId: string, raw: { id?: s
       }
       a.mediaIds.forEach((id, i) => {
         const rec = requireReadyMedia(ctx, workspaceId, id, 'any', `Step ${stepId}, slide ${i + 1}`);
+        checkIgVideo(rec, `Step ${stepId}, slide ${i + 1}`);
         if (rec.kind === 'image' && i === 0) checkFeedImage(rec, `Step ${stepId}, slide 1`);
         if (rec.kind === 'image' && rec.width && rec.width < MEDIA_LIMITS.instagramMinWidth) {
           checkFeedImage(rec, `Step ${stepId}, slide ${i + 1}`);
@@ -235,7 +253,7 @@ export function validateStep(ctx: AppContext, workspaceId: string, raw: { id?: s
     return { id: stepId, op, args: { ...a, igAccountId: account.igUserId } };
   }
   const a = args as StepArgs['ig_publish_reel'];
-  requireReadyMedia(ctx, workspaceId, a.mediaId, 'video', `Step ${stepId}`);
+  checkIgVideo(requireReadyMedia(ctx, workspaceId, a.mediaId, 'video', `Step ${stepId}`), `Step ${stepId}`);
   if (a.coverMediaId) requireReadyMedia(ctx, workspaceId, a.coverMediaId, 'image', `Step ${stepId} cover`);
   return { id: stepId, op, args: { ...a, igAccountId: account.igUserId } };
 }
@@ -265,11 +283,12 @@ export class PlanService {
     timeZone: string;
     additional: boolean;
   }): Promise<{ plan: Plan; replacedPlanId: string | null }> {
-    if (!(SUPPORTED_PROVIDERS as readonly string[]).includes(input.provider)) {
-      throw new PlanError(
-        'provider_not_supported',
-        `Provider "${input.provider}" is not available on this server. Only "meta_ig" (Instagram) can be scheduled.`,
-      );
+    const provider = NETWORKS.find((n) => n === input.provider);
+    if (!provider) {
+      throw new PlanError('provider_not_supported', `Provider "${input.provider}" is not supported. Tern can schedule: ${NETWORKS.join(', ')}.`);
+    }
+    if (provider !== 'meta_ig' && !isConfigured(this.ctx.cfg, provider)) {
+      throw new PlanError('provider_not_supported', `${LABELS[provider]} is not set up on this server: its admin has to add the app keys first.`);
     }
     if (!isValidTimeZone(input.timeZone)) throw new PlanError('invalid_time_zone', `Unknown IANA time zone: ${input.timeZone}`);
     let publishAt: number;
@@ -283,7 +302,7 @@ export class PlanService {
     if (publishAt > now + 366 * 86_400_000) throw new PlanError('publish_at_too_far', 'publishAt must be within a year.');
     if (input.steps.length === 0) throw new PlanError('no_steps', 'A plan needs at least one step.');
     if (input.steps.length > 10) throw new PlanError('too_many_steps', 'A plan can have at most 10 steps.');
-    const checked = input.steps.map((s, i) => validateStep(this.ctx, input.workspaceId, s, i));
+    const checked = input.steps.map((s, i) => validateStep(this.ctx, input.workspaceId, provider, s, i));
     const ids = new Set(checked.map((s) => s.id));
     if (ids.size !== checked.length) throw new PlanError('duplicate_step_id', 'Step ids must be unique within a plan.');
     const steps = await this.importExternalImages(input.workspaceId, input.userId, checked);
@@ -352,7 +371,7 @@ export class PlanService {
       for (const [i, step] of steps.entries()) {
         if (step.op === 'ig_publish_image' && step.args.imageUrl) {
           const { imageUrl, ...rest } = step.args;
-          out.push(validateStep(this.ctx, workspaceId, { ...step, args: { ...rest, mediaId: await copy(imageUrl) } }, i));
+          out.push(validateStep(this.ctx, workspaceId, 'meta_ig', { ...step, args: { ...rest, mediaId: await copy(imageUrl) } }, i));
         } else if (step.op === 'ig_publish_carousel' && step.args.imageUrls) {
           const { imageUrls, ...rest } = step.args;
           const mediaIds: string[] = [];
@@ -364,7 +383,7 @@ export class PlanService {
               mediaIds.push(c.value);
             }
           }
-          out.push(validateStep(this.ctx, workspaceId, { ...step, args: { ...rest, mediaIds } }, i));
+          out.push(validateStep(this.ctx, workspaceId, 'meta_ig', { ...step, args: { ...rest, mediaIds } }, i));
         } else {
           out.push(step);
         }
@@ -384,9 +403,10 @@ export class PlanService {
     this.ctx.db.run(
       `INSERT INTO plans (id, workspace_id, provider, steps, summary, publish_at, time_zone, status, source, created_by, client_id,
          approved_by, approved_at, created_at, updated_at)
-       VALUES (?, ?, 'meta_ig', ?, ?, ?, 'UTC', 'approved', 'direct', ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, 'UTC', 'approved', 'direct', ?, ?, ?, ?, ?, ?)`,
       id,
       input.workspaceId,
+      networkOf(input.step),
       JSON.stringify([input.step]),
       input.summary.slice(0, 500),
       now,
@@ -572,19 +592,30 @@ export class PlanService {
   }
 }
 
+/** The words of a post, for telling posts apart in a list. */
+function stepText(step: NetworkStep): { title?: string; text: string | null } {
+  const { text, details } = describeStep(step);
+  const title = details.find(([name]) => name === 'title')?.[1];
+  return { ...(title ? { title: String(title) } : {}), text: text ?? null };
+}
+
 export function planView(ctx: AppContext, p: Plan): Record<string, unknown> {
   const status = p.status === 'approved' ? 'scheduled' : p.status;
   const v: Record<string, unknown> = {
     planId: p.id,
     provider: p.provider,
-    channel: 'instagram',
+    channel: SOURCES[p.provider],
     status,
     scheduled: p.status === 'approved',
     source: p.source,
     summary: p.summary,
     publishAt: formatInZone(p.publishAt, p.timeZone),
     timeZone: p.timeZone,
-    steps: p.steps.map((s) => ({ id: s.id, op: s.op, igAccountId: s.args.igAccountId, caption: s.args.caption ?? null })),
+    steps: p.steps.map((s) =>
+      isIgStep(s)
+        ? { id: s.id, op: s.op, igAccountId: s.args.igAccountId, caption: s.args.caption ?? null }
+        : { id: s.id, op: s.op, [accountArg(OPS[s.op].network)]: stepAccount(s), ...stepText(s) },
+    ),
   };
   if (p.status === 'pending_approval') v['approveUrl'] = approveUrl(ctx, p.id);
   if (p.results.length > 0) v['results'] = p.results;

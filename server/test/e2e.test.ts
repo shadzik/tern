@@ -343,7 +343,15 @@ describe('MCP tools', () => {
         'meta_ig_publish_reel',
         'meta_ig_reply_comment',
         'meta_ig_set_comment_hidden',
+        'meta_page_create_post',
+        'meta_page_insights',
         'meta_page_list',
+        'meta_page_list_comments',
+        'meta_page_post_insights',
+        'meta_page_posts',
+        'meta_page_publish_video',
+        'meta_page_reply_comment',
+        'meta_page_set_comment_hidden',
         'tern_connect_link',
         'tern_health',
         'tern_list_connections',
@@ -363,14 +371,16 @@ describe('MCP tools', () => {
     const c = await call('tern_list_connections');
     expect(c.data.connections[0].provider).toBe('meta_ig');
     expect(c.data.connections[0].status).toBe('connected');
-    expect(c.data.notConnected).toEqual([]);
+    expect(c.data.notConnected).toEqual(['meta_pages']);
     const p = await call('meta_page_list');
     expect(p.data.pages.map((x: any) => x.instagramBusinessAccountId).sort()).toEqual([IG_ID, IG_ID_2].sort());
     const h = await call('tern_health');
     expect(h.data.metaChecks.every((x: any) => x.ok)).toBe(true);
     const link = await call('tern_connect_link', { source: 'youtube' });
     expect(link.isError).toBe(true);
-    expect(link.data.error).toBe('source_not_supported');
+    expect(link.data.error).toBe('source_not_set_up');
+    expect((await call('tern_connect_link', { source: 'google_ads' })).data.error).toBe('source_not_supported');
+    expect((await call('tern_connect_link', { source: 'facebook' })).data.url).toBe(`${base}/app/w/${wsId}/connect/facebook`);
   });
 
   it('refuses another team\'s workspace and lists the real ones', async () => {
@@ -516,7 +526,7 @@ describe('media library and publishing', () => {
     expect(done.data.error).toBe('unrecognized_file');
     const gif = await call('media_create_upload', { filename: 'a.gif', mimeType: 'image/gif', byteSize: 10 });
     expect(gif.data.error).toBe('unsupported_type');
-    const huge = await call('media_create_upload', { filename: 'a.mp4', mimeType: 'video/mp4', byteSize: 301 * 1024 * 1024 });
+    const huge = await call('media_create_upload', { filename: 'a.mp4', mimeType: 'video/mp4', byteSize: 1025 * 1024 * 1024 });
     expect(huge.data.error).toBe('too_large');
   });
 

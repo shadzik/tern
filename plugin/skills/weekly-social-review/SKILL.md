@@ -1,6 +1,6 @@
 ---
 name: weekly-social-review
-description: Weekly social media performance review across the platforms you choose (Instagram, Facebook, LinkedIn, YouTube), measured against your own baseline, ending in a short keep/change/test/stop plan for next week. Use when asked for "the weekly review", "weekly report", "how did my posts do this week", "how did my reels do", or "what's working on social".
+description: Weekly social media performance review across the platforms you choose (Instagram, Facebook, X, LinkedIn, YouTube), measured against your own baseline, ending in a short keep/change/test/stop plan for next week. Use when asked for "the weekly review", "weekly report", "how did my posts do this week", "how did my reels do", or "what's working on social".
 license: MIT
 ---
 
@@ -16,7 +16,7 @@ Before anything else (full rules: "How every skill talks to the user" in `rules.
 - **Scope**: platforms the user named are the scope ("my Instagram" = Instagram only). Nothing named: use "Default platforms" from settings; with none saved, ask once with the connected platforms (`tern_list_connections`) as options plus "All connected", and save the answer. A platform in scope with no posts gets one line; out-of-scope platforms aren't mentioned. A platform in scope that isn't connected: say so every run, in one line with its `tern_connect_link`, in the chat summary and in the dashboard `notes`.
 - **Output**: visual by default (the dashboard below); chat if settings say `output: chat` or the user asks.
 - Read-only on every platform: never call a publish, schedule, delete, reply or hide tool. Organic posts only; ads only if asked.
-- **Accounts**: put each in-scope platform's handle and profile URL in `meta.accounts` (from `meta_page_list`, `linkedin_page_list`, `youtube_list_channels`; Instagram: `https://www.instagram.com/<username>/`), so the names in the header link to the profiles.
+- **Accounts**: put each in-scope platform's handle and profile URL in `meta.accounts` (from `meta_page_list`, `linkedin_page_list`, `youtube_list_channels`, `x_list_accounts`; Instagram: `https://www.instagram.com/<username>/`), so the names in the header link to the profiles.
 - Window: the last 7 days **including today**, unless told otherwise, so the newest posts always show. Posts under 3 days old get an **early read** (status `young`, "Early read") and a final call next week; totals (views on the week's posts) include every post in the window; medians, KPI comparisons and calls use only posts old enough to judge. YouTube Analytics runs about 2 days behind: for the newest Shorts use the lifetime public counts from `youtube_list_recent_videos` and say so.
 - If a `social-data/` folder exists, read the earlier weeks from it. If not, create it (see step 6).
 
@@ -30,6 +30,10 @@ Before anything else (full rules: "How every skill talks to the user" in `rules.
 **Facebook Page**: `meta_page_list` (it also maps each Page to its Instagram account), `meta_page_posts`, then `meta_page_post_insights` (batches of 25; `post_media_view` is Facebook's "views"), and `meta_page_insights` for the page trend. Page-level views can be lower than the sum of post views, so rank posts with post-level numbers.
 
 **LinkedIn Page**: `linkedin_page_posts` and `linkedin_page_insights`. `kpis.followers` is the current total, not the week's gain.
+
+**X**: `x_list_posts` with `since` = the start of the 4-week baseline (X charges per post read: pull once). `impressions` is X's "views". Followers now: `x_list_accounts`.
+
+**Google Business Profile**: `gbp_daily_metrics` for the window and the 4 weeks before it. Its posts carry no numbers.
 
 **YouTube**: `youtube_top_videos` and `youtube_channel_analytics` (dimensions `["video"]`, metrics `views, averageViewPercentage, subscribersGained, shares`, sort `-views`, rowLimit 200) for the window; `youtube_traffic_sources` if views moved a lot.
 

@@ -15,6 +15,7 @@ Instagram: <account name as shown in Tern>
 Facebook Page: <page name>
 LinkedIn: <personal profile / Company Page name / both>
 YouTube: <channel name>
+X: <@handle>
 Google Business Profile: <location name>
 Website (Search Console / GA4): <domain>
 

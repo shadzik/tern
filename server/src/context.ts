@@ -8,6 +8,7 @@ import { MediaStore } from './media/store.js';
 import { GraphClient, MetaApiError } from './meta/graph.js';
 import { ProductTypeCache } from './meta/instagram.js';
 import { MetaOAuth } from './meta/oauth.js';
+import type { NetworkId } from './networks/types.js';
 import { getConnection, markConnectionStatus, type IgAccount } from './repo.js';
 
 export interface AppContext {
@@ -15,6 +16,8 @@ export interface AppContext {
   db: Db;
   keys: Keyring;
   log: Logger;
+  /** Used for every call to a network, so tests can answer in its place. */
+  fetch: typeof fetch;
   graph: GraphClient;
   metaOAuth: MetaOAuth;
   media: MediaStore;
@@ -42,6 +45,7 @@ export function createContext(
     db,
     keys,
     log,
+    fetch: opts.fetchImpl ?? fetch,
     graph,
     metaOAuth: new MetaOAuth(cfg, graph),
     media: new MediaStore(cfg, db, keys, log, opts.downloadImpl),
@@ -55,6 +59,7 @@ export class ConnectionError extends Error {
     message: string,
     /** The workspace the account belongs to, which need not be the one chosen at sign-in. */
     readonly workspaceId: string,
+    readonly network: NetworkId = 'meta_ig',
   ) {
     super(message);
     this.name = 'ConnectionError';

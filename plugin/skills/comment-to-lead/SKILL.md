@@ -1,6 +1,6 @@
 ---
 name: comment-to-lead
-description: Read the comments on your recent Instagram posts through Tern (Facebook and LinkedIn through their own connectors, if present), sort them (keyword requests, questions, support, spam), draft public replies, send approved replies through Tern when your connection has reply tools, and write a DM flow (keyword triggers, first DM, replies once they answer) ready to load into an official Meta-approved DM tool such as ManyChat, since Tern doesn't send DMs. Use when asked "check my comments", "reply to the comments", "who commented the keyword", "draft the DMs", "set up a comment-to-DM flow", or every day a "comment X and I'll send it" post is live.
+description: Read the comments on your recent Instagram, Facebook, YouTube, X and LinkedIn posts through Tern, sort them (keyword requests, questions, support, spam), draft public replies, send approved replies through Tern when your connection has reply tools, and write a DM flow (keyword triggers, first DM, replies once they answer) ready to load into an official Meta-approved DM tool such as ManyChat, since Tern doesn't send DMs. Use when asked "check my comments", "reply to the comments", "who commented the keyword", "draft the DMs", "set up a comment-to-DM flow", or every day a "comment X and I'll send it" post is live.
 license: MIT
 ---
 
@@ -15,7 +15,7 @@ Nothing runs unattended. Reading comments needs no approval; every reply or hide
 Follow the settings, scope and capability rules in `rules.md` (in this skill's folder) ("How every skill talks to the user"). In short:
 - Read `brand/settings.md` (or the assistant's memory) for workspace, accounts, comment sources and output mode. Ask only what's missing, in one bundled multiple-choice question, and save the answers.
 - Read comments only on the platforms the user named, else the defaults in settings.
-- **Capability check**: if this session has reply tools (`meta_ig_reply_comment`, `meta_page_reply_comment`, `linkedin_page_reply_comment`), approved replies are sent through Tern (official API). If not, this skill drafts only and the owner pastes the replies.
+- **Capability check**: if this session has reply tools (`meta_ig_reply_comment`, `meta_page_reply_comment`, `youtube_reply_comment`, `x_reply_post`, `linkedin_page_reply_comment`), approved replies are sent through Tern (official API). If not, this skill drafts only and the owner pastes the replies.
 - Output is visual by default (artifact / HTML file / canvas) unless settings or the user say chat.
 
 Skill questions: the comment keyword (if any), what the keyword gets them (a link, a guide, a booking page), and the facts you may use to answer questions (offer, price if public, hours, link). Answer only from those facts (`brand/offer.md`, `brand/facts.md`).
@@ -25,8 +25,11 @@ Skill questions: the comment keyword (if any), what the keyword gets them (a lin
 For each post from the last 7 days, plus any older keyword post that's still live (Instagram and Facebook allow the one private reply only within 7 days of the comment, so older comments get a public reply only):
 - Instagram: `meta_ig_list_media`, then `meta_ig_list_comments` per post.
 - Facebook: `meta_page_posts`, then `meta_page_list_comments`.
-- LinkedIn: `linkedin_page_posts`, then `linkedin_page_list_comments`. This can return `ok: false` with `linkedin_api_403` (the connection lacks comment permission): say so, and ask the owner to reconnect LinkedIn Pages in that connector or paste the comments.
-- TikTok, X, YouTube and personal LinkedIn profile comments aren't listed through Tern: say so and ask the owner to check those apps.
+- LinkedIn: `linkedin_page_posts`, then `linkedin_page_list_comments`. This can return `ok: false` with `linkedin_api_403` (the connection lacks comment permission): say so, and ask the owner to reconnect LinkedIn Pages in Tern or paste the comments.
+  When a comment's `replies` is `null`, LinkedIn didn't say whether anyone answered: call the tool again with the comment's id as `postId` before drafting a reply.
+- YouTube: `youtube_list_comments` (the whole channel, or one `videoId`).
+- X: `x_list_mentions`. X lets an app reply only to posts whose author mentioned or quoted the account; hand over the text for all others.
+- Tern can't read TikTok or comments on a personal LinkedIn profile: say so and ask the owner to check those apps.
 
 Skip comments the account already replied to. Read the oldest unanswered first: a question that waited two days goes to the top.
 
@@ -37,7 +40,7 @@ Skip comments the account already replied to. Read the oldest unanswered first: 
 | Keyword | The keyword or a near miss ("guide pls", "GIUDE") | Public reply + DM draft |
 | Question | A real question about the business or the post | Answer from the facts only; if they don't cover it, it goes to the owner |
 | Customer / support | "My order...", billing, a complaint | Public: "Sending you a message." (only if the owner will message them today). The owner handles it privately |
-| Hostile, spam, competitor | Insults, scams, someone selling | No reply. Hide (`meta_ig_set_comment_hidden` / `meta_page_set_comment_hidden`) only if the owner says so |
+| Hostile, spam, competitor | Insults, scams, someone selling | No reply. Hide (`meta_ig_set_comment_hidden` / `meta_page_set_comment_hidden` / `youtube_set_comment_hidden` / `x_set_reply_hidden`) only if the owner says so |
 | Other | Praise, emoji, tagged friends | A short thanks, or nothing |
 
 A comment that fits no bucket goes to the owner. Never guess.
@@ -80,7 +83,7 @@ A reply that needs a claim not in the facts goes to the owner.
 
 One table (visual by default): comment (first 60 characters) | platform | bucket | public reply | DM draft. Ask once: "Send these replies?"
 
-- **Reply tools available**: send only the approved rows, exactly as approved: Instagram `meta_ig_reply_comment`, Facebook `meta_page_reply_comment`, LinkedIn `linkedin_page_reply_comment`. If a call fails, report it; don't retry in a loop.
+- **Reply tools available**: send only the approved rows, exactly as approved: Instagram `meta_ig_reply_comment`, Facebook `meta_page_reply_comment`, YouTube `youtube_reply_comment`, X `x_reply_post`, LinkedIn `linkedin_page_reply_comment`. If a call fails, report it; don't retry in a loop.
 - **No reply tools**: hand over the approved replies as a list to paste, one per comment, with a link to each post.
 
 DM drafts always go to the owner (or into step 6). End with: comments read, keyword requests, questions sent to the owner, replies sent (or handed over).

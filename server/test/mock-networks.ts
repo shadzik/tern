@@ -1,0 +1,400 @@
+/**
+ * Stand-ins for Facebook Pages, X, Google and LinkedIn. They accept only what each network documents (addresses, headers,
+ * field names, page sizes, tokens) and answer everything else the way a refusal looks there, so a wrong request fails a test.
+ */
+import crypto from 'node:crypto';
+import { json, type Handler, type NetHandler } from './support.js';
+
+/** Everything that connects all networks. */
+export const ENV = {
+  X_CLIENT_ID: 'x-id',
+  X_CLIENT_SECRET: 'x-secret',
+  GOOGLE_CLIENT_ID: 'g-id',
+  GOOGLE_CLIENT_SECRET: 'g-secret',
+  GOOGLE_BUSINESS_PROFILE: 'true',
+  LINKEDIN_CLIENT_ID: 'li-id',
+  LINKEDIN_CLIENT_SECRET: 'li-secret',
+  LINKEDIN_PAGES_CLIENT_ID: 'lip-id',
+  LINKEDIN_PAGES_CLIENT_SECRET: 'lip-secret',
+};
+
+export interface Call {
+  method: string;
+  url: URL;
+  /** "host/path" without the query. */
+  at: string;
+  headers: Headers;
+  query: Record<string, string>;
+  json: any;
+  form: Record<string, string>;
+  multipart: FormData | undefined;
+  bytes: Uint8Array | undefined;
+}
+
+const GOOGLE_YT = ['youtube.readonly', 'youtube.upload', 'youtube.force-ssl', 'yt-analytics.readonly'].map((s) => `https://www.googleapis.com/auth/${s}`);
+const only = (o: Record<string, unknown>, allowed: string[]) => Object.keys(o).filter((k) => !allowed.includes(k));
+
+/** Which developer app a token call comes from, and what its tokens are allowed to do. */
+type App = 'x' | 'google' | 'linkedin' | 'linkedin_pages';
+
+export function fakeNetworks() {
+  const state = {
+    calls: [] as Call[],
+    /** Answers first. Return undefined to leave a call to the stand-in. */
+    override: undefined as ((c: Call) => Response | undefined | Promise<Response | undefined>) | undefined,
+    metaOverride: undefined as Handler | undefined,
+    /** What a login grants; tests take scopes away here. */
+    scopes: { x: 'tweet.read tweet.write tweet.moderate.write users.read media offline.access', google: [...GOOGLE_YT, 'https://www.googleapis.com/auth/business.manage'].join(' '), linkedin: 'openid,profile,w_member_social', linkedin_pages: 'r_organization_social,w_organization_social,rw_organization_admin,r_organization_social_feed,w_organization_social_feed' } as Record<App, string>,
+    access: { x: '', google: '', linkedin: '', linkedin_pages: '' } as Record<App, string>,
+    refresh: { x: '', google: '', linkedin: '', linkedin_pages: '' } as Record<App, string>,
+    /** The PKCE challenge from X's login page. */
+    challenge: '',
+    media: new Map<string, { kind: string; bytes: Uint8Array[]; alt?: string; owner?: string }>(),
+    posts: [] as Array<{ network: string; body: any }>,
+    thumbnails: [] as string[],
+    xVideo: ['succeeded'] as string[],
+    linkedInStatus: ['PROCESSING', 'AVAILABLE'],
+    localPost: ['PROCESSING', 'LIVE'],
+    pagePost: undefined as Record<string, string> | undefined,
+    reel: { video_status: 'ready', uploading_phase: { status: 'complete' }, processing_phase: { status: 'complete' }, publishing_phase: { status: 'complete' } } as any,
+  };
+  let n = 0;
+  const token = (app: App, withRefresh: boolean, extra = {}) => {
+    n++;
+    state.access[app] = `at-${app}-${n}`;
+    if (withRefresh) state.refresh[app] = `rt-${app}-${n}`;
+    return json({ access_token: state.access[app], token_type: 'bearer', scope: state.scopes[app], ...(withRefresh ? { refresh_token: state.refresh[app] } : {}), ...extra });
+  };
+  const google = (status: number, reason: string, message: string) => json({ error: { code: status, message, status: reason.toUpperCase(), errors: [{ reason, message }] } }, status);
+
+  const tokens = (c: Call): Response | undefined => {
+    const { grant_type: grant, code, redirect_uri: back = '', refresh_token: used } = c.form;
+    if (c.at === 'api.x.com/2/oauth2/token') {
+      if (c.headers.get('authorization') !== `Basic ${Buffer.from('x-id:x-secret').toString('base64')}`) return json({ error: 'unauthorized_client', error_description: 'Missing valid authorization header' }, 401);
+      if (grant === 'authorization_code') {
+        const proof = crypto.createHash('sha256').update(c.form['code_verifier'] ?? '').digest('base64url');
+        if (code !== 'good' || !back.endsWith('/connect/x/callback') || proof !== state.challenge) return json({ error: 'invalid_request', error_description: 'Value passed for the authorization code was invalid.' }, 400);
+        return token('x', true, { expires_in: 7200 });
+      }
+      // Each refresh token works once.
+      if (grant !== 'refresh_token' || used !== state.refresh.x) return json({ error: 'invalid_request', error_description: 'Value passed for the token was invalid.' }, 400);
+      return token('x', true, { expires_in: 7200 });
+    }
+    if (c.at === 'oauth2.googleapis.com/token') {
+      if (c.form['client_id'] !== 'g-id' || c.form['client_secret'] !== 'g-secret') return json({ error: 'invalid_client', error_description: 'Unauthorized' }, 401);
+      if (grant === 'authorization_code') return code === 'good' && back.endsWith('/connect/google/callback') ? token('google', true, { expires_in: 3599 }) : json({ error: 'invalid_grant', error_description: 'Bad Request' }, 400);
+      return used === state.refresh.google ? token('google', false, { expires_in: 3599 }) : json({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }, 400);
+    }
+    if (c.at === 'www.linkedin.com/oauth/v2/accessToken') {
+      const app = c.form['client_id'] === 'li-id' && c.form['client_secret'] === 'li-secret' ? 'linkedin' : c.form['client_id'] === 'lip-id' && c.form['client_secret'] === 'lip-secret' ? 'linkedin_pages' : undefined;
+      if (!app) return json({ error: 'invalid_client', error_description: 'Client authentication failed' }, 401);
+      if (code !== 'good' || !back.endsWith('/connect/linkedin/callback')) return json({ error: 'invalid_request', error_description: 'Unable to retrieve access token' }, 400);
+      return token(app, false, { expires_in: 5_184_000 });
+    }
+    return undefined;
+  };
+
+  const x = (c: Call): Response | undefined => {
+    if (c.headers.get('authorization') !== `Bearer ${state.access.x}`) return json({ title: 'Unauthorized', type: 'about:blank', status: 401, detail: 'Unauthorized' }, 401);
+    const path = c.url.pathname;
+    const invalid = (message: string) => json({ errors: [{ message }], title: 'Invalid Request', detail: 'One or more parameters to your request was invalid.' }, 400);
+    const user = { id: '900', name: 'Coach', username: 'coach', subscription_type: 'None', public_metrics: { followers_count: 12, following_count: 3, tweet_count: 44 } };
+    const post = (id: string, extra = {}) => ({ id, text: `post ${id}`, author_id: '901', created_at: '2026-12-20T10:00:00.000Z', conversation_id: '500', public_metrics: { like_count: 2, impression_count: 90, reply_count: 1, retweet_count: 4, quote_count: 0, bookmark_count: 0 }, ...extra });
+    if (path === '/2/users/me') return json({ data: user });
+    if (['/2/users/900/tweets', '/2/users/900/mentions', '/2/tweets/search/recent'].includes(path)) {
+      const search = path.endsWith('recent');
+      const allowed = ['post.fields', 'max_results', 'pagination_token', 'start_time', 'end_time', 'expansions', 'user.fields', ...(search ? ['query'] : path.endsWith('/tweets') ? ['exclude'] : [])];
+      const wrong = only(c.query, allowed);
+      if (wrong.length > 0) return invalid(`The query parameter [${wrong[0]}] is not one of [${allowed.join(',')}]`);
+      const size = Number(c.query['max_results']);
+      if (size < (search ? 10 : 5) || size > 100) return invalid('max_results');
+      const more = !c.query['pagination_token'];
+      const ids = more ? ['501', '502', '503', '504', '505'] : ['506'];
+      return json({
+        data: ids.map((id) => post(id, id === '502' ? { note_post: { text: 'the whole long post' } } : c.query['post.fields']!.includes('non_public') ? { non_public_metrics: { url_link_clicks: 7, user_profile_clicks: 1 } } : {})),
+        includes: c.query['expansions'] ? { users: [{ id: '901', name: 'Ada', username: 'ada' }] } : undefined,
+        meta: { ...(more ? { next_token: 'n2' } : {}) },
+      });
+    }
+    if (path === '/2/media/upload' && c.method === 'GET') {
+      const next = state.xVideo.length > 1 ? state.xVideo.shift()! : state.xVideo[0]!;
+      return json({ data: { id: c.query['media_id'], processing_info: { state: next, ...(next === 'failed' ? { error: { message: 'unsupported codec' } } : {}) } } });
+    }
+    if (path === '/2/media/upload') {
+      const file = c.multipart?.get('media');
+      if (!(file instanceof Blob) || c.multipart?.get('media_category') !== 'tweet_image' || file.size > 5 * 1024 * 1024) return invalid('media');
+      state.media.set(`m${++n}`, { kind: file.type, bytes: [] });
+      return json({ data: { id: `m${n}` } });
+    }
+    if (path === '/2/media/upload/initialize') {
+      if (only(c.json, ['media_type', 'total_bytes', 'media_category']).length > 0 || c.json.media_category !== 'tweet_video') return invalid('initialize');
+      state.media.set(`m${++n}`, { kind: c.json.media_type, bytes: [] });
+      return json({ data: { id: `m${n}` } });
+    }
+    const chunk = /^\/2\/media\/upload\/(m\d+)\/(append|finalize)$/.exec(path);
+    if (chunk) {
+      const m = state.media.get(chunk[1]!)!;
+      if (chunk[2] === 'finalize') return json({ data: { id: chunk[1], processing_info: { state: 'pending', check_after_secs: 1 } } });
+      const file = c.multipart?.get('media') as Blob;
+      if (Number(c.multipart?.get('segment_index')) !== m.bytes.length || file.size > 8 * 1024 * 1024) return invalid('segment');
+      return file.arrayBuffer().then((b) => (m.bytes.push(new Uint8Array(b)), json({ data: {} }))) as unknown as Response;
+    }
+    if (path === '/2/media/metadata') {
+      const m = state.media.get(c.json.id);
+      if (!m || typeof c.json.metadata?.alt_text?.text !== 'string') return invalid('metadata');
+      m.alt = c.json.metadata.alt_text.text;
+      return json({ data: { id: c.json.id } });
+    }
+    if (path === '/2/tweets' && c.method === 'POST') {
+      if (only(c.json, ['text', 'media', 'reply', 'made_with_ai']).length > 0) return invalid('unknown field');
+      if (c.json.reply?.in_reply_to_tweet_id === '999') return json({ title: 'Forbidden', detail: 'You are not permitted to reply to this post.', status: 403 }, 403);
+      state.posts.push({ network: 'x', body: c.json });
+      return json({ data: { id: '777', text: c.json.text } }, 201);
+    }
+    if (/^\/2\/tweets\/\d+\/hidden$/.test(path) && c.method === 'PUT') return json({ data: { hidden: c.json.hidden } });
+    return undefined;
+  };
+
+  const youtube = (c: Call): Response | undefined => {
+    if (c.headers.get('authorization') !== `Bearer ${state.access.google}`) return google(401, 'authError', 'Invalid Credentials');
+    const path = c.url.pathname;
+    const q = c.query;
+    const part = (allowed: string[]) => (q['part'] ?? '').split(',').every((p) => allowed.includes(p));
+    const bad = (why: string) => google(400, 'badRequest', why);
+    const video = { snippet: { title: 'Serve <em>', publishedAt: '2026-12-01T10:00:00Z' }, statistics: { viewCount: '1200', likeCount: '30' }, contentDetails: { duration: 'PT1M5S' }, status: { privacyStatus: 'public', uploadStatus: 'processed' }, processingDetails: { processingStatus: 'succeeded' } };
+    if (path === '/youtube/v3/channels') {
+      if (q['mine'] !== 'true' || !part(['snippet', 'statistics', 'contentDetails'])) return bad('channels');
+      return json({ items: [{ id: 'UCcoach', snippet: { title: 'Coach TV', customUrl: '@coachtv' }, statistics: { viewCount: '5000', subscriberCount: '321', hiddenSubscriberCount: false, videoCount: '9' }, contentDetails: { relatedPlaylists: { uploads: 'UUcoach' } } }] });
+    }
+    if (path === '/youtube/v3/playlistItems') return q['playlistId'] === 'UUcoach' && part(['contentDetails']) ? json({ items: [{ contentDetails: { videoId: 'vid-1' } }, { contentDetails: { videoId: 'vid-gone' } }] }) : bad('playlistItems');
+    if (path === '/youtube/v3/videos') return q['id'] && part(['snippet', 'statistics', 'contentDetails', 'status', 'processingDetails']) ? json({ items: q['id'].split(',').filter((id) => id !== 'vid-gone').map((id) => ({ id, ...video })) }) : bad('videos');
+    if (path === '/v2/reports') {
+      if (q['ids'] !== 'channel==MINE' || !/^\d{4}-\d\d-\d\d$/.test(q['startDate']!) || only(q, ['ids', 'startDate', 'endDate', 'metrics', 'dimensions', 'filters', 'sort', 'maxResults']).length > 0) return bad('report');
+      if (q['dimensions'] === 'video' && (!q['sort'] || !(Number(q['maxResults']) <= 200))) return bad('The query is not supported.');
+      const heads = [...(q['dimensions'] ?? '').split(',').filter(Boolean), ...q['metrics']!.split(',')];
+      return json({ columnHeaders: heads.map((name) => ({ name })), rows: [heads.map((h, i) => (h === 'video' ? 'vid-1' : h === 'day' ? '2026-12-01' : i))] });
+    }
+    if (path === '/youtube/v3/commentThreads') {
+      const filters = ['videoId', 'allThreadsRelatedToChannelId', 'id'].filter((f) => q[f]);
+      if (filters.length !== 1 || !part(['snippet', 'replies']) || Number(q['maxResults']) > 100) return bad('commentThreads');
+      const comment = (id: string, who: string) => ({ id, snippet: { textOriginal: `text ${id}`, authorDisplayName: who, authorChannelId: { value: who }, publishedAt: '2026-12-02T10:00:00Z', likeCount: 1 } });
+      return json({ items: [{ snippet: { videoId: 'vid-1', totalReplyCount: 3, canReply: true, topLevelComment: comment('Ugx1', 'UCfan') }, replies: { comments: [comment('Ugx1.r1', 'UCcoach')] } }] });
+    }
+    if (path === '/youtube/v3/comments' && c.method === 'POST') return c.json?.snippet?.parentId === 'Ugx1' && c.json.snippet.textOriginal && q['part'] === 'snippet' ? json({ id: 'Ugx1.new' }) : bad('comments');
+    if (path === '/youtube/v3/comments/setModerationStatus') return q['id'] && ['heldForReview', 'published'].includes(q['moderationStatus']!) ? new Response(null, { status: 204 }) : bad('moderation');
+    if (path === '/upload/youtube/v3/thumbnails/set') {
+      if (q['videoId'] !== 'new-video' || !['image/jpeg', 'image/png'].includes(c.headers.get('content-type')!) || !c.bytes?.length) return bad('thumbnail');
+      state.thumbnails.push(q['videoId']);
+      return json({ items: [{}] });
+    }
+    return undefined;
+  };
+
+  const business = (c: Call): Response | undefined => {
+    if (c.headers.get('authorization') !== `Bearer ${state.access.google}`) return google(401, 'authError', 'Invalid Credentials');
+    const q = c.query;
+    const post = (s: string, body: any = {}) => ({ name: 'accounts/11/locations/22/localPosts/33', state: s, searchUrl: s === 'LIVE' ? 'https://local.google.com/place?p=33' : undefined, ...body });
+    const bad = (why: string) => google(400, 'INVALID_ARGUMENT', why);
+    switch (`${c.method} ${c.at}`) {
+      case 'GET mybusinessaccountmanagement.googleapis.com/v1/accounts':
+        return Number(q['pageSize'] ?? 20) <= 20 ? json({ accounts: [{ name: 'accounts/10', accountName: 'Our group', type: 'LOCATION_GROUP' }, { name: 'accounts/11', accountName: 'Eva Example', type: 'PERSONAL' }] }) : bad('pageSize');
+      case 'GET mybusinessbusinessinformation.googleapis.com/v1/accounts/10/locations':
+        return json({});
+      case 'GET mybusinessbusinessinformation.googleapis.com/v1/accounts/11/locations':
+        return q['readMask'] ? json({ locations: [{ name: 'locations/22', title: 'Tennis Hall', languageCode: 'de', storefrontAddress: { addressLines: ['Court Street 1'], locality: 'Linz' }, metadata: { mapsUri: 'https://maps.google.com/?cid=22', hasVoiceOfMerchant: true } }] }) : bad('readMask');
+      case 'GET businessprofileperformance.googleapis.com/v1/locations/22:fetchMultiDailyMetricsTimeSeries': {
+        const metrics = c.url.searchParams.getAll('dailyMetrics');
+        if (metrics.length !== 7 || q['dailyRange.start_date.month'] !== '12' || !q['dailyRange.end_date.day']) return bad('dailyRange');
+        const values = [{ date: { year: 2026, month: 12, day: 1 }, value: '5' }, { date: { year: 2026, month: 12, day: 2 } }];
+        return json({ multiDailyMetricTimeSeries: [{ dailyMetricTimeSeries: metrics.map((dailyMetric) => ({ dailyMetric, timeSeries: { datedValues: values } })) }] });
+      }
+      case 'GET businessprofileperformance.googleapis.com/v1/locations/22/searchkeywords/impressions/monthly':
+        return q['monthlyRange.start_month.year'] && q['monthlyRange.end_month.month'] ? json({ searchKeywordsCounts: [{ searchKeyword: 'tennis linz', insightsValue: { value: '40' } }, { searchKeyword: 'padel', insightsValue: { threshold: '15' } }] }) : bad('monthlyRange');
+      case 'GET mybusiness.googleapis.com/v4/accounts/11/locations/22/reviews':
+        return Number(q['pageSize']) <= 50 ? json({ averageRating: 4.5, totalReviewCount: 2, reviews: [{ reviewId: 'rev-1', starRating: 'FIVE', comment: 'Great', reviewer: { displayName: 'Jo' }, createTime: '2026-12-01T10:00:00Z' }, { reviewId: 'rev-2', starRating: 'FOUR' }] }) : bad('pageSize');
+      case 'PUT mybusiness.googleapis.com/v4/accounts/11/locations/22/reviews/rev-1/reply':
+        return c.json?.comment ? json({ comment: c.json.comment, reviewReplyState: 'PENDING', updateTime: '2026-12-23T10:00:00Z' }) : bad('comment');
+      case 'GET mybusiness.googleapis.com/v4/accounts/11/locations/22/localPosts':
+        return json({ localPosts: [post('LIVE', { summary: 'Open day', topicType: 'STANDARD' })] });
+      case 'POST mybusiness.googleapis.com/v4/accounts/11/locations/22/localPosts': {
+        const b = c.json;
+        if (!['STANDARD', 'EVENT', 'OFFER'].includes(b.topicType) || (b.topicType === 'STANDARD') !== !b.event || (b.callToAction?.actionType === 'CALL' && b.callToAction.url)) return bad('post');
+        state.posts.push({ network: 'gbp', body: b });
+        return json(post(state.localPost.shift()!, b));
+      }
+      case 'GET mybusiness.googleapis.com/v4/accounts/11/locations/22/localPosts/33':
+        return json(post(state.localPost.length > 1 ? state.localPost.shift()! : state.localPost[0]!));
+    }
+    return undefined;
+  };
+
+  const linkedIn = (c: Call): Response | undefined => {
+    const app = c.headers.get('authorization') === `Bearer ${state.access.linkedin}` ? 'linkedin' : c.headers.get('authorization') === `Bearer ${state.access.linkedin_pages}` ? 'linkedin_pages' : undefined;
+    const says = (status: number, code: string, message: string) => json({ status, code, message }, status);
+    const path = decodeURIComponent(c.url.pathname);
+    if (path.startsWith('/dms-uploads/')) {
+      const [, , kind, id, part] = path.split('/');
+      // Photos need the token, parts of a video must come without it.
+      if ((kind === 'image') !== Boolean(app)) return says(401, 'UNAUTHORIZED', 'token');
+      state.media.get(id!)!.bytes[Number(part)] = c.bytes!;
+      return new Response(null, { status: kind === 'image' ? 201 : 200, headers: { etag: `"tag-${part}"` } });
+    }
+    if (!app) return says(401, 'INVALID_ACCESS_TOKEN', 'Invalid access token');
+    if (path === '/v2/userinfo') return json({ sub: 'pErSon', name: 'Eva Example' });
+    if (c.headers.get('linkedin-version') !== '202611' || c.headers.get('x-restli-protocol-version') !== '2.0.0') return says(400, 'VERSION_MISSING', 'A version must be present.');
+    const me = app === 'linkedin' ? 'urn:li:person:pErSon' : 'urn:li:organization:55';
+    // Names inside ids have to be encoded, the brackets around them must not be.
+    const search = c.url.search;
+    if (/[?&](?:author|organization|organizationalEntity)=urn:/.test(search) || (c.query['timeIntervals'] && !search.includes('timeIntervals=(timeRange:(start:'))) return says(400, 'ILLEGAL_ARGUMENT', 'encoding');
+    const range = /start:(\d+),end:(\d+)/.exec(search);
+    const day = (value: object) => ({ timeRange: { start: Number(range![1]), end: Number(range![1]) + 86_400_000 }, ...value });
+    switch (`${c.method} ${path}`) {
+      case 'GET /rest/organizationAcls':
+        return c.query['q'] === 'roleAssignee' ? json({ elements: [{ role: 'ANALYST', organization: 'urn:li:organization:66', roleAssignee: 'urn:li:person:abc' }, { role: 'ADMINISTRATOR', organization: 'urn:li:organization:55', roleAssignee: 'urn:li:person:abc' }] }) : says(400, 'ILLEGAL_ARGUMENT', 'q');
+      case 'GET /rest/organizations/55':
+        return json({ localizedName: 'Tennis GmbH', vanityName: 'tennis-gmbh' });
+      case 'GET /rest/posts':
+        return c.headers.get('x-restli-method') === 'FINDER' && c.query['author'] === me ? json({ elements: [{ id: 'urn:li:share:1', commentary: 'We \\(Tern\\) {hashtag|\\#|tennis}', publishedAt: 1_764_000_000_000, content: { article: { source: 'https://a.example' } } }] }) : says(403, 'ACCESS_DENIED', 'no');
+      case 'POST /rest/posts': {
+        const b = c.json;
+        const extra = only(b, ['author', 'commentary', 'visibility', 'distribution', 'lifecycleState', 'isReshareDisabledByAuthor', 'content']);
+        if (b.author !== me || extra.length > 0 || (b.content?.multiImage && b.content.multiImage.images.length < 2)) return says(400, 'INVALID_VALUE_FOR_FIELD', 'post');
+        state.posts.push({ network: app, body: b });
+        return new Response(null, { status: 201, headers: { 'x-restli-id': 'urn:li:share:88' } });
+      }
+      case 'GET /rest/organizationalEntityShareStatistics':
+        return json({ elements: [day({ totalShareStatistics: { impressionCount: 100, clickCount: 4, likeCount: 3, commentCount: 2, shareCount: 1, engagement: 0.1, uniqueImpressionsCount: 80 } })] });
+      case 'GET /rest/organizationalEntityFollowerStatistics':
+        return json({ elements: [day({ followerGains: { organicFollowerGain: 6, paidFollowerGain: 0 } })] });
+      case 'GET /rest/organizationPageStatistics':
+        return json({ elements: [day({ totalPageStatistics: { views: { allPageViews: { pageViews: 9 } } } })] });
+      case 'GET /rest/networkSizes/urn:li:organization:55':
+        return c.query['edgeType'] === 'COMPANY_FOLLOWED_BY_MEMBER' ? json({ firstDegreeSize: 1500 }) : says(400, 'ILLEGAL_ARGUMENT', 'edgeType');
+      case 'GET /rest/socialActions/urn:li:share:1/comments':
+        return json({ elements: [{ id: '5', commentUrn: 'urn:li:comment:(urn:li:activity:1,5)', actor: 'urn:li:person:x', message: { text: 'Nice' }, created: { time: 1_764_000_100_000 }, likesSummary: { totalLikes: 1 }, commentsSummary: { aggregatedTotalComments: 1 } }] });
+      case 'GET /rest/socialActions/urn:li:comment:(urn:li:activity:1,5)/comments':
+        return json({ elements: [{ id: '6', commentUrn: 'urn:li:comment:(urn:li:activity:1,6)', actor: me, message: { text: 'Thanks' } }] });
+      case 'POST /rest/socialActions/urn:li:comment:(urn:li:activity:1,5)/comments':
+        return c.json.actor === me && c.json.object === 'urn:li:activity:1' && c.json.parentComment && c.json.message.text ? json({ commentUrn: 'urn:li:comment:(urn:li:activity:1,7)' }, 201) : says(400, 'INVALID_VALUE_FOR_FIELD', 'comment');
+    }
+    const media = /^\/rest\/(images|videos)(?:\/(urn:li:(?:image|video):\w+))?$/.exec(path);
+    if (media && c.method === 'POST' && c.query['action'] === 'initializeUpload') {
+      const kind = media[1] === 'images' ? 'image' : 'video';
+      const { owner, fileSizeBytes: size } = c.json.initializeUploadRequest;
+      if (owner !== me) return says(403, 'ACCESS_DENIED', 'owner');
+      const id = `${kind}${++n}`;
+      state.media.set(id, { kind, bytes: [], owner });
+      const at = (part: number) => `https://www.linkedin.com/dms-uploads/${kind}/${id}/${part}`;
+      if (kind === 'image') return json({ value: { uploadUrl: at(0), image: `urn:li:image:${id}` } });
+      const PART = 4 * 1024 * 1024;
+      const uploadInstructions = Array.from({ length: Math.ceil(size / PART) }, (_, i) => ({ firstByte: i * PART, lastByte: Math.min(size, (i + 1) * PART) - 1, uploadUrl: at(i) }));
+      return json({ value: { video: `urn:li:video:${id}`, uploadInstructions, uploadToken: 'up' } });
+    }
+    if (path === '/rest/videos' && c.query['action'] === 'finalizeUpload') {
+      const f = c.json.finalizeUploadRequest;
+      const m = state.media.get(f.video.split(':').pop())!;
+      return f.uploadToken === 'up' && f.uploadedPartIds.join() === m.bytes.map((_, i) => `tag-${i}`).join() ? json({}) : says(400, 'INVALID_VALUE_FOR_FIELD', 'parts');
+    }
+    if (media?.[2] && c.method === 'GET') {
+      // The permission for personal profiles can write but not read.
+      if (app === 'linkedin') return says(403, 'ACCESS_DENIED', 'Not enough permissions to access: images.GET');
+      return json({ status: state.linkedInStatus.length > 1 ? state.linkedInStatus.shift() : state.linkedInStatus[0] });
+    }
+    return undefined;
+  };
+
+  /** Facebook's part of the Graph API: install it as `meta.state.override`. */
+  const facebook: Handler = async (c) => {
+    const own = await state.metaOverride?.(c);
+    if (own) return own;
+    const { params: p } = c;
+    const says = (code: number, message: string) => json({ error: { code, message, type: 'OAuthException' } }, 400);
+    if (c.path === 'oauth/access_token') return json({ access_token: p['fb_exchange_token'] ? 'LONG' : 'SHORT', expires_in: 5_184_000 });
+    if (c.path === 'debug_token') return json({ data: { is_valid: true, user_id: '77', scopes: ['pages_show_list', 'pages_read_engagement', 'pages_read_user_content', 'pages_manage_posts', 'pages_manage_engagement', 'read_insights', 'business_management'] } });
+    if (c.path === 'me') return json({ id: '77', name: 'Eva Example' });
+    if (c.path === 'me/accounts') return json({ data: [{ id: '700', name: 'Tennis Page', access_token: 'PAGE', username: 'tennispage', link: 'https://www.facebook.com/tennispage', followers_count: 250 }, { id: '701', name: 'No rights here' }] });
+    if (!/^70\d/.test(c.path)) return undefined;
+    if (p['access_token'] !== 'PAGE') return says(190, 'Error validating access token');
+    if (c.method === 'POST') {
+      switch (c.path) {
+        case '700/photos':
+          if (!/^https?:\/\/.+\/m\/med_/.test(p['url'] ?? '') || only(p, ['url', 'caption', 'published', 'alt_text_custom', 'access_token', 'appsecret_proof']).length > 0) return says(100, 'photo');
+          if (p['published'] === 'true') state.pagePost = p;
+          return json(p['published'] === 'true' ? { id: '70801', post_id: '700_801' } : { id: `7080${++n}` });
+        case '700/feed':
+          if (!p['message'] && !p['link'] && !p['attached_media[0]']) return says(100, 'empty');
+          state.pagePost = p;
+          return json({ id: '700_802' });
+        case '700/video_reels':
+          if (p['upload_phase'] === 'start') return json({ video_id: '70900', upload_url: 'https://rupload.facebook.com/video-upload/70900' });
+          if (p['upload_phase'] !== 'finish' || p['video_id'] !== '70900' || p['video_state'] !== 'PUBLISHED') return says(100, 'finish');
+          state.pagePost = p;
+          return json({ success: true });
+        case '700/videos':
+          state.pagePost = p;
+          return p['file_url'] ? json({ id: '70901' }) : says(389, 'file_url');
+        case '70900/thumbnails':
+        case '70901/thumbnails':
+          state.thumbnails.push(c.path);
+          return p['source']?.startsWith('file:image/') && p['is_preferred'] === 'true' ? json({ success: true }) : says(100, 'thumbnail');
+        case '700_801_5/comments':
+          return p['message'] ? json({ id: '700_801_9' }) : says(100, 'message');
+        case '700_801_5':
+          return ['true', 'false'].includes(p['is_hidden']!) ? json({ success: true }) : says(100, 'is_hidden');
+      }
+      return undefined;
+    }
+    if (c.path === '700') return json({ id: '700', name: 'Tennis Page', followers_count: 260, link: 'https://www.facebook.com/tennispage' });
+    if (c.path === '700/published_posts') {
+      return json({ data: [{ id: '700_801', message: 'Hello', created_time: '2026-12-10T10:00:00+0000', permalink_url: 'https://www.facebook.com/700/posts/801', reactions: { summary: { total_count: 5 } }, comments: { summary: { total_count: 2 } } }, { id: '700_700', created_time: '2026-10-10T10:00:00+0000' }] });
+    }
+    if (/^700_\d+\/insights$/.test(c.path)) {
+      if (c.path === '700_999/insights') return says(100, 'Unsupported get request');
+      const metrics = p['metric']!.split(',');
+      if (metrics.length > 1 && metrics.includes('post_clicks')) return says(100, 'The value must be a valid insights metric');
+      return metrics[0] === 'post_clicks' ? says(100, 'The value must be a valid insights metric') : json({ data: metrics.map((name) => ({ name, period: 'lifetime', values: [{ value: 11 }] })) });
+    }
+    if (c.path === '700/insights') {
+      const days: number[] = [];
+      // Facebook marks each day with the moment it ends, at midnight in its own time zone.
+      for (let t = Number(p['since']) + 8 * 3600; t <= Number(p['until']); t += 86_400) days.push(t);
+      return json({ data: p['metric']!.split(',').map((name) => ({ name, period: 'day', values: days.map((t) => ({ value: 2, end_time: new Date(t * 1000).toISOString() })) })) });
+    }
+    if (c.path === '700_801/comments') return json({ data: [{ id: '700_801_5', message: 'When?', created_time: '2026-12-11T10:00:00+0000', is_hidden: false, like_count: 1, comment_count: 2, comments: { data: [{ id: '700_801_6', message: 'Soon', from: { id: '700', name: 'Tennis Page' } }] } }] });
+    if (c.path === '70900' || c.path === '70901') return json(p['fields'] === 'status' ? { status: state.reel } : { permalink_url: '/reel/70900/' });
+    if (/^700_80\d$/.test(c.path)) return json({ permalink_url: `https://www.facebook.com/700/posts/${c.path.slice(4)}` });
+    return undefined;
+  };
+
+  const net: NetHandler = async (url, init) => {
+    const body = init.body;
+    const text = typeof body === 'string' ? body : '';
+    const headers = new Headers(init.headers);
+    const type = headers.get('content-type') ?? '';
+    const call: Call = {
+      method: init.method ?? 'GET',
+      url,
+      at: `${url.hostname}${url.pathname}`,
+      headers,
+      query: Object.fromEntries(url.searchParams),
+      json: type.startsWith('application/json') ? JSON.parse(text) : undefined,
+      form: type.startsWith('application/x-www-form-urlencoded') ? Object.fromEntries(new URLSearchParams(text)) : {},
+      multipart: body instanceof FormData ? body : undefined,
+      bytes: body instanceof Uint8Array ? body : undefined,
+    };
+    state.calls.push(call);
+    if (init.redirect !== 'manual') throw new Error(`redirects are followed at ${call.at}`);
+    const own = (await state.override?.(call)) ?? tokens(call);
+    if (own) return own;
+    const answer =
+      url.hostname === 'api.x.com' ? x(call)
+      : url.hostname === 'www.googleapis.com' || url.hostname === 'youtubeanalytics.googleapis.com' ? youtube(call)
+      : url.hostname.endsWith('.googleapis.com') ? business(call)
+      : url.hostname.endsWith('linkedin.com') ? linkedIn(call)
+      : url.hostname === 'rupload.facebook.com' ? (call.at.endsWith('/video-upload/v27.0/70900') && headers.get('authorization') === 'OAuth PAGE' && headers.get('file_url') ? json({ success: true }) : json({ debug_info: { type: 'ProcessingFailedError', message: 'Request processing failed' } }, 400))
+      : undefined;
+    if (!answer) throw new Error(`unexpected call: ${call.method} ${url}`);
+    return answer;
+  };
+  return { state, net, facebook };
+}

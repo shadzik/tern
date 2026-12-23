@@ -1,8 +1,8 @@
 {
   "name": "tern-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Tern: self-hosted Instagram marketing MCP server (Instagram Graph API via Facebook Login).",
+  "description": "Tern: self-hosted social media marketing MCP server (Instagram, Facebook, X, YouTube, LinkedIn, Google Business Profile).",
   "license": "MIT",
   "type": "module",
   "engines": {

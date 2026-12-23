@@ -1,8 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { SERVER_NAME, SERVER_VERSION } from '../config.js';
-import { noteMetaError, tokenForAccount, type AppContext } from '../context.js';
+import { noteMetaError, tokenForAccount } from '../context.js';
 import { mediaView } from '../media/store.js';
 import {
   accountInsights,
@@ -14,89 +13,69 @@ import {
   replyToComment,
   setCommentHidden,
 } from '../meta/instagram.js';
-import type { PlanExecutor } from '../plans/executor.js';
-import {
-  PlanError,
-  type Plan,
-  type PlanService,
-  planView,
-  resolveAccount,
-  validateStep,
-} from '../plans/service.js';
-import {
-  getRole,
-  getWorkspace,
-  listConnections,
-  listIgAccounts,
-  listMemberships,
-  updateIgProfile,
-  type IgAccount,
-} from '../repo.js';
+import { configuredNetworks } from '../networks/index.js';
+import { accountArg } from '../networks/ops.js';
+import { getChannel, getNetworkConnection, listChannels, listNetworkConnections, loginEndsAt } from '../networks/store.js';
+import { LABELS, NETWORKS, SOURCES, networkOfSource, type NetworkId } from '../networks/types.js';
+import { PlanError, accountOf, isIgStep, planView, resolveAccount, type Plan } from '../plans/service.js';
+import { getWorkspace, listConnections, listIgAccounts, updateIgProfile, type IgAccount } from '../repo.js';
 import { endOfDayInZone, formatInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
-import { ToolError, connectLink, ok, run, type Caller } from './util.js';
+import { registerBusinessTools } from './business.js';
+import { registerFacebookTools } from './facebook.js';
+import { LOCAL_WRITE, READ, WRITE, confirmArg, createKit, dateArg, workspaceIdArg, type ToolDeps } from './kit.js';
+import { registerLinkedInPageTools, registerLinkedInProfileTools } from './linkedin.js';
+import { ToolError, connectLink, ok, type Caller } from './util.js';
+import { registerXTools } from './x.js';
+import { registerYouTubeTools } from './youtube.js';
 
-export interface ToolDeps {
-  ctx: AppContext;
-  plans: PlanService;
-  executor: PlanExecutor;
+export type { ToolDeps } from './kit.js';
+
+/** What every AI app is told about this server, with only the networks it is set up for. */
+export function serverInstructions(networks: NetworkId[]): string {
+  const others = networks.filter((n) => n !== 'meta_ig').map((n) => LABELS[n]);
+  return `Tern connects your Instagram professional accounts (Instagram Graph API via Facebook Login)${others.length > 0 ? ` and your accounts on ${others.join(', ')}` : ''}.
+Start every task with tern_list_workspaces (pick the workspace; pass its id as workspaceId) and tern_list_connections (which networks and accounts are connected). For Instagram, meta_page_list then gives the igAccountId. If several accounts of a network exist, ask the user which one.
+Read tools are safe. Every tool that takes confirm (publishing, replying, hiding) acts publicly: show the user the exact content first and pass confirm: true only after an explicit yes in this conversation.
+Scheduling: channel_submit_plan creates a post that publishes at publishAt after an owner approves it at approveUrl (unless the workspace auto-approves). Only say "scheduled" when the result has scheduled: true. One plan posts to one network; to post on several, submit one plan each, with additional: true from the second on.
+Media: media_create_upload -> PUT the bytes -> media_complete returns a mediaId usable by publish tools and plans of every network. Images are converted to JPEG automatically.
+Never post a second time because a result was unclear: when an error says that the post may be out, ask the user to look at the profile first.
+Numbers: ig_reels_avg_watch_time is milliseconds; reels_skip_rate is a percent. The endDate of Instagram, Facebook and LinkedIn insights is exclusive; that of YouTube and Google Business Profile is included.`;
 }
 
-export const SERVER_INSTRUCTIONS = `Tern connects your Instagram professional accounts (Instagram Graph API via Facebook Login).
-Start every task with tern_list_workspaces (pick the workspace; pass its id as workspaceId) and tern_list_connections, then meta_page_list to choose the Instagram account (igAccountId). If several accounts exist, ask the user which one.
-Read tools are safe. Write tools (meta_ig_reply_comment, meta_ig_set_comment_hidden, meta_ig_publish_*) act publicly: show the user the exact content first and pass confirm: true only after an explicit yes in this conversation.
-Scheduling: channel_submit_plan creates a post that publishes at publishAt after an owner approves it at approveUrl (unless the workspace auto-approves). Only say "scheduled" when the result has scheduled: true.
-Media: media_create_upload -> PUT the bytes -> media_complete returns a mediaId usable by publish tools and plans. Images are converted to JPEG automatically.
-Numbers: ig_reels_avg_watch_time is milliseconds; reels_skip_rate is a percent. Account insight endDate is exclusive.`;
+const CONNECT_NOTES: Partial<Record<NetworkId, string>> = {
+  meta_ig: 'The Instagram account must be a professional (business or creator) account linked to a Facebook Page.',
+  meta_pages: 'Tick every Page that Tern should use, and keep the ones ticked that were chosen before.',
+  youtube: 'Pick the Google account, then the channel, and tick every box.',
+  gbp: 'Pick the Google account that manages the profile.',
+  linkedin_pages: 'The person has to be an administrator of the company Page.',
+};
 
-const workspaceIdArg = z.string().optional().describe('Workspace id from tern_list_workspaces. Defaults to the workspace chosen at sign-in.');
+/** The steps a plan can have, per network. */
+const PLAN_STEPS: Record<NetworkId, string> = {
+  meta_ig:
+    'ig_publish_image (igAccountId, mediaId or imageUrl, caption, altText), ig_publish_carousel (igAccountId, mediaIds or imageUrls 2-20, caption), ig_publish_reel (igAccountId, mediaId, caption, coverMediaId or thumbOffsetMs, shareToFeed)',
+  meta_pages:
+    'page_create_post (pageId, message, link or mediaIds 1-10 photos, altTexts), page_publish_video (pageId, mediaId, description, title, coverMediaId, format "reel" or "video")',
+  x: 'x_create_post (xAccountId, text, mediaIds 1-20 photos or 1 video, altTexts, madeWithAi)',
+  youtube:
+    'youtube_upload_video (channelId, mediaId, title, description, tags, categoryId, privacyStatus, madeForKids (required, ask the user), containsSyntheticMedia, thumbnailMediaId, notifySubscribers)',
+  linkedin_pages:
+    'linkedin_create_post (organizationId, text, link + linkTitle + linkDescription or mediaIds 1-20 photos or 1 video, altTexts, videoTitle)',
+  linkedin_profile: 'linkedin_profile_create_post (profileId, and the same as linkedin_create_post)',
+  gbp: 'gbp_create_local_post (locationId, text, mediaId 1 photo, button {type, url}, event {title, start, end}, offer {couponCode, redeemUrl, terms}, languageCode)',
+};
+
 const igAccountIdArg = z
   .string()
   .regex(/^\d+$/, 'igAccountId is the numeric Instagram account id from meta_page_list')
   .optional()
   .describe('Instagram account id (instagramBusinessAccountId from meta_page_list). Optional when the workspace has exactly one.');
 const numericId = (what: string) => z.string().regex(/^\d+$/, `${what} must be a numeric Instagram id`);
-const confirmArg = z
-  .boolean()
-  .optional()
-  .describe('Must be true. Pass it only after the user approved this exact action in the conversation.');
-const dateArg = (what: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, `${what} must be YYYY-MM-DD`);
-
-const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
-const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
-const LOCAL_WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
 export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller): void {
-  const { ctx, plans, executor } = deps;
-
-  /** The workspaces this connection may use: the one picked at sign-in, or all of the user's if they allowed that. */
-  const workspaces = () =>
-    listMemberships(ctx.db, caller.userId)
-      .filter((w) => caller.allWorkspaces || w.id === caller.workspaceId)
-      .map((w) => ({ id: w.id, name: w.name, role: w.role }));
-
-  const workspaceFor = (requested: string | undefined): string => {
-    const wsId = requested?.trim() || caller.workspaceId;
-    if (!getRole(ctx.db, wsId, caller.userId)) {
-      throw new ToolError('workspace_forbidden', `You are not a member of workspace ${wsId}.`, { workspaces: workspaces() });
-    }
-    if (!caller.allWorkspaces && wsId !== caller.workspaceId) {
-      throw new ToolError(
-        'workspace_not_allowed',
-        `This connection was not given access to workspace ${wsId}. To use it, the user has to connect Tern again and pick it, or allow all their workspaces.`,
-        { workspaces: workspaces() },
-      );
-    }
-    return wsId;
-  };
-
-  /** Publishing directly skips the owner's approval, so it takes an owner, or a workspace that doesn't ask for approval. */
-  const requirePublisher = (wsId: string) => {
-    if (getRole(ctx.db, wsId, caller.userId) === 'owner' || getWorkspace(ctx.db, wsId)?.autoApprove) return;
-    throw new ToolError(
-      'owner_required',
-      'Only a workspace owner can publish directly in this workspace. Use channel_submit_plan instead: the post goes out after an owner approves it.',
-    );
-  };
+  const kit = createKit(server, deps, caller);
+  const { ctx, plans, tool, workspaces, workspaceFor, requireConfirm, publishNow, publishResult } = kit;
+  const configured = configuredNetworks(ctx.cfg);
 
   const accountFor = (wsId: string, igAccountId: string | undefined): IgAccount => {
     try {
@@ -120,23 +99,6 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     }
   };
 
-  const requireConfirm = (confirm: boolean | undefined, what: string) => {
-    if (confirm !== true) {
-      throw new ToolError(
-        'confirmation_required',
-        `${what} is public. Show the user the exact content, get an explicit yes, then call again with confirm: true.`,
-      );
-    }
-  };
-
-  const tool = <S extends z.ZodRawShape>(
-    name: string,
-    config: { title: string; description: string; inputSchema: S; annotations: Record<string, boolean> },
-    fn: (args: z.infer<z.ZodObject<S>>) => Promise<CallToolResult>,
-  ) => {
-    server.registerTool(name, config as any, ((args: any) => run(ctx, name, () => fn(args))) as any);
-  };
-
   // ---------------- Workspace & connections ----------------
 
   tool(
@@ -144,7 +106,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'Health check',
       description:
-        'Checks the Tern server and, unless checkMeta is false, that each connected Instagram account still answers. Read-only.',
+        'Checks the Tern server and, unless checkMeta is false, that each connected Instagram account still answers. For the other networks it shows the status from the last call. Read-only.',
       inputSchema: { workspaceId: workspaceIdArg, checkMeta: z.boolean().optional().describe('Ping Meta for each account (default true).') },
       annotations: READ,
     },
@@ -175,6 +137,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
         workspace: { id: ws.id, name: ws.name, autoApprove: ws.autoApprove },
         instagramAccounts: accounts.length,
         metaChecks: checks,
+        networks: listNetworkConnections(ctx.db, wsId).map((c) => ({ provider: c.network, status: c.status, statusDetail: c.statusDetail })),
         capabilities: { read: true, replies: true, publish: true, scheduling: true, mediaLibrary: true, stories: false, dms: false },
       });
     },
@@ -196,7 +159,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'List connections',
       description:
-        'Shows which platforms are connected in the workspace and their status. Provider "meta_ig" is Instagram; it is the only provider this server supports. Cheap: call every run.',
+        'Shows which networks are connected in the workspace, their status and their accounts. Providers: meta_ig (Instagram), meta_pages (Facebook Pages), x, youtube, linkedin_pages, linkedin_profile, gbp (Google Business Profile). notConnected can be connected with tern_connect_link; notAvailable needs the server admin to add app keys first. loginEndsAt: the login ends then and an owner has to reconnect. Cheap: call every run.',
       inputSchema: { workspaceId: workspaceIdArg },
       annotations: READ,
     },
@@ -204,24 +167,44 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       const wsId = workspaceFor(a.workspaceId);
       const conns = listConnections(ctx.db, wsId);
       const accounts = listIgAccounts(ctx.db, wsId);
-      const connected = conns.some((c) => c.status === 'connected' && accounts.some((x) => x.connectionId === c.id));
-      return ok({
-        workspaceId: wsId,
-        connections: conns.map((c) => ({
-          provider: 'meta_ig',
+      const instagram = conns.map((c) => {
+        const mine = accounts.filter((x) => x.connectionId === c.id);
+        return {
+          provider: 'meta_ig' as NetworkId,
           status: c.status,
           statusDetail: c.statusDetail,
           connectedAs: c.fbUserName,
           connectedAt: new Date(c.createdAt).toISOString(),
           scopes: c.scopes,
-          selectedIds: accounts.filter((x) => x.connectionId === c.id).map((x) => x.igUserId),
-          accounts: accounts
-            .filter((x) => x.connectionId === c.id)
-            .map((x) => ({ igAccountId: x.igUserId, username: x.username, pageId: x.pageId, pageName: x.pageName })),
-        })),
-        notConnected: connected ? [] : ['meta_ig'],
-        supportedSources: ['instagram'],
-        unsupportedPlatforms: ['facebook_pages', 'linkedin', 'youtube', 'ga4', 'search_console', 'business_profile', 'meta_ads'],
+          selectedIds: mine.map((x) => x.igUserId),
+          accounts: mine.map((x) => ({ igAccountId: x.igUserId, username: x.username, pageId: x.pageId, pageName: x.pageName })),
+        };
+      });
+      const channels = listChannels(ctx.db, wsId);
+      const others = listNetworkConnections(ctx.db, wsId).map((c) => {
+        const mine = channels.filter((x) => x.connectionId === c.id);
+        const ends = loginEndsAt(c);
+        return {
+          provider: c.network as NetworkId,
+          status: c.status,
+          statusDetail: c.statusDetail,
+          connectedAs: c.name,
+          connectedAt: new Date(c.createdAt).toISOString(),
+          scopes: c.scopes,
+          selectedIds: mine.map((x) => x.id),
+          accounts: mine.map((x) => ({ [accountArg(c.network)]: x.id, name: x.name, ...(x.handle ? { handle: x.handle } : {}) })),
+          ...(ends ? { loginEndsAt: new Date(ends).toISOString() } : {}),
+        };
+      });
+      const connections = [...instagram, ...others];
+      const works = (n: NetworkId) => connections.some((c) => c.provider === n && c.status === 'connected' && c.selectedIds.length > 0);
+      return ok({
+        workspaceId: wsId,
+        connections,
+        notConnected: configured.filter((n) => !works(n)),
+        notAvailable: NETWORKS.filter((n) => !configured.includes(n)),
+        supportedSources: configured.map((n) => SOURCES[n]),
+        unsupportedPlatforms: ['ga4', 'search_console', 'meta_ads', 'google_ads'],
       });
     },
   );
@@ -231,24 +214,28 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'Get a connect link',
       description:
-        'Returns the web link a workspace owner opens to connect (or reconnect) Instagram through Facebook Login. Only source "instagram" is supported.',
+        'Returns the web link a workspace owner opens to connect (or reconnect) a network. Sources: instagram, facebook, x, youtube, linkedin_pages, linkedin_profile, business_profile, as far as the server is set up for them.',
       inputSchema: {
         workspaceId: workspaceIdArg,
-        source: z.string().optional().describe('Only "instagram" is supported. Omit to list options.'),
+        source: z.string().optional().describe('Default "instagram".'),
       },
       annotations: READ,
     },
     async (a) => {
       const wsId = workspaceFor(a.workspaceId);
-      if (a.source && a.source !== 'instagram') {
-        throw new ToolError('source_not_supported', `"${a.source}" can't be connected on this server; only Instagram is supported.`, {
-          supportedSources: ['instagram'],
-        });
+      const network = networkOfSource(a.source ?? 'instagram');
+      const supportedSources = configured.map((n) => SOURCES[n]);
+      if (!network) {
+        throw new ToolError('source_not_supported', `"${a.source}" can't be connected to Tern.`, { supportedSources });
+      }
+      if (network !== 'meta_ig' && !configured.includes(network)) {
+        throw new ToolError('source_not_set_up', `${LABELS[network]} is not set up on this server: its admin has to add the app keys first.`, { supportedSources });
       }
       return ok({
-        source: 'instagram',
-        url: connectLink(ctx, wsId),
-        note: 'Open while signed in to Tern as a workspace owner. The Instagram account must be a professional (business or creator) account linked to a Facebook Page.',
+        source: SOURCES[network],
+        url: connectLink(ctx, wsId, network),
+        note: `Open while signed in to Tern as a workspace owner.${CONNECT_NOTES[network] ? ` ${CONNECT_NOTES[network]}` : ''}`,
+        supportedSources,
       });
     },
   );
@@ -258,29 +245,40 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
   tool(
     'meta_page_list',
     {
-      title: 'List Instagram accounts',
+      title: 'List Instagram accounts and Facebook Pages',
       description:
-        'Lists the connected Facebook Pages and the Instagram professional account linked to each (instagramBusinessAccountId). Use it to pick igAccountId.',
+        'Lists the Facebook Pages that Tern knows, with the Instagram professional account linked to each (instagramBusinessAccountId; null when Instagram is not connected for it). Use it to pick igAccountId, and pageId for the meta_page_* tools, which need facebookConnected: true.',
       inputSchema: { workspaceId: workspaceIdArg },
       annotations: READ,
     },
     async (a) => {
       const wsId = workspaceFor(a.workspaceId);
       const accounts = listIgAccounts(ctx.db, wsId);
-      if (accounts.length === 0) {
+      const facebook = new Map(listChannels(ctx.db, wsId, 'meta_pages').map((p) => [p.id, p]));
+      if (accounts.length === 0 && facebook.size === 0) {
         throw new ToolError('not_connected', 'No Instagram account is connected to this workspace.', { connectLink: connectLink(ctx, wsId) });
       }
+      const page = (id: string) => {
+        const p = facebook.get(id);
+        return { facebookConnected: p !== undefined, ...(p ? { facebookUrl: p.url, facebookFollowersCount: p.followers } : {}) };
+      };
       return ok({
-        pages: accounts.map((x) => ({
-          pageId: x.pageId,
-          pageName: x.pageName,
-          instagramBusinessAccountId: x.igUserId,
-          instagramUsername: x.username,
-          instagramName: x.name,
-          followersCount: x.followersCount,
-          mediaCount: x.mediaCount,
-          profileUpdatedAt: new Date(x.updatedAt).toISOString(),
-        })),
+        pages: [
+          ...accounts.map((x) => ({
+            pageId: x.pageId,
+            pageName: x.pageName,
+            instagramBusinessAccountId: x.igUserId,
+            instagramUsername: x.username,
+            instagramName: x.name,
+            followersCount: x.followersCount,
+            mediaCount: x.mediaCount,
+            profileUpdatedAt: new Date(x.updatedAt).toISOString(),
+            ...page(x.pageId),
+          })),
+          ...[...facebook.values()]
+            .filter((p) => !accounts.some((x) => x.pageId === p.id))
+            .map((p) => ({ pageId: p.id, pageName: p.name, instagramBusinessAccountId: null, instagramUsername: null, ...page(p.id) })),
+        ],
       });
     },
   );
@@ -507,49 +505,6 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     },
   );
 
-  const publishResult = (plan: Plan): CallToolResult => {
-    const published = plan.results.filter((r) => r.status === 'published');
-    const first = published[0];
-    const payload = {
-      jobId: plan.id,
-      status: plan.status,
-      published: plan.status === 'published',
-      mediaId: first?.mediaId ?? null,
-      permalink: first?.permalink ?? null,
-      results: plan.results,
-      ...(plan.error ? { error: plan.error } : {}),
-    };
-    if (plan.status === 'failed') {
-      return {
-        isError: true,
-        content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'publish_failed', message: plan.error, ...payload }) }],
-      };
-    }
-    return ok(payload);
-  };
-
-  const publishNow = async (wsId: string, raw: { op: string; args: Record<string, unknown> }, summary: string) => {
-    const step = validateStep(ctx, wsId, { id: 'step-1', ...raw }, 0);
-    const plan = plans.createDirect({ workspaceId: wsId, userId: caller.userId, clientId: caller.clientId, step, summary });
-    const runP = executor.run(plan.id);
-    if (!runP) throw new ToolError('internal_error', 'Could not start publishing.');
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<'timeout'>((resolve) => {
-      timer = setTimeout(() => resolve('timeout'), ctx.cfg.publishWaitSeconds * 1000);
-    });
-    const done = await Promise.race([runP, timeout]);
-    if (timer) clearTimeout(timer);
-    if (done === 'timeout') {
-      return ok({
-        jobId: plan.id,
-        status: 'publishing',
-        published: false,
-        message: 'Instagram is still processing the media. Call tern_publish_status with this jobId in a minute; do not publish again.',
-      });
-    }
-    return publishResult(done);
-  };
-
   tool(
     'meta_ig_publish_image',
     {
@@ -567,14 +522,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       },
       annotations: WRITE,
     },
-    async (a) => {
-      const wsId = workspaceFor(a.workspaceId);
-      requirePublisher(wsId);
-      requireConfirm(a.confirm, 'Publishing a post');
-      const args: Record<string, unknown> = { igAccountId: a.igAccountId, mediaId: a.mediaId, imageUrl: a.imageUrl, caption: a.caption, altText: a.altText };
-      for (const k of Object.keys(args)) if (args[k] === undefined) delete args[k];
-      return publishNow(wsId, { op: 'ig_publish_image', args }, 'Image post (published from chat)');
-    },
+    async (a) => publishNow('meta_ig', 'ig_publish_image', a, 'an image post'),
   );
 
   tool(
@@ -593,14 +541,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       },
       annotations: WRITE,
     },
-    async (a) => {
-      const wsId = workspaceFor(a.workspaceId);
-      requirePublisher(wsId);
-      requireConfirm(a.confirm, 'Publishing a carousel');
-      const args: Record<string, unknown> = { igAccountId: a.igAccountId, mediaIds: a.mediaIds, imageUrls: a.imageUrls, caption: a.caption };
-      for (const k of Object.keys(args)) if (args[k] === undefined) delete args[k];
-      return publishNow(wsId, { op: 'ig_publish_carousel', args }, 'Carousel (published from chat)');
-    },
+    async (a) => publishNow('meta_ig', 'ig_publish_carousel', a, 'a carousel'),
   );
 
   tool(
@@ -621,28 +562,14 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       },
       annotations: WRITE,
     },
-    async (a) => {
-      const wsId = workspaceFor(a.workspaceId);
-      requirePublisher(wsId);
-      requireConfirm(a.confirm, 'Publishing a reel');
-      const args: Record<string, unknown> = {
-        igAccountId: a.igAccountId,
-        mediaId: a.mediaId,
-        caption: a.caption,
-        coverMediaId: a.coverMediaId,
-        thumbOffsetMs: a.thumbOffsetMs,
-        shareToFeed: a.shareToFeed,
-      };
-      for (const k of Object.keys(args)) if (args[k] === undefined) delete args[k];
-      return publishNow(wsId, { op: 'ig_publish_reel', args }, 'Reel (published from chat)');
-    },
+    async (a) => publishNow('meta_ig', 'ig_publish_reel', a, 'a reel'),
   );
 
   tool(
     'tern_publish_status',
     {
       title: 'Publish status',
-      description: 'Status of a publish job (jobId from a meta_ig_publish_* call) or a scheduled plan (planId). Returns the permalink once published.',
+      description: 'Status of a publish job (jobId from a tool that publishes right away) or a scheduled plan (planId). Returns the permalink once published.',
       inputSchema: { workspaceId: workspaceIdArg, jobId: z.string().regex(/^plan_[A-Za-z0-9_-]+$/) },
       annotations: READ,
     },
@@ -661,7 +588,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'Start a media upload',
       description:
-        'Reserves a media library slot for your own file and returns where to PUT the bytes. Files up to 32 MB get one uploadUrl; larger files get multipart parts (PUT each exact byte range and keep each ETag). Then call media_complete. Types: image/jpeg, image/png, image/webp (converted to JPEG), video/mp4, video/quicktime. Limits: images 30 MB, videos 300 MB.',
+        'Reserves a media library slot for your own file and returns where to PUT the bytes. Files up to 32 MB get one uploadUrl; larger files get multipart parts (PUT each exact byte range and keep each ETag). Then call media_complete. Types: image/jpeg, image/png, image/webp (converted to JPEG), video/mp4, video/quicktime. Limits: images 30 MB, videos 1 GB. What a network takes can be less: Instagram 300 MB, LinkedIn 500 MB, X 512 MB per video.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         filename: z.string().min(1).max(255),
@@ -690,7 +617,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'Finish a media upload',
       description:
-        'Finishes an upload: checks size and file type, converts images to Instagram-ready JPEG (sRGB, max 1440 px wide, under 8 MB), and returns the ready mediaId. For multipart uploads pass parts [{partNumber, etag}].',
+        'Finishes an upload: checks size and file type, converts images to JPEG that every network takes (sRGB, max 1440 px wide, under 8 MB), and returns the ready mediaId. For multipart uploads pass parts [{partNumber, etag}].',
       inputSchema: {
         workspaceId: workspaceIdArg,
         mediaId: z.string().regex(/^med_[A-Za-z0-9_-]+$/),
@@ -745,12 +672,30 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
 
   // ---------------- Scheduling ----------------
 
+  /** Some logins end after a fixed time. A post planned for later would fail, so say it while there is time to reconnect. */
+  const loginWarning = (plan: Plan): { warning?: string } => {
+    for (const step of plan.steps) {
+      if (isIgStep(step) || plan.provider === 'meta_ig') continue;
+      const channel = getChannel(ctx.db, plan.workspaceId, plan.provider, accountOf(step));
+      const conn = channel && getNetworkConnection(ctx.db, channel.connectionId);
+      const ends = conn && loginEndsAt(conn);
+      if (conn?.status === 'needs_reconnect' || (ends && ends < plan.publishAt)) {
+        const when = conn.status === 'needs_reconnect' ? 'has stopped working' : `ends on ${formatInZone(ends!, plan.timeZone)}, before this post goes out`;
+        return { warning: `The ${LABELS[plan.provider]} login ${when}. An owner has to reconnect it: ${connectLink(ctx, plan.workspaceId, plan.provider)}` };
+      }
+    }
+    return {};
+  };
+
   tool(
     'channel_submit_plan',
     {
       title: 'Schedule a post',
       description:
-        'Schedules Instagram posts for publishAt. provider must be "meta_ig". Each step: {id, op, args} with op ig_publish_image (args: igAccountId, mediaId or imageUrl, caption, altText), ig_publish_carousel (igAccountId, mediaIds or imageUrls 2-20, caption) or ig_publish_reel (igAccountId, mediaId, caption, coverMediaId or thumbOffsetMs, shareToFeed). Images given by URL are copied into the media library now, so the owner approves exactly what goes out. publishAt: ISO 8601 with offset, or local time read in timeZone (IANA). Returns approveUrl: the post publishes only after a workspace owner approves there, unless the workspace auto-approves (then scheduled: true and no approveUrl). Say "scheduled" only when scheduled is true. Pass additional: true for every extra plan; otherwise the new plan REPLACES your previous plan that is still awaiting approval.',
+        `Schedules a post for publishAt. provider is the network, and each step is {id, op, args}. Ops per provider: ${configured
+          .concat(configured.includes('meta_ig') ? [] : ['meta_ig'])
+          .map((n) => `${n}: ${PLAN_STEPS[n]}`)
+          .join('. ')}. The account id can be left out when the workspace has only one. Instagram images given by URL are copied into the media library now, so the owner approves exactly what goes out. publishAt: ISO 8601 with offset, or local time read in timeZone (IANA). Returns approveUrl: the post publishes only after a workspace owner approves there, unless the workspace auto-approves (then scheduled: true and no approveUrl). Say "scheduled" only when scheduled is true. Pass on a warning in the result to the user. Pass additional: true for every extra plan, also for the same post on another network; otherwise the new plan REPLACES your previous plan that is still awaiting approval.`,
       inputSchema: {
         workspaceId: workspaceIdArg,
         provider: z.string(),
@@ -782,6 +727,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       return ok({
         ...view,
         ...(replacedPlanId ? { replacedPlanId } : {}),
+        ...loginWarning(plan),
         message: plan.status === 'approved'
           ? 'Scheduled (this workspace auto-approves).'
           : 'Waiting for approval: it publishes at publishAt only after an owner approves at approveUrl.',
@@ -871,6 +817,14 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     async (a) => change(workspaceFor(a.workspaceId), a.planId, 'move', a.publishAt, a.timeZone),
   );
 
+  // ---------------- The other networks, as far as the server has an app for them ----------------
+
+  if (configured.includes('meta_pages')) registerFacebookTools(kit);
+  if (configured.includes('x')) registerXTools(kit);
+  if (configured.includes('youtube')) registerYouTubeTools(kit);
+  if (configured.includes('linkedin_pages')) registerLinkedInPageTools(kit);
+  if (configured.includes('linkedin_profile')) registerLinkedInProfileTools(kit);
+  if (configured.includes('gbp')) registerBusinessTools(kit);
 }
 
 export function createMcpServer(deps: ToolDeps, caller: Caller): McpServer {
@@ -878,10 +832,10 @@ export function createMcpServer(deps: ToolDeps, caller: Caller): McpServer {
     {
       name: SERVER_NAME,
       version: SERVER_VERSION,
-      title: 'Tern (Instagram)',
+      title: 'Tern',
       icons: [{ src: `${deps.ctx.cfg.publicBaseUrl}/icon.png`, mimeType: 'image/png', sizes: ['512x512'] }],
     },
-    { instructions: SERVER_INSTRUCTIONS, capabilities: { tools: {} } },
+    { instructions: serverInstructions(configuredNetworks(deps.ctx.cfg)), capabilities: { tools: {} } },
   );
   registerTools(server, deps, caller);
   return server;

@@ -54,7 +54,7 @@ export function createApp(ctx: AppContext): TernApp {
     res.json({ ok: true });
   });
 
-  // Public media downloads (Meta fetches these) and signed upload targets. No cookies, no body parsers.
+  // Public media downloads (Meta and Google fetch these) and signed upload targets. No cookies, no body parsers.
   app.get('/m/:mediaId/:exp/:sig/:name', ctx.media.handleGet);
   app.put('/uploads/:mediaId/:part', (req, res, next) => {
     ctx.media.handlePut(req, res).catch(next);
@@ -67,7 +67,7 @@ export function createApp(ctx: AppContext): TernApp {
       issuerUrl: new URL(ctx.cfg.publicBaseUrl),
       resourceServerUrl: mcpUrl,
       scopesSupported: [MCP_SCOPE],
-      resourceName: 'Tern (Instagram)',
+      resourceName: 'Tern',
       // A client secret alone grants nothing (it still needs a user's code or refresh token), and an
       // expiring secret would silently break refresh for long-lived clients after 30 days.
       clientRegistrationOptions: { clientSecretExpirySeconds: 0 },

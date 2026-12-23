@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createContext } from './context.js';
 import { isPrivateUrl } from './media/store.js';
+import { configuredNetworks } from './networks/index.js';
 
 if (fs.existsSync('.env')) process.loadEnvFile('.env');
 const cfg = loadConfig();
@@ -10,11 +11,12 @@ const ctx = createContext(cfg);
 const { app, scheduler } = createApp(ctx);
 
 if (!cfg.meta.appId || !cfg.meta.appSecret) {
-  ctx.log.warn('META_APP_ID / META_APP_SECRET are not set: Instagram cannot be connected until they are.');
+  ctx.log.warn('META_APP_ID / META_APP_SECRET are not set: Instagram and Facebook cannot be connected until they are.');
 }
+ctx.log.info('networks set up', { networks: configuredNetworks(cfg).join(', ') || 'none' });
 if (isPrivateUrl(cfg.mediaPublicBaseUrl)) {
   ctx.log.warn(
-    `MEDIA_PUBLIC_BASE_URL (${cfg.mediaPublicBaseUrl}) is not reachable from the internet: reading works, publishing will be refused. Use a public HTTPS URL to publish.`,
+    `MEDIA_PUBLIC_BASE_URL (${cfg.mediaPublicBaseUrl}) is not reachable from the internet: reading works, but publishing on Instagram and Facebook, and photos on Google Business Profile, will be refused, because these networks load media from there. Use a public HTTPS URL to publish.`,
   );
 }
 

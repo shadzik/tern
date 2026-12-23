@@ -1,4 +1,4 @@
-/** A real Tern on its own data folder; only Meta is replaced, by a small function the test controls. */
+/** A real Tern on its own data folder; only the networks are replaced, by small functions the test controls. */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -43,14 +43,18 @@ export interface MetaCall {
   params: Record<string, string>;
 }
 export type Handler = (call: MetaCall) => Response | undefined | Promise<Response | undefined>;
+/** Answers a call to any address other than Meta's Graph API. */
+export type NetHandler = (url: URL, init: RequestInit) => Response | Promise<Response>;
 
 /** Answers like Meta when all goes well; `override` can answer first, or throw to simulate a dead connection. */
-export function fakeMeta() {
+export function fakeMeta(net?: NetHandler) {
   const state = { calls: [] as MetaCall[], override: undefined as Handler | undefined };
   const containers = new Map<string, Record<string, string>>();
   const fetchImpl = (async (input: string, init: RequestInit) => {
     const url = new URL(input);
-    const params = Object.fromEntries(init.method === 'POST' ? new URLSearchParams(String(init.body)) : url.searchParams);
+    if (net && url.hostname !== 'graph.facebook.com') return net(url, init);
+    const body = init.body instanceof FormData ? [...init.body].map(([k, v]) => [k, typeof v === 'string' ? v : `file:${v.type}`] as const) : new URLSearchParams(String(init.body ?? ''));
+    const params = Object.fromEntries(init.method === 'POST' ? body : url.searchParams);
     const call = { method: init.method ?? 'GET', path: url.pathname.replace('/v27.0/', ''), params };
     state.calls.push(call);
     const own = await state.override?.(call);
@@ -70,9 +74,11 @@ export function fakeMeta() {
   return { state, fetchImpl, published: () => state.calls.filter((c) => c.path.endsWith('/media_publish')) };
 }
 
-export async function startTern(o: { dataDir?: string; download?: typeof downloadPublicFile; containerTimeoutSeconds?: number } = {}) {
+export async function startTern(
+  o: { dataDir?: string; download?: typeof downloadPublicFile; containerTimeoutSeconds?: number; net?: NetHandler; env?: Record<string, string> } = {},
+) {
   const dataDir = o.dataDir ?? tmpDir();
-  const meta = fakeMeta();
+  const meta = fakeMeta(o.net);
   const server = http.createServer();
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -86,6 +92,7 @@ export async function startTern(o: { dataDir?: string; download?: typeof downloa
     CONTAINER_POLL_MS: '10',
     ...(o.containerTimeoutSeconds ? { CONTAINER_TIMEOUT_SECONDS: String(o.containerTimeoutSeconds) } : {}),
     LOG_LEVEL: 'error',
+    ...o.env,
   });
   const quiet = { debug() {}, info() {}, warn() {}, error() {} };
   const ctx = createContext(cfg, { fetchImpl: meta.fetchImpl, downloadImpl: o.download, log: quiet });
@@ -134,6 +141,15 @@ export async function startTern(o: { dataDir?: string; download?: typeof downloa
     return (await ctx.media.complete(a, up.mediaId, undefined)).record;
   };
 
+  /** A file that Tern takes for an MP4, without repeating bytes at round offsets, so a part in the wrong place shows. */
+  const video = async (size = 100_000) => {
+    const bytes = Buffer.alloc(size, Buffer.from(Array.from({ length: 251 }, (_, i) => i)));
+    Buffer.from('0000001c667479706d703432', 'hex').copy(bytes, 0);
+    const up = ctx.media.createUpload({ workspaceId: a, userId: owner.id, filename: 'a.mp4', mimeType: 'video/mp4', byteSize: size, purposes: [] });
+    expect((await fetch(up.uploadUrl!, { method: 'PUT', body: new Uint8Array(bytes) })).status).toBe(200);
+    return { rec: (await ctx.media.complete(a, up.mediaId, undefined)).record, bytes };
+  };
+
   /** A plan that is due `dueInMs` from now; approved unless said otherwise. */
   const plan = async (mediaId: string, o2: { dueInMs?: number; ig?: string; caption?: string; approve?: boolean } = {}) => {
     const { plan: p } = await tern.plans.submit({
@@ -173,7 +189,7 @@ export async function startTern(o: { dataDir?: string; download?: typeof downloa
     return { html, _csrf: field('_csrf'), version: field('version'), req: field('req') };
   };
 
-  return { ctx, tern, meta, base, dataDir, owner, member, a, b, tools, image, plan, status, post, login, open };
+  return { ctx, tern, meta, base, dataDir, owner, member, a, b, tools, image, video, plan, status, post, login, open };
 }
 
 /** A real HTTP server in Meta's place, for failures that happen below `fetch`. */

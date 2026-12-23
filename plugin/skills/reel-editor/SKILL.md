@@ -126,7 +126,7 @@ Change only the plan and render again; unchanged shots are reused, so it takes s
 1. **Cover**: `cover-designer`, with a frame of `out/clean.mov`.
 2. **Caption**: `caption-writer`.
 3. **Upload**, only after an explicit yes to this version: `media_create_upload` (`video/mp4`, size in bytes) → send the file → `media_complete`. See "Media library" in `rules.md`; files over 32 MB go in parts.
-4. **Post or schedule**: show the reel, caption, cover and time, and wait for a yes. Then `channel_submit_plan` with `ig_publish_reel`; it goes out only after a workspace owner approves in Tern (unless the workspace auto-approves). No Tern tools in this session: hand over the files and the steps for the Instagram app.
+4. **Post or schedule**: show the reel, caption, cover and time, and wait for a yes. Then `channel_submit_plan` with `ig_publish_reel`; it goes out only after a workspace owner approves in Tern (unless the workspace auto-approves). The same file also works as a Facebook reel (up to 90 s) or a YouTube Short (up to 3 minutes): one more plan each, if the user wants it. No Tern tools in this session: hand over the files and the steps for the Instagram app.
 5. After 3 days: `reel-diagnosis`. Note its one change for the next reel.
 
 ## Output

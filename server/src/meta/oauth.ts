@@ -15,17 +15,29 @@ export const REQUIRED_SCOPES = [
   'business_management',
 ] as const;
 
-export function buildLoginUrl(cfg: Config, state: string): string {
+/** Permissions for reading and posting to Facebook Pages. Asked for only when somebody connects Facebook. */
+export const PAGE_SCOPES = [
+  'pages_show_list',
+  'pages_read_engagement',
+  'pages_read_user_content',
+  'pages_manage_posts',
+  'pages_manage_engagement',
+  'read_insights',
+  'business_management',
+] as const;
+
+export function buildLoginUrl(cfg: Config, state: string, network: 'meta_ig' | 'meta_pages' = 'meta_ig'): string {
+  const configId = network === 'meta_ig' ? cfg.meta.loginConfigId : cfg.meta.pagesLoginConfigId;
   const u = new URL(`${cfg.meta.dialogBaseUrl}/${cfg.meta.graphVersion}/dialog/oauth`);
   u.searchParams.set('client_id', cfg.meta.appId);
   u.searchParams.set('redirect_uri', cfg.meta.redirectUri);
   u.searchParams.set('state', state);
   u.searchParams.set('response_type', 'code');
-  if (cfg.meta.loginConfigId) {
+  if (configId) {
     // Facebook Login for Business: the configuration defines the permissions.
-    u.searchParams.set('config_id', cfg.meta.loginConfigId);
+    u.searchParams.set('config_id', configId);
   } else {
-    u.searchParams.set('scope', REQUIRED_SCOPES.join(','));
+    u.searchParams.set('scope', (network === 'meta_ig' ? REQUIRED_SCOPES : PAGE_SCOPES).join(','));
   }
   return u.toString();
 }

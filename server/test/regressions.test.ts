@@ -458,7 +458,10 @@ describe('access', () => {
     new Db(file).close();
     // Back to the first version's tables, with a connection made then.
     const old = new DatabaseSync(file);
-    old.exec(`ALTER TABLE oauth_codes DROP COLUMN all_workspaces; ALTER TABLE oauth_tokens DROP COLUMN all_workspaces; PRAGMA user_version = 1;
+    old.exec(`ALTER TABLE oauth_codes DROP COLUMN all_workspaces; ALTER TABLE oauth_tokens DROP COLUMN all_workspaces;
+      DROP TABLE channels; DROP TABLE connections; DROP TABLE connect_states;
+      CREATE TABLE meta_oauth_states (state_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, workspace_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
+      PRAGMA user_version = 1;
       INSERT INTO users (id, email, password_hash, created_at) VALUES ('usr_old', 'old@example.test', 'x', 1);
       INSERT INTO workspaces (id, name, created_at) VALUES ('ws_old', 'Old', 1);
       INSERT INTO memberships (workspace_id, user_id, role, created_at) VALUES ('ws_old', 'usr_old', 'owner', 1);`);

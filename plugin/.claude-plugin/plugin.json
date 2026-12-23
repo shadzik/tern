@@ -1,10 +1,10 @@
 {
   "name": "tern",
-  "version": "0.2.1",
-  "description": "37 Instagram marketing skills (reviews, reel diagnosis, reel editing, captions, carousels, posting plans, comment replies) backed by your self-hosted Tern MCP server. Set TERN_MCP_URL to your server's /mcp URL.",
+  "version": "0.3.0",
+  "description": "37 social media marketing skills for Instagram, Facebook, X, YouTube, LinkedIn and Google Business Profile (reviews, reel diagnosis, reel editing, captions, carousels, posting plans, comment replies) backed by your self-hosted Tern MCP server. Set TERN_MCP_URL to your server's /mcp URL.",
   "author": {
     "name": "Tern (self-hosted)"
   },
   "license": "MIT",
-  "keywords": ["instagram", "marketing", "social media", "content", "analytics", "mcp"]
+  "keywords": ["instagram", "facebook", "x", "youtube", "linkedin", "marketing", "social media", "content", "analytics", "mcp"]
 }

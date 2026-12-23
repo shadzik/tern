@@ -1,6 +1,6 @@
 ---
 name: best-time-to-post
-description: Work out when to post from your own history, comparing your posting times (converted to your timezone) with reach and views on your Instagram posts pulled through Tern (plus Facebook, YouTube and GA4 visits by hour when other connectors provide them), and give an honest hypothesis to hold for 4 weeks. Use when asked "what time do my posts do best", "what hour should I post at", "what day is best for me", "does posting time matter for my account", or "set my posting schedule".
+description: Work out when to post from your own history, comparing your posting times (converted to your timezone) with reach and views on your Instagram, Facebook, X and YouTube posts pulled through Tern (plus GA4 visits by hour when another connector provides them), and give an honest hypothesis to hold for 4 weeks. Use when asked "what time do my posts do best", "what hour should I post at", "what day is best for me", "does posting time matter for my account", or "set my posting schedule".
 license: MIT
 ---
 
@@ -24,6 +24,7 @@ Then:
 - **Facebook**: `meta_page_posts` (`createdTime`) + `meta_page_post_insights`.
 - **LinkedIn**: `linkedin_page_posts` gives posting times only, with no per-post results, so LinkedIn can't be bucketed. Say so in one line.
 - **YouTube**: `youtube_list_recent_videos` (publish time) + `youtube_channel_analytics` dimensions `["video"]`, metrics `["views"]`, sort `-views`, rowLimit 200.
+- **X** (if in scope): `x_list_posts` with `since` = 90 days ago; `impressions` is a post's views, `createdTime` is UTC. X charges per post read: pull once.
 - **Website activity by hour (GA4, optional)**: `ga4_run_report` dimensions `["dayOfWeekName","hour"]`, metric `sessions`, last 8 weeks. This shows when your audience is online and on your site, in the property's timezone. Add a filter on `sessionDefaultChannelGroup` = `Organic Social` if there's enough social traffic (50+ sessions).
 - Instagram's "most active times" for followers isn't available through the API (`online_followers` returns an error). If the person can screenshot it from the app (in the app's insights, under total followers, "most active times"; the menu name varies by app version), use it as one more input.
 

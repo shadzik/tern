@@ -1,6 +1,6 @@
 ---
 name: topic-finder
-description: Research what to make next by combining four kinds of evidence through the Tern MCP (what people search for in Google, what gets watched on YouTube (yours through a YouTube connector, if one is present; other channels from what you paste), what people complain about online, and your own breakout posts) into a ranked topic list where every topic shows its proof. Use when someone says "research my niche", "what topics would do well for me", "find topics that will work", "what's working in my industry", "give me content ideas with data", or "what are people searching for".
+description: Research what to make next by combining four kinds of evidence through the Tern MCP (what people search for in Google, what gets watched on YouTube (yours through Tern; other channels from what you paste), what people complain about online, and your own breakout posts) into a ranked topic list where every topic shows its proof. Use when someone says "research my niche", "what topics would do well for me", "find topics that will work", "what's working in my industry", "give me content ideas with data", or "what are people searching for".
 license: MIT
 ---
 
@@ -31,7 +31,7 @@ Then:
 **B. Watched (YouTube)**
 - Your channel: `youtube_top_videos` (90 days) and `youtube_channel_analytics(dimensions ["video"], metrics ["views","averageViewPercentage","subscribersGained","shares"], sort "-views", rowLimit 200)` (200 is the API maximum for this dimension). Subscribers gained per video is the best "this topic builds an audience" signal you have.
 - `youtube_traffic_sources` to see if YouTube search drives views (if yes, video titles are search topics too).
-- Other channels: Tern has no YouTube tools (a YouTube connector, if present, usually reads only your own channel). Use a YouTube public-stats tool if one is in this session; otherwise ask the user to paste titles and view counts of each channel's last 20-30 videos (or screenshots).
+- Other channels: Tern's YouTube tools read only your own channel. Use a YouTube public-stats tool if one is in this session; otherwise ask the user to paste titles and view counts of each channel's last 20-30 videos (or screenshots).
 
 **C. Complained about (customer language)**
 - `voc_search_reddit(query)` with 3-5 problem phrases (not brand names). Often returns `http_403`: say Reddit is unavailable and continue.
@@ -40,7 +40,7 @@ Then:
 
 **D. Worked for you (your breakouts)**
 - `meta_ig_list_media` (rowLimit about 1.2 x posts per day x 90; if the result is saved to a file, read it with code) + `meta_ig_media_insights` (batches of 25): `views, reach, shares, saved, comments` for every post; add `ig_reels_avg_watch_time` and `reels_skip_rate` for `mediaType: VIDEO` ids only (one image in the batch fails the whole call).
-- `meta_page_posts` + `meta_page_post_insights`. LinkedIn posts carry no per-post numbers, so they can't count as breakouts.
+- `meta_page_posts` + `meta_page_post_insights`. LinkedIn posts carry no per-post numbers through Tern, so they can't count as breakouts.
 - Breakout = 2x your usual reach (median of posts at least 3 days old from the previous 28 days), or 2x your median shares/saves per 1,000 reach. Use `brand/winners.md` if it's current.
 
 If a whole source is missing, the topic score just has fewer possible signals; say which.

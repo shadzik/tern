@@ -23,7 +23,7 @@ Skill-specific:
 ## 1. Pull
 
 1. **Search Console**: `gsc_search_analytics`, last 90 days, dimensions `["query"]`, rowLimit 500. If the topic has a clear word, add `dimensionFilterGroups` with `contains` on `query`. Optionally a second call with `["query","page"]` to see which page each query lands on.
-2. **Google Business Profile** (local businesses): `gbp_search_keywords` (rowLimit 100) for the searches that showed the profile, with monthly impressions. If it returns `ok: false` / not connected, say so, offer `tern_connect_link` for `business_profile`, and continue without it.
+2. **Google Business Profile** (local businesses): `gbp_search_keywords` (rowLimit 100) for the searches that showed the profile, with impressions over the last three full months. If it returns `ok: false` / not connected, say so, offer `tern_connect_link` for `business_profile`, and continue without it.
 3. **Your own captions**: `meta_ig_list_media` (rowLimit 60) for captions, then `meta_ig_media_insights` (batches of 25: `views, reach, likes, comments, shares, saved`; reel-only metrics only for `VIDEO` ids). Facebook: `meta_page_posts` + `meta_page_post_insights` (`post_media_view`). Search: `gsc_search_analytics` with dimensions `["page"]` (rowLimit 500) for clicks on post or blog URLs a caption points to (see `search-and-social`).
 4. **YouTube titles** (if connected): `youtube_top_videos` for the last 90 days. Titles that earned views show the wording your audience clicks.
 5. **Other accounts' captions** (optional): if `meta_ig_business_discovery` is in the tool list, pull recent captions from accounts the user names, for comparison only. Without it, use captions the user pastes. Never copy their wording.
@@ -79,6 +79,7 @@ Without a template:
 - **CTA** (when on): the reason line, then the ask.
 - **Alt text** (images and carousel slides): what's in the image plus the primary phrase where it describes it honestly. 1-2 sentences.
 - **YouTube / Shorts**: a title under ~60 characters starting with the primary phrase; the description's first 2 lines say what the video answers.
+- **X**: 280 characters unless the account has X Premium. A link counts as 23 and makes a post sent through Tern more than ten times as expensive: use one only when it earns its place.
 - **Hashtags: 3-5, in the caption.** Each earns its place:
 
 | Slot | What | Example (a dog groomer in Leeds) |

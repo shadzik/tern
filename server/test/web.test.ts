@@ -36,13 +36,13 @@ describe('web pages', () => {
     const t = await startTern();
     const cookie = await t.login();
     t.ctx.db.run("UPDATE meta_connections SET status = 'needs_reconnect', status_detail = 'The token expired' WHERE id = ?", `conn_${IG_B}`);
-    const link = `<a href="/app/w/${t.b}/connect/instagram">Reconnect Instagram</a>`;
+    const link = `<a href="/app/w/${t.b}/connect/instagram">Reconnect now</a>`;
     const broken = (await t.open(`/app/w/${t.b}`, cookie)).html;
     expect(broken).toContain(`stopped working: The token expired. ${link}`);
-    expect(broken).not.toContain('Connect Instagram to get started');
+    expect(broken).not.toContain('Connect an account to get started');
     t.ctx.db.run('DELETE FROM meta_connections WHERE workspace_id = ?', t.b);
     const empty = (await t.open(`/app/w/${t.b}`, cookie)).html;
-    expect(empty).toContain('Connect Instagram to get started');
+    expect(empty).toContain('Connect an account to get started');
     expect(empty).toContain(`href="/app/w/${t.b}/connect/instagram">Connect Instagram</a>`);
     expect((await t.open(`/app/w/${t.a}`, cookie)).html).not.toContain('stopped working');
   });
@@ -84,7 +84,7 @@ function allTexts(node: unknown, place = ''): Array<[string, string]> {
   if (typeof node === 'string') return [[place, node]];
   if (node instanceof Raw) return [[place, node.value]];
   if (typeof node === 'function') {
-    return allTexts(node(...['<1>', '<2>', '<3>'].slice(0, node.length).map((x) => (place === 'workspace.autoApproveIs' ? true : raw(x)))), place);
+    return allTexts(node(...['<1>', '<2>', '<3>', '<4>'].slice(0, node.length).map((x) => (place === 'workspace.autoApproveIs' ? true : raw(x)))), place);
   }
   return Object.entries(node ?? {}).flatMap(([k, v]) => allTexts(v, place ? `${place}.${k}` : k));
 }
@@ -134,13 +134,17 @@ describe('languages', () => {
   it('translates every text and keeps what is filled in', () => {
     const en = new Map(allTexts(translation('en').t));
     // Names and words that are the same in both languages.
-    const same = { de: ['workspaces.title', 'consent.workspace', 'postType.ig_publish_reel'], pl: [] as string[] };
+    const names = ['network.meta_ig', 'network.meta_pages', 'network.x', 'network.youtube'];
+    const same = {
+      de: [...names, 'workspaces.title', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags'],
+      pl: [...names, 'post.detail.format', 'post.detail.link'],
+    };
     for (const lang of OTHERS) {
       const texts = allTexts(translation(lang).t).filter(([place]) => !place.startsWith('stored.'));
       expect(texts.map(([place]) => place)).toEqual([...en.keys()]);
       expect([lang, texts.filter(([place, text]) => text === en.get(place)).map(([place]) => place).sort()]).toEqual([lang, same[lang].sort()]);
       for (const [place, text] of texts) {
-        const marks = (s: string) => (place === 'workspace.followers' ? [] : ['1', '2', '3'].filter((n) => s.includes(`<${n}>`)));
+        const marks = (s: string) => (place === 'workspace.followers' || place === 'workspace.subscribers' ? [] : ['1', '2', '3', '4'].filter((n) => s.includes(`<${n}>`)));
         expect([lang, place, marks(text)]).toEqual([lang, place, marks(en.get(place)!)]);
         expect([lang, place, text]).toEqual([lang, place, text.trim()]);
       }

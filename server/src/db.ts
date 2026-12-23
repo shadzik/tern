@@ -202,6 +202,54 @@ const MIGRATIONS: string[] = [
   ALTER TABLE oauth_codes ADD COLUMN all_workspaces INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE oauth_tokens ADD COLUMN all_workspaces INTEGER NOT NULL DEFAULT 0;
   `,
+  // v3: networks besides Instagram. A connection is one login; a channel is a Page, profile or location it can use.
+  // Instagram stays in meta_connections and ig_accounts. Unfinished logins last 15 minutes, so none are carried over.
+  `
+  CREATE TABLE connections (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    network TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    token_enc TEXT NOT NULL,
+    token_expires_at INTEGER,
+    refresh_enc TEXT,
+    refresh_expires_at INTEGER,
+    scopes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'connected' CHECK (status IN ('connected', 'needs_reconnect')),
+    status_detail TEXT,
+    connected_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (workspace_id, network, external_id)
+  );
+
+  CREATE TABLE channels (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    network TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT '',
+    handle TEXT,
+    url TEXT,
+    token_enc TEXT,
+    followers INTEGER,
+    data TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, network, external_id)
+  );
+  CREATE INDEX channels_connection ON channels(connection_id);
+
+  CREATE TABLE connect_states (
+    state_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    network TEXT NOT NULL,
+    verifier_enc TEXT,
+    expires_at INTEGER NOT NULL
+  );
+  DROP TABLE meta_oauth_states;
+  `,
 ];
 
 /**

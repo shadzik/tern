@@ -1,6 +1,6 @@
 ---
 name: content-scorecard
-description: Audit your recent posts (by default the last 30 days, or a longer range or post count you choose) on the connected platforms in scope (Instagram through Tern; Facebook, LinkedIn and YouTube through their own connectors, if present), judged against your own median, to find which traits earn their keep and which are dead weight, ending in stop/keep/test lists, the next five posts, and an updated brand/winners.md. Use when asked to "audit my content", "which of my posts are working", "what should I quit posting", or "what should I double down on".
+description: Audit your recent posts (by default the last 30 days, or a longer range or post count you choose) on the Tern-connected platforms in scope (Instagram, Facebook, LinkedIn, YouTube), judged against your own median, to find which traits earn their keep and which are dead weight, ending in stop/keep/test lists, the next five posts, and an updated brand/winners.md. Use when asked to "audit my content", "which of my posts are working", "what should I quit posting", or "what should I double down on".
 license: MIT
 ---
 
@@ -27,6 +27,7 @@ Every post in the chosen window per platform, skipping anything under 7 days old
 - **Facebook Page**: `meta_page_posts`, then `meta_page_post_insights` in batches of 25.
 - **LinkedIn Page**: `linkedin_page_posts` returns post text and dates only, no per-post numbers. Use `linkedin_page_insights` daily rows and match each post to the views in the 0-3 days after it; label those numbers approximate and don't use them to rank LinkedIn posts or call winners.
 - **YouTube**: `youtube_channel_analytics` with dimensions `["video"]`, metrics `["views","averageViewPercentage","subscribersGained","shares","likes","comments"]`, sorted `-views`, for the window; `youtube_top_videos` for titles and links.
+- **X** (if in scope): `x_list_posts` with `since` = the start of the window; `impressions` is a post's views. X charges per post read: pull once.
 - **Site visits (if GA4 connected)**: `ga4_run_report`, dimensions `["sessionSource","landingPage"]`, metrics `["sessions","engagedSessions","keyEvents"]`, filtered to `sessionDefaultChannelGroup` = `Organic Social`. Visits by platform and page, not by post, unless links carry UTM tags (see `utm-builder`).
 
 If a call returns `ok: false`, say which platform is missing and continue with the rest. Never fill gaps with estimates.

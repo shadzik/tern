@@ -115,9 +115,17 @@ export class GraphClient {
     return this.request<T>('GET', path, params, token, true);
   }
 
-  /** `retry` repeats the call once after a passing error: only for calls that are harmless when they run twice. */
-  async post<T = any>(path: string, params: GraphParams = {}, token?: string, opts: { retry?: boolean } = {}): Promise<T> {
-    return this.request<T>('POST', path, params, token, opts.retry ?? false);
+  /**
+   * `retry` repeats the call once after a passing error: only for calls that are harmless when they run twice.
+   * `timeoutMs` is for calls during which Meta downloads a video.
+   */
+  async post<T = any>(
+    path: string,
+    params: GraphParams = {},
+    token?: string,
+    opts: { retry?: boolean; timeoutMs?: number; file?: { field: string; bytes: Uint8Array; type: string; name: string } } = {},
+  ): Promise<T> {
+    return this.request<T>('POST', path, params, token, opts.retry ?? false, opts);
   }
 
   async delete<T = any>(path: string, params: GraphParams = {}, token?: string): Promise<T> {
@@ -130,13 +138,19 @@ export class GraphClient {
     params: GraphParams,
     token: string | undefined,
     retry: boolean,
+    opts: { timeoutMs?: number; file?: { field: string; bytes: Uint8Array; type: string; name: string } } = {},
   ): Promise<T> {
     const isWrite = method !== 'GET';
     const attempt = async (): Promise<T> => {
       const sp = this.buildParams(params, token);
       let url = this.url(path);
-      const init: RequestInit = { method, signal: AbortSignal.timeout(this.timeoutMs) };
-      if (method === 'POST') {
+      const init: RequestInit = { method, signal: AbortSignal.timeout(opts.timeoutMs ?? this.timeoutMs) };
+      if (method === 'POST' && opts.file) {
+        const form = new FormData();
+        for (const [k, v] of sp) form.set(k, v);
+        form.set(opts.file.field, new Blob([new Uint8Array(opts.file.bytes)], { type: opts.file.type }), opts.file.name);
+        init.body = form;
+      } else if (method === 'POST') {
         init.body = sp;
         init.headers = { 'content-type': 'application/x-www-form-urlencoded' };
       } else {

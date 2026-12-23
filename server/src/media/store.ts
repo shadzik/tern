@@ -16,8 +16,10 @@ import { downloadPublicFile } from './download.js';
 export const MEDIA_LIMITS = {
   /** Largest image accepted before conversion. Instagram itself takes JPEGs up to 8 MB. */
   imageMaxBytes: 30 * 1024 * 1024,
+  /** For the library. What a network takes is checked when a post is planned. */
+  videoMaxBytes: 1024 * 1024 * 1024,
   /** Instagram Reels: up to 300 MB. */
-  videoMaxBytes: 300 * 1024 * 1024,
+  instagramVideoMaxBytes: 300 * 1024 * 1024,
   singlePutMaxBytes: 32 * 1024 * 1024,
   partSize: 16 * 1024 * 1024,
   instagramImageMaxBytes: 8 * 1024 * 1024,
@@ -530,7 +532,7 @@ export class MediaStore {
     if (!this.cfg.allowPrivateMediaUrls && isPrivateUrl(this.cfg.mediaPublicBaseUrl)) {
       throw new MediaError(
         'public_url_required',
-        `Instagram downloads media from ${this.cfg.mediaPublicBaseUrl}, which is not reachable from the internet. ` +
+        `The network downloads media from ${this.cfg.mediaPublicBaseUrl}, which is not reachable from the internet. ` +
           'Set MEDIA_PUBLIC_BASE_URL (or PUBLIC_BASE_URL) to a public HTTPS address, for example a tunnel or your deployed domain.',
       );
     }

@@ -1,6 +1,6 @@
 ---
 name: campaign-retro
-description: Look back at a finished campaign or launch using everything you can pull for its date window (Instagram posts and their numbers through Tern; Facebook, LinkedIn, YouTube, GA4 sessions, landing pages, UTM campaigns and Meta ads insights when other connectors provide them) and decide what to repeat, change and stop. Use when asked to "run a retro", "was the launch worth it", "postmortem this campaign", "should we do this again", or "how did the promo do".
+description: Look back at a finished campaign or launch using everything you can pull for its date window (posts and their numbers on Instagram, Facebook, X, LinkedIn and YouTube through Tern; GA4 sessions, landing pages, UTM campaigns and Meta ads insights when other connectors provide them) and decide what to repeat, change and stop. Use when asked to "run a retro", "was the launch worth it", "postmortem this campaign", "should we do this again", or "how did the promo do".
 license: MIT
 ---
 
@@ -33,6 +33,7 @@ Windows: **campaign** = start to end + 7 days of tail. **Baseline** = the same n
 - Facebook `meta_page_posts` → `meta_page_post_insights`; `meta_page_insights` for weekly kpis.
 - LinkedIn `linkedin_page_posts`, `linkedin_page_insights`.
 - YouTube `youtube_top_videos`; `youtube_channel_analytics` dimensions `["day"]`, metrics `["views","subscribersGained"]`.
+- X `x_list_posts` (`impressions` is a post's views; X charges per post read).
 
 **Website (GA4)**
 - `ga4_run_report` dimensions `["sessionSource","sessionMedium","sessionCampaignName"]`, metrics `["sessions","engagedSessions","keyEvents"]`. This is where UTM-tagged links show up; filter on the campaign name if known.

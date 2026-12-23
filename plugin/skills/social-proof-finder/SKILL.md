@@ -1,6 +1,6 @@
 ---
 name: social-proof-finder
-description: Find the proof you already have (positive Instagram comments through Tern; Google reviews, Facebook comments and site testimonials when other tools can read them; DMs and emails you share), match each piece to the claim it supports, check permission, and save a reusable proof bank. Use when someone says "find testimonials", "what proof do we have", "find good reviews to post", "social proof for this campaign", "which review backs this claim", or "build a testimonial bank".
+description: Find the proof you already have (Google reviews and positive comments through Tern; testimonials on your own site when another tool can read it; DMs and emails you share), match each piece to the claim it supports, check permission, and save a reusable proof bank. Use when someone says "find testimonials", "what proof do we have", "find good reviews to post", "social proof for this campaign", "which review backs this claim", or "build a testimonial bank".
 license: MIT
 ---
 

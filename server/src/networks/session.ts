@@ -1,0 +1,97 @@
+import { ConnectionError, type AppContext } from '../context.js';
+import { ApiError, callApi, type ApiRequest, type ApiResponse } from './http.js';
+import { refreshTokens } from './oauth.js';
+import { getNetworkConnection, markNetworkConnection, saveTokens } from './store.js';
+import { LABELS, type Channel, type Connection, type OtherNetwork } from './types.js';
+
+/** X replaces the refresh token with each use, so two refreshes at once would end the login. */
+const refreshing = new Map<string, Promise<string>>();
+
+export function connectionOf(ctx: AppContext, channel: Channel): Connection {
+  const conn = getNetworkConnection(ctx.db, channel.connectionId);
+  const label = LABELS[channel.network];
+  if (!conn) throw new ConnectionError('not_connected', `This ${label} account is no longer connected.`, channel.workspaceId, channel.network);
+  if (conn.status === 'needs_reconnect') throw reconnect(conn, conn.statusDetail);
+  return conn;
+}
+
+function reconnect(conn: Connection, why: string | null): ConnectionError {
+  return new ConnectionError(
+    'reconnect_required',
+    `The ${LABELS[conn.network]} login needs to be reconnected (${why ?? 'it is no longer valid'}).`,
+    conn.workspaceId,
+    conn.network,
+  );
+}
+
+/** Records that a login stopped working, so tools and the web app can say "reconnect". */
+export function loginFailed(ctx: AppContext, conn: Connection, why: string): ConnectionError {
+  const detail = why.replace(/\.$/, '').slice(0, 300);
+  markNetworkConnection(ctx.db, conn.id, 'needs_reconnect', detail);
+  ctx.log.warn('connection needs reconnect', { workspaceId: conn.workspaceId, network: conn.network, connectionId: conn.id });
+  return reconnect(conn, detail);
+}
+
+/** A working access token. `refused` is a token the network has just turned down. */
+async function accessToken(ctx: AppContext, channel: Channel, refused?: string): Promise<string> {
+  const conn = connectionOf(ctx, channel);
+  const token = ctx.keys.decrypt(conn.tokenEnc);
+  const usable = conn.tokenExpiresAt === null || conn.tokenExpiresAt - 60_000 > Date.now();
+  // A different token than the refused one means that another call has refreshed it meanwhile.
+  if (usable && token !== refused) return token;
+  let running = refreshing.get(conn.id);
+  if (!running) {
+    running = refresh(ctx, conn, refused).finally(() => refreshing.delete(conn.id));
+    refreshing.set(conn.id, running);
+  }
+  return running;
+}
+
+async function refresh(ctx: AppContext, conn: Connection, refused: string | undefined): Promise<string> {
+  if (!conn.refreshEnc) throw loginFailed(ctx, conn, refused ? 'the login was revoked or has ended' : 'the login has ended');
+  try {
+    const t = await refreshTokens(ctx.fetch, ctx.cfg, conn.network as Exclude<OtherNetwork, 'meta_pages'>, ctx.keys.decrypt(conn.refreshEnc));
+    saveTokens(ctx.db, ctx.keys, conn.id, t);
+    return t.accessToken;
+  } catch (err) {
+    // Refused for good: Google and LinkedIn say invalid_grant, X invalid_request. Wrong app credentials are the server's problem.
+    if (err instanceof ApiError && !err.wrongApp && (err.kind === 'auth' || err.kind === 'rejected')) {
+      throw loginFailed(ctx, conn, err.message);
+    }
+    throw err;
+  }
+}
+
+/** Calls to one network with the token of one channel. A refused token is renewed once; the refused call did nothing. */
+export class Session {
+  constructor(
+    private readonly ctx: AppContext,
+    readonly channel: Channel,
+  ) {}
+
+  async call(req: ApiRequest): Promise<ApiResponse> {
+    const send = (token: string) => callApi(this.ctx.fetch, this.channel.network, { ...req, token });
+    const token = await accessToken(this.ctx, this.channel);
+    try {
+      return await send(token);
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.httpStatus !== 401) throw err;
+      const next = await accessToken(this.ctx, this.channel, token);
+      try {
+        return await send(next);
+      } catch (again) {
+        if (again instanceof ApiError && again.httpStatus === 401) throw loginFailed(this.ctx, connectionOf(this.ctx, this.channel), again.message);
+        throw again;
+      }
+    }
+  }
+
+  /** The same without the token, for upload addresses that carry their own permission. */
+  callOpen(req: ApiRequest): Promise<ApiResponse> {
+    return callApi(this.ctx.fetch, this.channel.network, req);
+  }
+
+  async get(url: string, query?: ApiRequest['query'], headers?: Record<string, string>): Promise<any> {
+    return (await this.call({ url, query, headers })).body;
+  }
+}
