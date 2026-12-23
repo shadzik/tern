@@ -6,10 +6,11 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { createMcpServer } from '../src/mcp/tools.js';
-import { markConnectionStatus } from '../src/repo.js';
+import { getUserByEmail, markConnectionStatus } from '../src/repo.js';
 import { assetFiles, reportLogo } from '../src/web/brand.js';
 import { Raw, esc, raw } from '../src/web/html.js';
 import { LANGUAGES, translation, type Lang } from '../src/web/i18n/index.js';
+import { resetLinks } from '../src/web/password.js';
 import { HOUR, IG_A, IG_B, json, startTern } from './support.js';
 
 describe('web pages', () => {
@@ -84,6 +85,8 @@ function allTexts(node: unknown, place = ''): Array<[string, string]> {
   if (typeof node === 'string') return [[place, node]];
   if (node instanceof Raw) return [[place, node.value]];
   if (typeof node === 'function') {
+    // This one gets a function that turns some words into a link.
+    if (place === 'password.sentHelp') return allTexts(node((label: string) => raw(`<1>${label}`)), place);
     return allTexts(node(...['<1>', '<2>', '<3>', '<4>'].slice(0, node.length).map((x) => (place === 'workspace.autoApproveIs' ? true : raw(x)))), place);
   }
   return Object.entries(node ?? {}).flatMap(([k, v]) => allTexts(v, place ? `${place}.${k}` : k));
@@ -153,7 +156,8 @@ describe('languages', () => {
   });
 
   it('shows no English on German and Polish pages', async () => {
-    const t = await startTern();
+    const t = await startTern({ mail: { send: async () => undefined } });
+    const reset = `/password/new?token=${resetLinks(t.ctx).tokenFor(getUserByEmail(t.ctx.db, 'owner@example.test')!)}`;
     const owner = await t.login();
     const rec = await t.image();
     const waiting = await t.plan(rec.id, { approve: false, caption: '' });
@@ -167,7 +171,7 @@ describe('languages', () => {
     markConnectionStatus(t.ctx.db, `conn_${IG_B}`, 'needs_reconnect', 'zzz');
     const member = await t.login('member@example.test');
     const pages: Array<[string, string]> = [
-      ['/login', ''], ['/app?all=1', owner], [`/app/w/${t.a}`, owner], [`/app/w/${t.a}`, member], [`/app/w/${t.b}`, owner],
+      ['/login', ''], ['/password', ''], [reset, ''], ['/password/new', ''], ['/app?all=1', owner], [`/app/w/${t.a}`, owner], [`/app/w/${t.a}`, member], [`/app/w/${t.b}`, owner],
       [`/app/plans/${waiting}`, owner], [`/app/plans/${late}`, owner], [`/app/plans/${failed}`, owner], [`/app/plans/${waiting}`, member],
       [`/app/changes/${changeId}`, owner], ['/app/plans/none', owner], ['/app/w/none', owner], ['/app/changes/none', owner],
       ['/oauth/consent?req=none', owner], ['/connect/meta/callback', owner], ['/nothing-here', owner],

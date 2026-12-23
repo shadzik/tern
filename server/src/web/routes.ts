@@ -27,6 +27,7 @@ import { html, raw, type Raw } from './html.js';
 import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
 import type { LayoutOptions } from './layout.js';
 import { csrfField, errorPage, form, page } from './page.js';
+import { passwordPages } from './password.js';
 import {
   LoginLimiter,
   createSession,
@@ -158,6 +159,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         <label for="password">${t.password}</label><input id="password" type="password" name="password" autocomplete="current-password" required>
         <button type="submit">${t.title}</button>
       </form>
+      ${ctx.mail ? html`<p class="small"><a href="/password?next=${encodeURIComponent(next)}">${t.forgot}</a></p>` : ''}
       <p class="muted small">${signUpUrl ? html`${t.noAccount} <a href="${signUpUrl}?next=${encodeURIComponent(next)}">${t.signUp}</a>` : t.admin(command('npm run cli -- user:add'))}</p>`;
   const signIn = (res: Response, next: string, error?: string, status = 200) => {
     const { signIn: t } = tr(res).t;
@@ -189,6 +191,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     ctx.db.audit(null, user.id, 'web.login', { ip: req.ip });
     res.redirect(303, next);
   });
+
+  passwordPages(r, ctx);
 
   r.post('/logout', form, requireLogin, csrf, (req, res) => {
     destroySession(ctx, req, res);

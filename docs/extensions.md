@@ -146,7 +146,7 @@ An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives af
 | `plan.missed` | A post could not start in time and waits for approval again. |
 | `connection.broken` | A login stopped working and has to be connected again. |
 | `network.connect`, `meta.connect`, `network.disconnect`, `meta.disconnect` | An account was connected or disconnected. `meta` is Instagram. |
-| `workspace.settings`, `web.login`, `oauth.authorize` | Settings were saved, someone signed in, or someone connected an AI app. |
+| `workspace.settings`, `web.login`, `web.password_reset`, `oauth.authorize` | Settings were saved, someone signed in, chose a new password through an email, or connected an AI app. |
 
 Replies, ads and changes to websites have actions that start with the network, such as `ig.reply`.
 
@@ -165,7 +165,7 @@ await ctx.mail?.send('someone@example.com', {
 });
 ```
 
-It resolves when the mail server has taken the email and throws if it refused it. Pass only addresses that you have checked, and limit how often a visitor can make your server write to an address that they typed in; `LoginLimiter` helps with that. In tests, hand `createContext` your own `mail` to catch the emails.
+It resolves when the mail server has taken the email and throws if it refused it. Pass only addresses that you have checked, and limit how often a visitor can make your server write to an address that they typed in; `LoginLimiter` and `networkOf` help with that. Never put a page that a visitor can choose, such as `?next=`, into an email to somebody else: keep it in the visitor's browser with `keepNext`, and read it with `takeNext` once the link in the email was opened. For forms that people send before they are signed in, use `ownFormsOnly` in place of `requireCsrf`. In tests, hand `createContext` your own `mail` to catch the emails.
 
 To test the settings, run `npm run cli -- mail:test --to you@example.com`.
 

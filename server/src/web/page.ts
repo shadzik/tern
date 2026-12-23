@@ -12,6 +12,19 @@ export const form = express.urlencoded({ extended: false, limit: '64kb' });
 
 export const csrfField = (s: WebSession) => html`<input type="hidden" name="_csrf" value="${s.csrfToken}">`;
 
+/**
+ * For forms that people send before they are signed in. There is no session to check them with yet, so what the browser
+ * says about where the form comes from has to do.
+ */
+export function ownFormsOnly(ctx: AppContext) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const { origin } = req.headers;
+    if (!origin || origin === ctx.cfg.publicBaseUrl) return next();
+    const { error } = tr(res).t;
+    errorPage(res, 403, error.blocked, error.crossSite);
+  };
+}
+
 /** Lets `page` show the links that extensions add to the header. */
 export function menuMiddleware(ctx: AppContext) {
   return (_req: Request, res: Response, next: NextFunction): void => {

@@ -72,6 +72,8 @@ Bauen und starten:
 npm run build && npm start
 ```
 
+Wenn jemand sein Passwort vergisst, legt `npm run cli -- user:password --email ...` ein neues fest. Mit einem Mailserver in `.env` (`SMTP_HOST` und die Zeilen darunter) geht das auch ohne dich: Auf der Anmeldeseite steht dann der Link „Passwort vergessen?“. Teste die Einstellungen mit `npm run cli -- mail:test --to you@example.com`. In beiden Fällen wird die Person mit dem neuen Passwort überall abgemeldet, und KI-Apps wie Claude müssen neu verbunden werden.
+
 `npm run dev` startet den Server mit Live-Reload. Betreibe nur eine Instanz: Der Scheduler läuft im selben Prozess, und die Datenbank ist SQLite. Sichere `DATA_DIR` und `ENCRYPTION_KEY` immer zusammen.
 
 ## 3. Deine Konten verbinden
@@ -124,7 +126,7 @@ PORT=8787
 TRUST_PROXY=loopback                       # dem X-Forwarded-For-Header vertrauen, den Apache hinzufügt
 ```
 
-Lass `TRUST_PROXY` nicht weg. Ohne diese Einstellung scheint jede Anfrage von der Adresse von Apache zu kommen, und alle teilen sich die Ratenlimits, die Tern pro Adresse führt: 10 fehlgeschlagene Anmeldeversuche pro 15 Minuten, 50 OAuth-Token-Anfragen pro 15 Minuten und 20 Client-Registrierungen pro Stunde. Ein paar falsche Passwörter würden dann das ganze Team aussperren. Läuft Apache auf einem anderen Rechner, setze `HOST` auf eine Adresse, die Apache erreichen kann, beschränke den Port per Firewall so, dass sich nur Apache verbinden kann, und setze `TRUST_PROXY` auf die IP-Adresse von Apache.
+Lass `TRUST_PROXY` nicht weg. Ohne diese Einstellung scheint jede Anfrage von der Adresse von Apache zu kommen, und alle teilen sich die Ratenlimits, die Tern pro Adresse führt: 10 fehlgeschlagene Anmeldeversuche pro 15 Minuten, 10 Anfragen für ein neues Passwort pro Stunde, 50 OAuth-Token-Anfragen pro 15 Minuten und 20 Client-Registrierungen pro Stunde. Ein paar falsche Passwörter würden dann das ganze Team aussperren. Läuft Apache auf einem anderen Rechner, setze `HOST` auf eine Adresse, die Apache erreichen kann, beschränke den Port per Firewall so, dass sich nur Apache verbinden kann, und setze `TRUST_PROXY` auf die IP-Adresse von Apache.
 
 **2. Die Proxy-Module von Apache aktivieren.** Unter Debian und Ubuntu:
 

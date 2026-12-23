@@ -72,6 +72,27 @@ export function safeNext(next: unknown): string {
   return next;
 }
 
+const nextCookie = (ctx: AppContext) => (ctx.cfg.publicBaseUrl.startsWith('https://') ? '__Host-tern_next' : 'tern_next');
+const nextOptions = (ctx: AppContext) => ({ httpOnly: true, secure: ctx.cfg.publicBaseUrl.startsWith('https://'), sameSite: 'lax', path: '/' }) as const;
+
+/**
+ * Remembers where to go once somebody has opened the link in an email. This stays in the browser of the person who asked
+ * and never gets into the email: otherwise, anyone could have Tern send people a link to a page of their choice, such as
+ * the one that lets an app in.
+ */
+export function keepNext(ctx: AppContext, res: Response, next: unknown): void {
+  const path = safeNext(next);
+  if (path === '/app' || path.length > 2000) res.clearCookie(nextCookie(ctx), nextOptions(ctx));
+  else res.cookie(nextCookie(ctx), path, { ...nextOptions(ctx), maxAge: 3600_000 });
+}
+
+/** The page that `keepNext` remembered in this browser, or else the start page. */
+export function takeNext(ctx: AppContext, req: Request, res: Response): string {
+  const next = safeNext(parseCookies(req.headers.cookie)[nextCookie(ctx)]);
+  if (next !== '/app') res.clearCookie(nextCookie(ctx), nextOptions(ctx));
+  return next;
+}
+
 export function requireLogin(req: Request, res: Response, next: NextFunction): void {
   if (currentSession(res)) return next();
   res.redirect(303, `/login?next=${encodeURIComponent(safeNext(req.originalUrl))}`);
@@ -93,6 +114,11 @@ export function requireCsrf(ctx: AppContext) {
     }
     next();
   };
+}
+
+/** What counts as one visitor when limiting something: one connection usually has a whole /64 of IPv6 addresses. */
+export function networkOf(ip: string): string {
+  return ip.includes(':') && !ip.includes('.') ? `${ip.split('::')[0]!.split(':').slice(0, 4).join(':')}::` : ip;
 }
 
 /** Very small fixed-window limiter for the login form. */

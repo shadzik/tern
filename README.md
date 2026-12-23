@@ -70,6 +70,8 @@ Build and start:
 npm run build && npm start
 ```
 
+If someone forgets their password, `npm run cli -- user:password --email ...` sets a new one. With a mail server in `.env` (`SMTP_HOST` and the lines below it), people can do that themselves: the sign-in page then has the link "Forgot your password?". Test the settings with `npm run cli -- mail:test --to you@example.com`. Either way, a new password signs the person out everywhere, and AI apps such as Claude have to be connected again.
+
 `npm run dev` runs it with live reload. Run one instance only: the scheduler runs in-process and the database is SQLite. Back up `DATA_DIR` and `ENCRYPTION_KEY` together.
 
 ## 3. Connect your accounts
@@ -122,7 +124,7 @@ PORT=8787
 TRUST_PROXY=loopback                       # trust the X-Forwarded-For header that Apache adds
 ```
 
-Don't skip `TRUST_PROXY`. Without it every request seems to come from Apache's address, so everyone shares the rate limits Tern keeps per address: 10 failed sign-in attempts per 15 minutes, 50 OAuth token requests per 15 minutes and 20 client registrations per hour. A few wrong passwords would lock out the whole team. If Apache runs on another machine, set `HOST` to an address Apache can reach, firewall that port so only Apache can connect, and set `TRUST_PROXY` to Apache's IP address.
+Don't skip `TRUST_PROXY`. Without it every request seems to come from Apache's address, so everyone shares the rate limits Tern keeps per address: 10 failed sign-in attempts per 15 minutes, 10 requests for a new password per hour, 50 OAuth token requests per 15 minutes and 20 client registrations per hour. A few wrong passwords would lock out the whole team. If Apache runs on another machine, set `HOST` to an address Apache can reach, firewall that port so only Apache can connect, and set `TRUST_PROXY` to Apache's IP address.
 
 **2. Enable Apache's proxy modules.** On Debian and Ubuntu:
 
