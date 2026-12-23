@@ -88,6 +88,19 @@ You can export and delete for someone with `npm run cli -- user:export --email .
 
 `npm run dev` runs it with live reload. Run one instance only: the scheduler runs in-process and the database is SQLite.
 
+### Updating
+
+In the `server` folder:
+
+```bash
+npm run cli -- backup            # needs BACKUP_DIR, see below
+git pull
+npm ci && npm run build
+sudo systemctl restart tern      # or stop it and run npm start again
+```
+
+Tern brings its database up to date by itself when it starts. If the build fails, don't restart: the version that is running goes on.
+
 ### Backups
 
 Set `BACKUP_DIR` in `.env` to a folder outside `DATA_DIR`, best on another disk. Tern then copies the database there once a day while it runs, checks the copy, and keeps each picture and video once. Backups older than `BACKUP_KEEP_DAYS` (14 if you don't set it) are deleted, but only after a new one worked. `npm run cli -- backup` takes one right away, for example before an update.

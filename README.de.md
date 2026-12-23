@@ -90,6 +90,19 @@ Herunterladen und löschen kannst du auch für jemanden übernehmen, mit `npm ru
 
 `npm run dev` startet den Server mit Live-Reload. Betreibe nur eine Instanz: Der Scheduler läuft im selben Prozess, und die Datenbank ist SQLite.
 
+### Aktualisieren
+
+Im Ordner `server`:
+
+```bash
+npm run cli -- backup            # braucht BACKUP_DIR, siehe unten
+git pull
+npm ci && npm run build
+sudo systemctl restart tern      # oder beenden und npm start noch einmal ausführen
+```
+
+Tern bringt seine Datenbank beim Start selbst auf den neuen Stand. Wenn der Build scheitert, starte nicht neu: Die laufende Version arbeitet weiter.
+
 ### Sicherungskopien
 
 Trage in `.env` bei `BACKUP_DIR` einen Ordner außerhalb von `DATA_DIR` ein, am besten auf einer anderen Festplatte. Tern kopiert die Datenbank dann einmal am Tag im laufenden Betrieb dorthin, prüft die Kopie und legt jedes Bild und Video einmal ab. Kopien, die älter sind als `BACKUP_KEEP_DAYS` (ohne Angabe 14 Tage), werden gelöscht, aber erst, wenn eine neue geklappt hat. `npm run cli -- backup` legt sofort eine an, zum Beispiel vor einem Update.
