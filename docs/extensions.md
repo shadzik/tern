@@ -123,7 +123,7 @@ npm start
 | `web` | Your pages. They come before Tern's, so they can also replace one or stand in front of it. |
 | `menu` | Links in the header, for people who are signed in. |
 | `notice` | A line at the top of Tern's pages, such as "Your trial ends in 3 days", with a link if you like. It is told which workspace the page is about. |
-| `visitorMenu` | Links in the header for visitors who are not signed in, such as your prices. `end: 'link'` or `end: 'button'` puts one at the right end, for example "Sign in". Pages with a single question, such as the sign-in, don't show them. |
+| `visitorMenu` | Links in the header for visitors who are not signed in, such as your prices. `end: 'link'` or `end: 'button'` puts one at the right end, for example "Sign in". Pages with a single question, such as the sign-in, don't show them. The third argument is the path of the page they are on, so a link to a part of that page can be just `#prices`. |
 | `footer` | Links at the bottom of every page, for everyone, such as your imprint and privacy policy. |
 | `signUpUrl` | Your page for creating an account. The sign-in page links to it, with the page to open afterwards in `?next=`. Pass that through `safeNext` before you redirect to it. |
 | `signUpNote` | What people agree to when they create an account, such as a link to your terms. Tern shows it on its own page for people who were invited to a workspace. Such an account does not come from your sign-up page, so don't expect a row in your tables for everyone. |

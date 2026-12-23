@@ -94,8 +94,11 @@ export interface Extension {
   web?(router: Router, parts: { ctx: AppContext; plans: PlanService; oauth: TernOAuthProvider }): void;
   /** Links for the header, for people who are signed in. If it fails, the page is shown without them. */
   menu?(who: { user: User; lang: Lang }, ctx: AppContext): MenuItem[];
-  /** Links for the header, for visitors who are not signed in, such as your prices. If it fails, the page is shown without them. */
-  visitorMenu?(lang: Lang, ctx: AppContext): MenuItem[];
+  /**
+   * Links for the header, for visitors who are not signed in, such as your prices. If it fails, the page is shown without them.
+   * `path` is the page they are on: a link to a part of that page can be just "#prices", so that it doesn't load again.
+   */
+  visitorMenu?(lang: Lang, ctx: AppContext, path: string): MenuItem[];
   /** Links for the bottom of every page, for everyone, such as the privacy policy. If it fails, the page is shown without them. */
   footer?(lang: Lang, ctx: AppContext): MenuItem[];
   /**
@@ -177,8 +180,8 @@ export class Extensions {
     return this.links('menu', (e) => e.menu?.(who, this.ctx()));
   }
 
-  visitorMenu(lang: Lang): MenuItem[] {
-    return this.links('menu', (e) => e.visitorMenu?.(lang, this.ctx()));
+  visitorMenu(lang: Lang, path: string): MenuItem[] {
+    return this.links('menu', (e) => e.visitorMenu?.(lang, this.ctx(), path));
   }
 
   footer(lang: Lang): MenuItem[] {

@@ -229,6 +229,22 @@ describe('own pages', () => {
     expect(member).toContain('<a class="brand" href="/app">');
   });
 
+  it('tells the menu for visitors which page they are on', async () => {
+    const site: Extension = {
+      name: 'site',
+      visitorMenu: (_lang, _ctx, path) => [{ label: 'Prices', href: path === '/' || path === '/de' ? '#prices' : '/#prices' }],
+      web: (r) => void r.get(['/', '/de', '/news'], (req, res) => {
+        if (req.path === '/de') speak(res, 'de');
+        page(res, 'Start', html`<h1>Start</h1>`, 200, undefined, 'wide');
+      }),
+    };
+    const t = await startTern({ extensions: [site] });
+    const menu = async (path: string) => /<nav class="menu"[^>]*>(.*?)<\/nav>/.exec(await (await fetch(`${t.base}${path}`, { headers: { 'accept-language': 'en' } })).text())?.[1];
+    // What comes after the question mark is not part of it.
+    for (const path of ['/', '/de', '/?utm_source=x']) expect([path, await menu(path)]).toEqual([path, '<a href="#prices">Prices</a>']);
+    expect(await menu('/news')).toBe('<a href="/#prices">Prices</a>');
+  });
+
   it('can show a page in the language that its address names', async () => {
     const site: Extension = {
       name: 'site',

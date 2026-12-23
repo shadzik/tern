@@ -50,13 +50,14 @@ export function whyNot(ctx: AppContext, res: Response, ask: () => void): string 
 
 /** Lets `page` show what extensions add: links in the header and at the bottom, and lines at the top. */
 export function menuMiddleware(ctx: AppContext) {
-  return (_req: Request, res: Response, next: NextFunction): void => {
+  return (req: Request, res: Response, next: NextFunction): void => {
     const s = currentSession(res);
+    const { path } = req;
     if (s) {
       res.locals['menu'] = () => ctx.extensions.menu({ user: s.user, lang: tr(res).lang });
       res.locals['notices'] = () => ctx.extensions.notices({ user: s.user, lang: tr(res).lang, workspaceId: res.locals['workspaceId'] });
     } else {
-      res.locals['visitorMenu'] = () => ctx.extensions.visitorMenu(tr(res).lang);
+      res.locals['visitorMenu'] = () => ctx.extensions.visitorMenu(tr(res).lang, path);
     }
     res.locals['footer'] = () => ctx.extensions.footer(tr(res).lang);
     next();
