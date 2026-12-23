@@ -4,6 +4,7 @@ import { Keyring } from './crypto.js';
 import { Db, makePrivate } from './db.js';
 import { Extensions, type Extension } from './extension.js';
 import { createLogger, type Logger } from './log.js';
+import { createMailer, type Mailer } from './mail.js';
 import { downloadPublicFile, publicFetch } from './media/download.js';
 import { MediaStore } from './media/store.js';
 import { GraphClient, MetaApiError } from './meta/graph.js';
@@ -26,12 +27,14 @@ export interface AppContext {
   metaOAuth: MetaOAuth;
   media: MediaStore;
   productTypes: ProductTypeCache;
+  /** Sends emails. Undefined if no mail server is set up. */
+  mail: Mailer | undefined;
   extensions: Extensions;
 }
 
 export function createContext(
   cfg: Config,
-  opts: { fetchImpl?: typeof fetch; downloadImpl?: typeof downloadPublicFile; log?: Logger; extensions?: readonly Extension[] } = {},
+  opts: { fetchImpl?: typeof fetch; downloadImpl?: typeof downloadPublicFile; log?: Logger; mail?: Mailer; extensions?: readonly Extension[] } = {},
 ): AppContext {
   const log = opts.log ?? createLogger(cfg.logLevel);
   const db = new Db(path.join(cfg.dataDir, 'tern.db'));
@@ -57,6 +60,7 @@ export function createContext(
     metaOAuth: new MetaOAuth(cfg, graph),
     media: new MediaStore(cfg, db, keys, log, opts.downloadImpl),
     productTypes: new ProductTypeCache(),
+    mail: opts.mail ?? createMailer(cfg),
     extensions: new Extensions(opts.extensions ?? [], () => ctx),
   };
   for (const e of ctx.extensions.list) db.migrateExtension(e.name, e.migrations ?? []);

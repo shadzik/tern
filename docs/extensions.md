@@ -152,6 +152,23 @@ Replies, ads and changes to websites have actions that start with the network, s
 
 An event is told once. If the server stops at that moment, it is not told again, so check the table `audit_log` at the start if you can't afford to miss one.
 
+## Sending emails
+
+If a mail server is set up in `.env` (`SMTP_HOST` and what follows it), `ctx.mail` sends emails that look like Tern. Otherwise it is `undefined`.
+
+```ts
+await ctx.mail?.send('someone@example.com', {
+  lang: 'en',
+  subject: 'Your trial ends tomorrow',
+  paragraphs: ['Your posts stay where they are.'],
+  button: { label: 'Choose a plan', href: `${ctx.cfg.publicBaseUrl}/plans` },
+});
+```
+
+It resolves when the mail server has taken the email and throws if it refused it. Pass only addresses that you have checked, and limit how often a visitor can make your server write to an address that they typed in; `LoginLimiter` helps with that. In tests, hand `createContext` your own `mail` to catch the emails.
+
+To test the settings, run `npm run cli -- mail:test --to you@example.com`.
+
 ## Moving to a newer Tern
 
 Back up `DATA_DIR` first, because Tern updates its tables at the next start.

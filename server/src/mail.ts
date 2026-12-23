@@ -1,0 +1,86 @@
+import nodemailer, { type Transporter } from 'nodemailer';
+import type { Config } from './config.js';
+import { COLORS } from './web/brand.js';
+import { html, raw } from './web/html.js';
+import type { Lang } from './web/i18n/index.js';
+
+/** What an email says. The text and the HTML version are both made from this, so they can't differ. */
+export interface Letter {
+  lang: Lang;
+  subject: string;
+  paragraphs: string[];
+  /** The one thing to do, below the paragraphs. */
+  button?: { label: string; href: string };
+  /** Small print below the button. */
+  after?: string[];
+}
+
+export interface Mailer {
+  /** Resolves once the mail server has taken the email, and fails if it did not. */
+  send(to: string, letter: Letter): Promise<void>;
+}
+
+export function letterText(letter: Letter, home: string): string {
+  const button = letter.button ? [`${letter.button.label}:\n${letter.button.href}`] : [];
+  return [...letter.paragraphs, ...button, ...(letter.after ?? []), `Tern\n${home}`].join('\n\n') + '\n';
+}
+
+export function letterHtml(letter: Letter, home: string): string {
+  const { ink, sea } = COLORS;
+  const p = (text: string, style: string) => html`<p style="margin:0 0 16px;${style}">${text}</p>`;
+  const { button } = letter;
+  // Mail programs drop style sheets and SVG, so every style stands on its element and the logo is a PNG.
+  return html`${raw('<!doctype html>')}<html lang="${letter.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${letter.subject}</title></head>
+<body style="margin:0;padding:24px 12px;background:#eef3f6;color:${ink};font:16px/1.55 'Avenir Next','Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto"><tr><td style="padding:32px 28px 16px;background:#fff;border:1px solid #d6e0e7;border-radius:12px">
+<img src="${home}/icon.png" width="44" height="44" alt="Tern" style="display:block;border:0;margin:0 0 22px">
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">${letter.subject}</h1>
+${letter.paragraphs.map((text) => p(text, ''))}
+${button ? html`<p style="margin:26px 0"><a href="${button.href}" style="display:inline-block;padding:12px 22px;background:${sea};color:#fff;border-radius:8px;font-weight:600;text-decoration:none">${button.label}</a></p>` : ''}
+${(letter.after ?? []).map((text) => p(text, 'font-size:14px;color:#53646f'))}
+${button ? html`<p style="margin:0 0 16px;font-size:13px;color:#53646f;word-break:break-all">${button.href}</p>` : ''}
+</td></tr><tr><td style="padding:16px 28px;font-size:13px"><a href="${home}" style="color:#53646f">Tern</a></td></tr></table></body></html>`.toString();
+}
+
+const isLocal = (host: string): boolean => /^(localhost|127(\.\d+){3}|::1)$/i.test(host);
+
+/** How to reach the mail server. Passwords and emails only ever travel encrypted, except to a server on this machine. */
+export function smtpOptions(m: NonNullable<Config['mail']>) {
+  const local = isLocal(m.host);
+  const secure = m.port === 465;
+  return {
+    host: m.host,
+    port: m.port,
+    secure,
+    requireTLS: !secure && !local,
+    // A mail server on this machine often has a certificate for its public name, or one it made itself.
+    ...(local ? { tls: { rejectUnauthorized: false } } : {}),
+    ...(m.user ? { auth: { user: m.user, pass: m.password } } : {}),
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 30_000,
+    disableFileAccess: true,
+    disableUrlAccess: true,
+  };
+}
+
+/** Undefined if no mail server is set up. */
+export function createMailer(cfg: Config): Mailer | undefined {
+  const { mail } = cfg;
+  if (!mail) return undefined;
+  const transport: Transporter = nodemailer.createTransport(smtpOptions(mail));
+  return {
+    async send(to, letter) {
+      await transport.sendMail({
+        from: mail.from,
+        // As an object, so that nothing in it is read as a second address.
+        to: { name: '', address: to },
+        subject: letter.subject,
+        text: letterText(letter, cfg.publicBaseUrl),
+        html: letterHtml(letter, cfg.publicBaseUrl),
+        // Keeps out-of-office replies away.
+        headers: { 'Auto-Submitted': 'auto-generated' },
+      });
+    },
+  };
+}

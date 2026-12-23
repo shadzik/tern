@@ -8,6 +8,7 @@ export { loadConfig, SERVER_VERSION, type Config } from './config.js';
 export { createContext, type AppContext } from './context.js';
 export { Db, type AuditEvent, type Row } from './db.js';
 export type { Logger } from './log.js';
+export { letterHtml, letterText, type Letter, type Mailer } from './mail.js';
 
 // Refusing something in a way that the AI app and the user understand.
 export { ToolError } from './mcp/util.js';

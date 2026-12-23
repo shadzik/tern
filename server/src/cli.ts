@@ -2,7 +2,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { loadConfig } from './config.js';
 import { Db } from './db.js';
+import { createMailer } from './mail.js';
 import {
   createUser,
   createWorkspace,
@@ -23,6 +25,7 @@ const USAGE = `Tern admin CLI
   npm run cli -- workspace:member --workspace ws_... --email teammate@example.com --role owner|member
   npm run cli -- workspace:remove-member --workspace ws_... --email teammate@example.com
   npm run cli -- list
+  npm run cli -- mail:test --to you@example.com
 
 Without --password a strong random password is generated and printed once.
 Reads DATA_DIR from the environment or .env (default ./data).`;
@@ -43,6 +46,7 @@ async function main(): Promise<void> {
       owner: { type: 'string' },
       workspace: { type: 'string' },
       role: { type: 'string' },
+      to: { type: 'string' },
     },
     allowPositionals: false,
   });
@@ -53,6 +57,15 @@ async function main(): Promise<void> {
   }
   if (command === 'gen-key') {
     console.log(crypto.randomBytes(32).toString('base64'));
+    return;
+  }
+
+  if (command === 'mail:test') {
+    if (!values.to) throw new Error('--to is required.');
+    const mailer = createMailer(loadConfig());
+    if (!mailer) throw new Error('No mail server is set up. Add SMTP_HOST and MAIL_FROM to .env.');
+    await mailer.send(values.to, { lang: 'en', subject: 'Tern can send emails', paragraphs: ['This is a test. If you can read it, the mail settings are right.'] });
+    console.log(`The mail server took the email to ${values.to}. If it doesn't arrive, look in the spam folder.`);
     return;
   }
 

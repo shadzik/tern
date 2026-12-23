@@ -134,6 +134,7 @@ describe('own pages', () => {
         ctx.db.run('INSERT INTO cloud_notes (text) VALUES (?)', String(req.body.text));
         res.redirect(303, '/account');
       });
+      r.post('/join', form, (_req, res) => page(res, 'Join', html`<h1>Join</h1>`, 422, undefined, 'signin'));
       r.use('/app', (_req, res, next) => (currentSession(res)?.user.email.startsWith('member') ? page(res, 'Suspended', html`<h1>Suspended</h1>`, 403) : next()));
     },
   };
@@ -156,6 +157,12 @@ describe('own pages', () => {
     expect((await t.post('/account', { text: 'no token' }, cookie)).status).toBe(403);
     expect((await t.post('/account', { text: 'hello', _csrf: own._csrf }, cookie)).status).toBe(303);
     expect(t.ctx.db.all('SELECT text FROM cloud_notes').map((r) => r['text'])).toEqual(['hello']);
+
+    // Switching the language on the answer to a form leads to the same address, not to the sign-in page.
+    const answer = async (p: string, body: Record<string, string>) => /language\/de\?next=([^"]+)/.exec(await (await t.post(p, body)).text())![1]!;
+    expect(decodeURIComponent(await answer('/join?token=a', {}))).toBe('/join?token=a');
+    expect(decodeURIComponent(await answer('/join?token=a', { next: '/app?all=1' }))).toBe('/join?next=%2Fapp%3Fall%3D1');
+    expect(decodeURIComponent(await answer('/join', { next: '//evil.example' }))).toBe('/join?next=%2Fapp');
   });
 
   it('can replace a page of Tern or stand in front of it', async () => {

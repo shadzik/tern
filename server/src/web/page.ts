@@ -24,9 +24,11 @@ export function menuMiddleware(ctx: AppContext) {
 /** Sends a whole page around `body`, in the visitor's language. */
 export function page(res: Response, title: string, body: Raw, status = 200, flash?: LayoutOptions['flash'], look?: LayoutOptions['look']): void {
   const s = currentSession(res);
-  // Switching the language opens the same page again. A page that answers a form can't be opened again, so go elsewhere.
-  const { method, originalUrl } = res.req;
-  const here = method === 'GET' && !originalUrl.startsWith('/connect/') ? originalUrl : look === 'signin' ? `/login?next=${encodeURIComponent(safeNext(res.req.body?.next))}` : '/app';
+  // Switching the language opens the same page again. A page that answers a form can't be opened again, so go elsewhere:
+  // for signing in and the like to the empty form, which has the same address.
+  const { method, originalUrl, body: sent } = res.req;
+  const empty = sent?.next === undefined ? originalUrl : `${originalUrl.split('?')[0]}?next=${encodeURIComponent(safeNext(sent.next))}`;
+  const here = method === 'GET' && !originalUrl.startsWith('/connect/') ? originalUrl : look === 'signin' ? empty : '/app';
   const menu = (res.locals['menu'] as (() => MenuItem[]) | undefined)?.();
   res
     .status(status)

@@ -80,6 +80,13 @@ const EnvSchema = z.object({
   /** Lets Claude search Reddit. */
   REDDIT_CLIENT_ID: z.string().trim().default(''),
   REDDIT_CLIENT_SECRET: z.string().trim().default(''),
+  /** Mail server for sending emails: port 465 for TLS from the start, any other for STARTTLS. Without a host, no emails are sent. */
+  SMTP_HOST: z.string().trim().default(''),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: z.string().trim().default(''),
+  SMTP_PASSWORD: z.string().default(''),
+  /** The sender, as an address or as "Name <address>". */
+  MAIL_FROM: z.string().trim().default(''),
   /** Express "trust proxy" setting: false, true, a hop count, or a comma-separated list of addresses/subnets. */
   TRUST_PROXY: z.string().default('false'),
   SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(1000).default(30_000),
@@ -131,6 +138,8 @@ export type Config = {
   linkedinAds: OAuthApp;
   reddit: OAuthApp;
   linkedinVersion: string;
+  /** Null: Tern can't send emails. */
+  mail: { host: string; port: number; user: string; password: string; from: { name: string; address: string } } | null;
   trustProxy: boolean | number | string;
   schedulerIntervalMs: number;
   accessTokenTtlSeconds: number;
@@ -152,6 +161,17 @@ function normalizeOrigin(raw: string, name: string): string {
 function oauthApp(prefix: string, clientId: string, clientSecret: string): OAuthApp {
   if (!clientId !== !clientSecret) throw new Error(`Set both ${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET, or neither.`);
   return { clientId, clientSecret };
+}
+
+function mailSettings(e: z.infer<typeof EnvSchema>): Config['mail'] {
+  if (!e.SMTP_HOST) return null;
+  const [, quoted, plain, inside, alone] = /^(?:(?:"([^"]*)"|([^"<>]*?))\s*<([^<>\s]+)>|([^<>\s]+))$/.exec(e.MAIL_FROM) ?? [];
+  const address = inside ?? alone ?? '';
+  if (!/^[^\s@,;:"]+@[^\s@,;:"]+$/.test(address)) {
+    throw new Error('SMTP_HOST needs a sender in MAIL_FROM, such as tern@example.com or Tern <tern@example.com>.');
+  }
+  if (!e.SMTP_USER !== !e.SMTP_PASSWORD) throw new Error('Set both SMTP_USER and SMTP_PASSWORD, or neither.');
+  return { host: e.SMTP_HOST, port: e.SMTP_PORT, user: e.SMTP_USER, password: e.SMTP_PASSWORD, from: { name: (quoted ?? plain ?? '').trim(), address } };
 }
 
 function parseTrustProxy(raw: string): boolean | number | string {
@@ -209,6 +229,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     linkedinAds: oauthApp('LINKEDIN_ADS', e.LINKEDIN_ADS_CLIENT_ID, e.LINKEDIN_ADS_CLIENT_SECRET),
     reddit: oauthApp('REDDIT', e.REDDIT_CLIENT_ID, e.REDDIT_CLIENT_SECRET),
     linkedinVersion: e.LINKEDIN_VERSION,
+    mail: mailSettings(e),
     trustProxy: parseTrustProxy(e.TRUST_PROXY),
     schedulerIntervalMs: e.SCHEDULER_INTERVAL_MS,
     accessTokenTtlSeconds: e.ACCESS_TOKEN_TTL_SECONDS,
