@@ -135,17 +135,24 @@ export async function startTern(
     );
   }
 
-  const tools = async (userId: string, allWorkspaces = false) => {
+  const connect = async (userId: string, allWorkspaces: boolean) => {
     const mcp = createMcpServer({ ctx, plans: tern.plans, executor: tern.executor }, { userId, workspaceId: a, allWorkspaces, clientId: 'c' });
     const [x, y] = InMemoryTransport.createLinkedPair();
     await mcp.connect(x);
     const client = new Client({ name: 't', version: '1' });
     await client.connect(y);
+    return client;
+  };
+  const tools = async (userId: string, allWorkspaces = false) => {
+    const client = await connect(userId, allWorkspaces);
     return async (name: string, args: Record<string, unknown> = {}): Promise<any> => {
       const r: any = await client.callTool({ name, arguments: args });
       return JSON.parse(r.content[0].text);
     };
   };
+  /** Everything that a tool answers with, not only its text. */
+  const content = async (userId: string, name: string, args: Record<string, unknown>) =>
+    ((await (await connect(userId, false)).callTool({ name, arguments: args })) as { content: Array<{ type: string; data?: string; mimeType?: string }> }).content;
 
   const image = async () => {
     const bytes = await sharp({ create: { width: 1080, height: 1080, channels: 3, background: '#336699' } }).jpeg().toBuffer();
@@ -202,7 +209,7 @@ export async function startTern(
     return { html, _csrf: field('_csrf'), version: field('version'), req: field('req') };
   };
 
-  return { ctx, tern, meta, base, dataDir, owner, member, a, b, tools, image, video, plan, status, post, login, open };
+  return { ctx, tern, meta, base, dataDir, owner, member, a, b, tools, content, image, video, plan, status, post, login, open };
 }
 
 /** A real HTTP server in Meta's place, for failures that happen below `fetch`. */

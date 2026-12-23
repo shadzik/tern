@@ -128,6 +128,7 @@ npm start
 | `signUpNote` | What people agree to when they create an account, such as a link to your terms. Tern shows it on its own page for people who were invited to a workspace. Such an account does not come from your sign-up page, so don't expect a row in your tables for everyone. |
 | `exportData` | What your tables store about a person. It gets into the file with their data ("Download my data"), under `more` and the name of your extension. |
 | `beforeTool` | Runs before each tool that an AI app uses. Throw a `ToolError` to refuse the call; the app gets its message. |
+| `beforeUpload` | Runs before a file is added to the media library, by an AI app, from an address or on the website. Throw a `PlanError` to refuse it. The website asks once before anything is sent, with the size of all files together, and then again for each file. |
 | `beforePublish` | Runs before each post goes out, scheduled or direct. Throw a `PlanError` to stop it; the post fails with that message. |
 | `problem` | The message of one of your `PlanError`s in the other languages. Write the message itself in English: it is stored with the post, and the website and emails show what this returns for it. |
 | `deletionNote` | What else happens when somebody deletes a workspace or their account, such as a subscription that ends. It is shown before they confirm. |
@@ -136,7 +137,7 @@ npm start
 | `onError` | Hears about every error in the log, for example so that you can email whoever runs the server. `message` is the same each time for the same kind of error, and `detail` has the rest. What only concerns one customer, such as a post that a network refuses, is not an error. |
 | `start`, `stop` | For your own timers and connections. |
 
-If `beforeTool` or `beforePublish` fails for another reason, the call or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. If `exportData` fails, the download fails, so nobody gets half of their data. A mistake in `menu`, `footer`, `notice`, `deletionNote`, `problem`, `onCharge`, `onEvent` or `onError` is logged and stops nothing.
+If `beforeTool`, `beforeUpload` or `beforePublish` fails for another reason, the call, the file or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. If `exportData` fails, the download fails, so nobody gets half of their data. A mistake in `menu`, `footer`, `notice`, `deletionNote`, `problem`, `onCharge`, `onEvent` or `onError` is logged and stops nothing.
 
 Change Tern's data with the functions that `tern-server` exports, such as `createUser` and `setMembership`, and only read its tables directly. `storageOf` says how many files a workspace has and how big they are together. Tern's tables can change with a new version; `migrations` that refer to them should use nothing but their `id`.
 

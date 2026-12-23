@@ -648,7 +648,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'Start a media upload',
       description:
-        'Reserves a media library slot for your own file and returns where to PUT the bytes. Files up to 32 MB get one uploadUrl; larger files get multipart parts (PUT each exact byte range and keep each ETag). Then call media_complete. Types: image/jpeg, image/png, image/webp (converted to JPEG), video/mp4, video/quicktime. Limits: images 30 MB, videos 1 GB. What a network takes can be less: Instagram 300 MB, LinkedIn 500 MB, X 512 MB per video.',
+        'Reserves a media library slot for a file and returns where to PUT the bytes. Only for apps that can send files, such as Claude Code. If you cannot, for example with a picture that the user shows you in a chat, ask them to upload it at uploadPage (media_list has the address) and continue with media_list. Files up to 32 MB get one uploadUrl; larger files get multipart parts (PUT each exact byte range and keep each ETag). Then call media_complete. Types: image/jpeg, image/png, image/webp (converted to JPEG), video/mp4, video/quicktime. Limits: images 30 MB, videos 1 GB. What a network takes can be less: Instagram 300 MB, LinkedIn 500 MB, X 512 MB per video.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         filename: z.string().min(1).max(255),
@@ -699,7 +699,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     'media_list',
     {
       title: 'List media library',
-      description: 'Lists ready files in the workspace media library, newest first: mediaId, filename, kind, size, dimensions, createdAt.',
+      description: 'Lists ready files in the workspace media library, newest first: mediaId, filename, kind, size, dimensions, createdAt. uploadPage is where the user can add pictures and videos in the browser. Look at a picture with media_get before you write about it.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         kind: z.enum(['image', 'video']).optional(),
@@ -710,7 +710,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     async (a) => {
       const wsId = workspaceFor(a.workspaceId);
       const items = ctx.media.list(wsId, a.kind, a.limit ?? 50);
-      return ok({ count: items.length, media: items.map((m) => mediaView(ctx.media, m, false)) });
+      return ok({ count: items.length, uploadPage: `${ctx.cfg.publicBaseUrl}/app/w/${wsId}/files`, media: items.map((m) => mediaView(ctx.media, m, false)) });
     },
   );
 
@@ -718,7 +718,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     'media_get',
     {
       title: 'Get a media item',
-      description: 'Details of one media library item plus a short-lived (1 hour) signed url to view or download it.',
+      description: 'Details of one media library item plus a short-lived (1 hour) signed url to view or download it. For a picture, the result also shows it to you in small.',
       inputSchema: { workspaceId: workspaceIdArg, mediaId: z.string().regex(/^med_[A-Za-z0-9_-]+$/) },
       annotations: READ,
     },
@@ -726,7 +726,15 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       const wsId = workspaceFor(a.workspaceId);
       const rec = ctx.media.get(wsId, a.mediaId);
       if (!rec) throw new ToolError('not_found', `No media ${a.mediaId} in this workspace.`);
-      return ok({ media: mediaView(ctx.media, rec, true) });
+      const result = ok({ media: mediaView(ctx.media, rec, true) });
+      if (rec.status === 'ready' && rec.kind === 'image') {
+        try {
+          result.content.push({ type: 'image', data: (await ctx.media.preview(rec)).toString('base64'), mimeType: 'image/jpeg' });
+        } catch (err) {
+          ctx.log.warn('no preview of a picture', { mediaId: rec.id, err: String(err) });
+        }
+      }
+      return result;
     },
   );
 

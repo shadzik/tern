@@ -34,6 +34,7 @@ button.danger{background:var(--bad);border-color:var(--bad)}button.danger:hover{
 button.slim,.btn.slim{padding:5px 13px;font-size:14px}
 input[type=email],input[type=password],input[type=text],input[type=date],select{font:inherit;padding:10px 12px;border:1px solid #b9c8d2;border-radius:9px;width:100%;background:#fff;color:var(--ink)}
 select{appearance:none;padding-right:40px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2353646f' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center}select+p{margin-top:8px}
+input[type=file]{font:inherit;width:100%;padding:16px;border:1px dashed #8fa4b1;border-radius:9px;background:var(--bg);color:var(--ink)}::file-selector-button{font:inherit;font-weight:600;margin-right:14px;padding:7px 16px;border:1px solid #b9c8d2;border-radius:9px;background:var(--card);color:var(--ink);cursor:pointer}
 label{display:block;margin:16px 0 6px;font-weight:600}
 input.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;letter-spacing:.12em}
 .scan{display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px;align-items:start}.scan svg{border:1px solid var(--line);border-radius:10px}.scan .mono{font-size:15px;margin:0}

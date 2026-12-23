@@ -1,13 +1,21 @@
 import type { Request, Response, Router } from 'express';
 import type { AppContext } from '../context.js';
 import { MEDIA_IN_USE, deleteFiles, storageOf } from '../media/library.js';
-import { getWorkspace, type Role } from '../repo.js';
+import { MEDIA_LIMITS, MediaError } from '../media/store.js';
+import { PlanError } from '../plans/common.js';
+import { getRole, getWorkspace, type Role } from '../repo.js';
 import { html, raw, type Raw } from './html.js';
 import { tr } from './i18n/index.js';
+import type { LayoutOptions } from './layout.js';
+import { MultipartError, boundaryOf, multipart } from './multipart.js';
 import { csrfField, errorPage, flashFrom, form, page } from './page.js';
-import { currentSession, requireCsrf, requireLogin } from './session.js';
+import { currentSession, isOwnForm, requireCsrf, requireLogin } from './session.js';
 
 const PER_PAGE = 50;
+/** For one form. Apache refuses more than 1 GiB unless somebody changed it. */
+const MAX_FORM = MEDIA_LIMITS.videoMaxBytes;
+/** How many forms with files one person can send at the same time. */
+const MAX_AT_ONCE = 3;
 
 interface File {
   id: string;
@@ -40,10 +48,29 @@ export function filePages(r: Router, ctx: AppContext, membership: (req: Request,
     }</a><div><a class="name" href="${url}">${f.filename}</a>${more}</div>`;
   };
 
-  r.get('/app/w/:ws/files', requireLogin, (req, res) => {
-    const wsId = String(req.params['ws']);
-    const role = membership(req, res, wsId);
-    if (!role) return;
+  /** Why this person cannot add files right now, in their language. */
+  const refusal = (res: Response, workspaceId: string, bytes: number): string | undefined => {
+    try {
+      ctx.media.check({ workspaceId, userId: currentSession(res)!.user.id, bytes });
+      return undefined;
+    } catch (err) {
+      if (err instanceof PlanError) return ctx.extensions.problem(err.message, tr(res));
+      throw err;
+    }
+  };
+
+  const uploadCard = (res: Response, wsId: string, failed: Raw | undefined): Raw => {
+    const { t: all, number } = tr(res);
+    const t = all.files.upload;
+    const closed = refusal(res, wsId, 1);
+    if (closed) return html`<h2>${t.title}</h2><div class="card">${closed}</div>`;
+    return html`<h2>${t.title}</h2><form class="card" method="post" action="/app/w/${wsId}/files" enctype="multipart/form-data">${csrfField(currentSession(res)!)}${failed ?? ''}
+      <label for="files" style="margin-top:0">${t.pick}</label><input id="files" type="file" name="files" multiple required accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" aria-describedby="files-help">
+      <p class="small muted" id="files-help" style="margin-top:8px">${t.help(number(MEDIA_LIMITS.imageMaxBytes / 1024 ** 2), number(PER_PAGE))}</p>
+      <button type="submit">${t.now}</button><p class="small muted" style="margin-top:12px">${t.then}</p></form>`;
+  };
+
+  const filesPage = (req: Request, res: Response, wsId: string, role: Role, o: { status?: number; flash?: LayoutOptions['flash']; failed?: Raw } = {}): void => {
     const { t: all, number, size, day } = tr(res);
     const t = all.files;
     const isOwner = role === 'owner';
@@ -62,9 +89,10 @@ export function filePages(r: Router, ctx: AppContext, membership: (req: Request,
       res,
       t.title,
       html`<div style="max-width:760px"><p class="crumb"><a href="/app/w/${wsId}">${getWorkspace(db, wsId)!.name}</a></p><h1>${t.title}</h1>
+      ${uploadCard(res, wsId, o.failed)}
       ${storage.files === 0
         ? html`<div class="card muted">${t.none}</div>`
-        : html`<p class="row"><span>${t.summary(number(storage.files), size(storage.bytes))}</span><span class="spacer"></span><span class="small">${sort(t.newest, false)}</span><span class="small">${sort(t.largest, true)}</span></p>
+        : html`<h2>${t.library}</h2><p class="row"><span>${t.summary(number(storage.files), size(storage.bytes))}</span><span class="spacer"></span><span class="small">${sort(t.newest, false)}</span><span class="small">${sort(t.largest, true)}</span></p>
           ${isOwner
             ? html`<form method="get" action="/app/w/${wsId}/files/delete"><ul class="posts">${shown.map(row)}</ul><button class="secondary" type="submit">${t.remove.select}</button></form>`
             : html`<ul class="posts">${shown.map(row)}</ul>`}
@@ -73,9 +101,87 @@ export function filePages(r: Router, ctx: AppContext, membership: (req: Request,
                 current < pages ? html`<a class="btn secondary slim" href="${address(bySize, current + 1)}">${t.next}</a>` : ''
               }</nav>`
             : ''}`}</div>`,
-      200,
-      flashFrom(req, res),
+      o.status ?? 200,
+      o.flash ?? flashFrom(req, res),
     );
+  };
+
+  r.get('/app/w/:ws/files', requireLogin, (req, res) => {
+    const wsId = String(req.params['ws']);
+    const role = membership(req, res, wsId);
+    if (role) filesPage(req, res, wsId, role);
+  });
+
+  const uploading = new Map<string, number>();
+  r.post('/app/w/:ws/files', requireLogin, async (req, res) => {
+    const wsId = String(req.params['ws']);
+    const role = membership(req, res, wsId);
+    if (!role) return;
+    const { t: all, lang } = tr(res);
+    const t = all.files.upload;
+    const userId = currentSession(res)!.user.id;
+    const answer = (status: number, text: string, failed?: Raw) => filesPage(req, res, wsId, role, { status, flash: { kind: 'error', text }, failed });
+
+    // The size is known before the files are here. Say no at once, not after half an hour.
+    const boundary = boundaryOf(req.headers['content-type']);
+    const size = Number(req.headers['content-length']);
+    if (!boundary) return void isOwnForm(ctx, req, res, undefined);
+    if (!(size <= MAX_FORM)) return answer(413, t.tooMuch);
+    const closed = refusal(res, wsId, size);
+    if (closed) return answer(422, closed);
+    const running = uploading.get(userId) ?? 0;
+    if (running >= MAX_AT_ONCE) return answer(429, t.tooMany);
+
+    const mayAdd = () => getRole(db, wsId, userId) !== undefined;
+    let added = 0;
+    let isOwn = false;
+    const failed: Array<{ name: string; why: string }> = [];
+    uploading.set(userId, running + 1);
+    try {
+      for await (const part of multipart(req, boundary)) {
+        if (part.filename === undefined) {
+          if (part.name !== '_csrf') continue;
+          let token = '';
+          for await (const piece of part.data) if (token.length < 200) token += piece.toString('latin1');
+          if (!isOwnForm(ctx, req, res, token)) return;
+          isOwn = true;
+          continue;
+        }
+        if (!isOwn) return void isOwnForm(ctx, req, res, undefined);
+        if (part.filename === '') continue;
+        const name = part.filename.slice(0, 120);
+        if (added + failed.length >= PER_PAGE) {
+          failed.push({ name, why: t.why.tooManyFiles });
+          continue;
+        }
+        try {
+          await ctx.media.receive({ workspaceId: wsId, userId, filename: part.filename, mayAdd }, part.data);
+          added++;
+        } catch (err) {
+          if (err instanceof PlanError) failed.push({ name, why: ctx.extensions.problem(err.message, tr(res)) });
+          else if (err instanceof MediaError) failed.push({ name, why: err.code === 'unsupported_type' ? t.why.type : err.code === 'too_large' ? t.why.size : t.why.broken });
+          else throw err;
+        }
+      }
+    } catch (err) {
+      // Somebody closed the page, or the connection broke.
+      if (req.destroyed && !req.complete) return;
+      if (err instanceof MultipartError) return answer(400, t.incomplete);
+      throw err;
+    } finally {
+      const left = (uploading.get(userId) ?? 1) - 1;
+      if (left > 0) uploading.set(userId, left);
+      else uploading.delete(userId);
+    }
+    if (!isOwn) return void isOwnForm(ctx, req, res, undefined);
+    // Whoever has left the workspace in the meantime must not see its files.
+    const now = membership(req, res, wsId);
+    if (!now) return;
+    if (failed.length > 0) {
+      return answer(422, t.someFailed(added), html`<ul style="margin:0 0 18px;padding-left:20px" lang="${lang}">${failed.map((f) => html`<li><strong>${f.name}</strong>: ${f.why}</li>`)}</ul>`);
+    }
+    if (added === 0) return answer(422, t.nothing);
+    res.redirect(303, `/app/w/${wsId}/files?msg=files_added`);
   });
 
   /** The workspace, if this person is one of its owners. Undefined after an answer that says why not. */

@@ -68,7 +68,7 @@ export function createContext(
     download: opts.downloadImpl ?? downloadPublicFile,
     graph,
     metaOAuth: new MetaOAuth(cfg, graph),
-    media: new MediaStore(cfg, db, keys, log, opts.downloadImpl),
+    media: new MediaStore(cfg, db, keys, log, opts.downloadImpl, (file) => extensions.beforeUpload(file)),
     productTypes: new ProductTypeCache(),
     mail: opts.mail ?? createMailer(cfg),
     extensions,

@@ -103,19 +103,19 @@ export function requireLogin(req: Request, res: Response, next: NextFunction): v
 /** CSRF: the form token must match the session, and a present Origin header must be ours. */
 export function requireCsrf(ctx: AppContext) {
   return (req: Request, res: Response, next: NextFunction): void => {
-    const s = currentSession(res);
-    const origin = req.headers.origin;
-    if (origin && origin !== ctx.cfg.publicBaseUrl) {
-      res.status(403).type('text/plain').send(tr(res).t.error.crossSite);
-      return;
-    }
-    const sent = typeof req.body?._csrf === 'string' ? req.body._csrf : '';
-    if (!s || !sent || !timingSafeEqualStr(sent, s.csrfToken)) {
-      res.status(403).type('text/plain').send(tr(res).t.error.formExpired);
-      return;
-    }
-    next();
+    if (isOwnForm(ctx, req, res, req.body?._csrf)) next();
   };
+}
+
+/** Whether a form comes from one of Tern's own pages. `sent` is its field `_csrf`. If not, this answers with the reason. */
+export function isOwnForm(ctx: AppContext, req: Request, res: Response, sent: unknown): boolean {
+  const s = currentSession(res);
+  const origin = req.headers.origin;
+  const { error } = tr(res).t;
+  const problem =
+    origin && origin !== ctx.cfg.publicBaseUrl ? error.crossSite : !s || typeof sent !== 'string' || !sent || !timingSafeEqualStr(sent, s.csrfToken) ? error.formExpired : undefined;
+  if (problem) res.status(403).type('text/plain').send(problem);
+  return problem === undefined;
 }
 
 /** What counts as one visitor when limiting something: one connection usually has a whole /64 of IPv6 addresses. */

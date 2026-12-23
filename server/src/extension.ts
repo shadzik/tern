@@ -2,6 +2,7 @@ import type { Router } from 'express';
 import type { AppContext } from './context.js';
 import type { AuditEvent } from './db.js';
 import type { Logger } from './log.js';
+import type { NewFile } from './media/store.js';
 import type { TernOAuthProvider } from './oauth/provider.js';
 import type { Plan, PlanService } from './plans/service.js';
 import type { User } from './repo.js';
@@ -95,6 +96,11 @@ export interface Extension {
   exportData?(userId: string, ctx: AppContext): Record<string, unknown> | undefined;
   /** Runs before each tool. Throw a ToolError to refuse the call. Any other error refuses it too, and is logged. */
   beforeTool?(call: ToolCall, ctx: AppContext): void | Promise<void>;
+  /**
+   * Runs before a file is added to the media library, no matter how: by an AI app, from an address, or on the website. Throw a
+   * PlanError to refuse it. The website also asks before anything is sent, then with the size of all files together.
+   */
+  beforeUpload?(file: NewFile, ctx: AppContext): void;
   /** Runs before each post goes out, scheduled or not. Throw a PlanError to stop it: the post fails with that message. */
   beforePublish?(plan: Plan, ctx: AppContext): void | Promise<void>;
   /** Hears what the use of a network costs, right after it. An error here is logged and stops nothing. */
@@ -198,6 +204,10 @@ export class Extensions {
 
   async beforeTool(call: ToolCall): Promise<void> {
     for (const e of this.list) await e.beforeTool?.(call, this.ctx());
+  }
+
+  beforeUpload(file: NewFile): void {
+    for (const e of this.list) e.beforeUpload?.(file, this.ctx());
   }
 
   async beforePublish(plan: Plan): Promise<void> {

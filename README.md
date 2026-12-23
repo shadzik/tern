@@ -142,6 +142,8 @@ The `reel-editor` skill works on a Mac only, because the editing happens on your
 
 **claude.ai**: Settings → Connectors → Add custom connector → `https://YOUR-HOST/mcp`.
 
+Claude Code uploads pictures and videos from your computer by itself. The Claude app can't, so upload them on the workspace page under **Files** and tell Claude which ones to use.
+
 You can revoke a connected app at any time on the workspace page under **Connect an AI client**.
 
 ## Running behind Apache
@@ -243,7 +245,7 @@ sudo journalctl -u tern -f         # follow the log
 
 - **503 Service Unavailable:** Apache can't reach Tern. On the server, check `systemctl status tern` and `curl http://127.0.0.1:8787/healthz`. On RHEL and Fedora, check the SELinux setting from step 2.
 - **"Cross-site sign-in blocked" or "Cross-site request blocked":** `PUBLIC_BASE_URL` doesn't match the address in the browser. Check the `https://`, the host name, and that there's no port in it.
-- **413 Request Entity Too Large on uploads:** something in front of Tern limits request size, usually ModSecurity (its `SecRequestBodyLimit` and `SecRequestBodyNoFilesLimit` settings). Tern sends up to 32 MB in one upload request and splits bigger files into 16 MB parts, so allow at least 32 MB for the Tern host.
+- **413 Request Entity Too Large on uploads:** something in front of Tern limits request size, usually ModSecurity (its `SecRequestBodyLimit` and `SecRequestBodyNoFilesLimit` settings). Claude Code sends up to 32 MB in one request and splits bigger files into 16 MB parts. On the website, all files of one upload arrive in a single request of up to 1 GB, so allow that much for the Tern host. Without ModSecurity, Apache allows it already.
 - **502 Proxy Error on a slow tool call**, with `The timeout specified has expired` in Apache's error log: Tern took longer than `ProxyTimeout`. Raise it, and keep it above `PUBLISH_WAIT_SECONDS`.
 
 ## Tools
@@ -305,7 +307,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 | `voc_fetch_url`, `voc_search_reddit`, `pagespeed_analyze` | The text of a web page, Reddit posts, how fast a page is |
 | **For all social networks** | |
 | `tern_publish_status` | Follow a publish job that was still processing |
-| `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Media library. Direct or multipart upload; PNG and WebP become JPEG. Files are kept until an owner deletes them, here or on the website under "Files" |
+| `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Media library. Direct or multipart upload; PNG and WebP become JPEG. Claude can look at the pictures. Files are kept until an owner deletes them, here or on the website under "Files" |
 | `channel_submit_plan` | Schedule a post; an owner approves it at `approveUrl` (or the workspace auto-approves). Images given by URL are copied into the media library |
 | `tern_schedule_list`, `tern_schedule_move`, `tern_schedule_cancel` | List, move and cancel. A scheduled post changes only after an owner confirms in the browser |
 
@@ -332,7 +334,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 418 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 439 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Building on Tern
 

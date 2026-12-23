@@ -16,7 +16,6 @@ describe('the page with the files', () => {
     const t = await startTern();
     const cookie = await t.login();
     const home = `/app/w/${t.a}`;
-    expect((await t.open(home, cookie)).html).not.toContain(`${home}/files`);
     expect((await t.open(`${home}/files`, cookie)).html).toContain('No files yet');
     const photo = await t.image();
     const { rec } = await t.video(3_400_000);

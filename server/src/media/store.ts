@@ -126,7 +126,10 @@ export function sniffMime(head: Buffer): string | null {
   if (head.length >= 12 && head.toString('latin1', 0, 4) === 'RIFF' && head.toString('latin1', 8, 12) === 'WEBP')
     return 'image/webp';
   if (head.length >= 12 && head.toString('latin1', 4, 8) === 'ftyp') {
-    return head.toString('latin1', 8, 12) === 'qt  ' ? 'video/quicktime' : 'video/mp4';
+    const brand = head.toString('latin1', 8, 12);
+    // iPhone photos (HEIC), AVIF images and audio files are built the same way.
+    if (/^(?:he[a-z0-9]{2}|mif\d|msf\d|avi[fs]|M4[ABP] )$/.test(brand)) return null;
+    return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4';
   }
   return null;
 }
@@ -149,7 +152,9 @@ export function isPrivateUrl(raw: string): boolean {
 }
 
 function safeFilename(name: string): string {
-  const base = path.basename(name).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  // Without their accents, so that Röstung.jpg becomes Rostung.jpg and not R-stung.jpg. Three letters have no accent to remove.
+  const plain = name.normalize('NFKD').replace(/\p{M}+/gu, '').replace(/ß/g, 'ss').replace(/ł/g, 'l').replace(/Ł/g, 'L');
+  const base = path.basename(plain).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
   return (base || 'file').slice(0, 120);
 }
 
@@ -167,8 +172,17 @@ export interface UploadInstructions {
   next: string;
 }
 
+/** A file that is about to be added to the library. */
+export interface NewFile {
+  workspaceId: string;
+  userId: string;
+  bytes: number;
+}
+
 export class MediaStore {
   private readonly root: string;
+  /** For files that are still arriving and whose size is not known yet. */
+  private readonly incoming: string;
   /** Completions in progress by media id, so that a repeated call joins the first instead of racing it. */
   private readonly completing = new Map<string, Promise<{ record: MediaRecord; warnings: string[] }>>();
 
@@ -178,8 +192,11 @@ export class MediaStore {
     private readonly keys: Keyring,
     private readonly log: Logger,
     private readonly download: typeof downloadPublicFile = downloadPublicFile,
+    /** Throws if this file must not be added. */
+    readonly check: (file: NewFile) => void = () => {},
   ) {
     this.root = path.join(cfg.dataDir, 'media');
+    this.incoming = path.join(this.root, '.incoming');
     fs.mkdirSync(this.root, { recursive: true });
   }
 
@@ -239,26 +256,11 @@ export class MediaStore {
     if (input.byteSize > max) {
       throw new MediaError('too_large', `File is ${input.byteSize} bytes; the limit for ${kind}s is ${max} bytes.`);
     }
-    const id = newId('med');
+    this.check({ workspaceId: input.workspaceId, userId: input.userId, bytes: input.byteSize });
     const multipart = input.byteSize > MEDIA_LIMITS.singlePutMaxBytes;
     const partSize = multipart ? MEDIA_LIMITS.partSize : input.byteSize;
     const partCount = multipart ? Math.ceil(input.byteSize / partSize) : 1;
-    this.db.run(
-      `INSERT INTO media (id, workspace_id, filename, declared_mime, kind, declared_size, purposes, status, part_size, part_count, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'uploading', ?, ?, ?, ?)`,
-      id,
-      input.workspaceId,
-      safeFilename(input.filename),
-      mime,
-      kind,
-      input.byteSize,
-      JSON.stringify(input.purposes),
-      partSize,
-      partCount,
-      input.userId,
-      Date.now(),
-    );
-    fs.mkdirSync(path.join(this.dirFor(id), 'parts'), { recursive: true });
+    const id = this.reserve({ ...input, mimeType: mime, partSize, partCount });
     const exp = Math.floor(Date.now() / 1000) + MEDIA_LIMITS.uploadUrlTtlSeconds;
     const urlFor = (part: number) => {
       const sig = this.keys.sign(this.keys.uploadSigningKey, `${id}.${part}.${exp}`);
@@ -285,6 +287,68 @@ export class MediaStore {
       out.uploadUrl = urlFor(1);
     }
     return out;
+  }
+
+  private reserve(o: { workspaceId: string; userId: string; filename: string; mimeType: string; byteSize: number; purposes: string[]; partSize: number; partCount: number }): string {
+    const id = newId('med');
+    this.db.run(
+      `INSERT INTO media (id, workspace_id, filename, declared_mime, kind, declared_size, purposes, status, part_size, part_count, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'uploading', ?, ?, ?, ?)`,
+      id,
+      o.workspaceId,
+      safeFilename(o.filename),
+      o.mimeType,
+      ALLOWED_TYPES[o.mimeType]!,
+      o.byteSize,
+      JSON.stringify(o.purposes),
+      o.partSize,
+      o.partCount,
+      o.userId,
+      Date.now(),
+    );
+    fs.mkdirSync(path.join(this.dirFor(id), 'parts'), { recursive: true });
+    return id;
+  }
+
+  /**
+   * Adds a file that arrives piece by piece, such as one from a form. Reads it to its end even if it is refused, so that
+   * whatever follows it can be read. `mayAdd` is asked once the file is here, which can be minutes later.
+   */
+  async receive(o: { workspaceId: string; userId: string; filename: string; mayAdd: () => boolean }, data: AsyncIterable<Buffer>): Promise<MediaRecord> {
+    await fsp.mkdir(this.incoming, { recursive: true });
+    const tmp = path.join(this.incoming, crypto.randomBytes(12).toString('hex'));
+    const file = await fsp.open(tmp, 'wx');
+    try {
+      let head: Buffer = Buffer.alloc(0);
+      let byteSize = 0;
+      let mimeType: string | null = null;
+      let refused: MediaError | undefined;
+      try {
+        for await (const piece of data) {
+          byteSize += piece.length;
+          if (refused) continue;
+          if (head.length < 16) {
+            head = Buffer.concat([head, piece.subarray(0, 16 - head.length)]);
+            mimeType = sniffMime(head);
+            if (head.length === 16 && !mimeType) refused = new MediaError('unsupported_type', 'This is not a JPEG, PNG, WebP, MP4 or MOV file.');
+          }
+          const isImage = mimeType !== null && ALLOWED_TYPES[mimeType] === 'image';
+          if (byteSize > (isImage ? MEDIA_LIMITS.imageMaxBytes : MEDIA_LIMITS.videoMaxBytes)) refused = new MediaError('too_large', 'The file is too large.');
+          if (!refused) await file.appendFile(piece);
+        }
+      } finally {
+        await file.close();
+      }
+      if (refused) throw refused;
+      if (!mimeType) throw new MediaError('unsupported_type', 'This is not a JPEG, PNG, WebP, MP4 or MOV file.');
+      if (!o.mayAdd()) throw new MediaError('not_found', 'The workspace is gone, or this person has left it.');
+      this.check({ workspaceId: o.workspaceId, userId: o.userId, bytes: byteSize });
+      const id = this.reserve({ ...o, mimeType, byteSize, purposes: ['publish'], partSize: byteSize, partCount: 1 });
+      await fsp.rename(tmp, path.join(this.dirFor(id), 'parts', '1'));
+      return (await this.complete(o.workspaceId, id, undefined)).record;
+    } finally {
+      await fsp.rm(tmp, { force: true });
+    }
   }
 
   /** Express handler for PUT /uploads/:mediaId/:part. Authenticated by the signed URL alone. */
@@ -596,9 +660,20 @@ export class MediaStore {
     }
   }
 
+  /** A small JPEG of a picture, for an AI app that wants to see it. */
+  async preview(rec: MediaRecord): Promise<Buffer> {
+    return sharp(this.filePath(rec)).resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer();
+  }
+
   /** Removes uploads abandoned for more than a day. */
   async cleanupStale(): Promise<number> {
     const cutoff = Date.now() - 24 * 3600 * 1000;
+    // Only a server that was stopped in the middle leaves something here.
+    for (const name of await fsp.readdir(this.incoming).catch(() => [])) {
+      const file = path.join(this.incoming, name);
+      const { mtimeMs } = await fsp.stat(file).catch(() => ({ mtimeMs: Infinity }));
+      if (mtimeMs < cutoff) await fsp.rm(file, { force: true });
+    }
     const stale = this.db.all<{ id: string }>("SELECT id FROM media WHERE status = 'uploading' AND created_at < ?", cutoff);
     for (const { id } of stale) {
       await fsp.rm(this.dirFor(id), { recursive: true, force: true });

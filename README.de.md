@@ -144,6 +144,8 @@ Der Skill `reel-editor` funktioniert nur auf einem Mac, weil der Schnitt auf dei
 
 **claude.ai**: Settings → Connectors → Add custom connector → `https://DEIN-HOST/mcp`.
 
+Claude Code lädt Bilder und Videos selbst von deinem Computer hoch. Die Claude-App kann das nicht: Lade sie auf der Workspace-Seite unter **Dateien** hoch und sag Claude, welche es nehmen soll.
+
 Eine verbundene App kannst du jederzeit auf der Workspace-Seite unter **KI-Client verbinden** widerrufen.
 
 ## Betrieb hinter Apache
@@ -245,7 +247,7 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 
 - **503 Service Unavailable:** Apache erreicht Tern nicht. Prüfe auf dem Server `systemctl status tern` und `curl http://127.0.0.1:8787/healthz`. Unter RHEL und Fedora prüfe die SELinux-Einstellung aus Schritt 2.
 - **„Cross-site sign-in blocked“ oder „Cross-site request blocked“:** `PUBLIC_BASE_URL` stimmt nicht mit der Adresse im Browser überein. Prüfe das `https://`, den Hostnamen und dass kein Port darin steht.
-- **413 Request Entity Too Large beim Hochladen:** Etwas vor Tern begrenzt die Größe von Anfragen, meist ModSecurity (die Einstellungen `SecRequestBodyLimit` und `SecRequestBodyNoFilesLimit`). Tern sendet bis zu 32 MB in einer Upload-Anfrage und teilt größere Dateien in Teile zu 16 MB auf; erlaube für den Tern-Host also mindestens 32 MB.
+- **413 Request Entity Too Large beim Hochladen:** Etwas vor Tern begrenzt die Größe von Anfragen, meist ModSecurity (die Einstellungen `SecRequestBodyLimit` und `SecRequestBodyNoFilesLimit`). Claude Code sendet bis zu 32 MB in einer Anfrage und teilt größere Dateien in Teile zu 16 MB auf. Auf der Website kommen alle Dateien eines Uploads in einer einzigen Anfrage von bis zu 1 GB an; erlaube das also für den Tern-Host. Ohne ModSecurity lässt Apache das schon zu.
 - **502 Proxy Error bei einem langsamen Tool-Aufruf**, mit `The timeout specified has expired` im Fehlerlog von Apache: Tern hat länger gebraucht als `ProxyTimeout`. Erhöhe den Wert und halte ihn über `PUBLISH_WAIT_SECONDS`.
 
 ## Tools
@@ -307,7 +309,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 | `voc_fetch_url`, `voc_search_reddit`, `pagespeed_analyze` | Der Text einer Webseite, Beiträge auf Reddit, wie schnell eine Seite lädt |
 | **Für alle sozialen Netzwerke** | |
 | `tern_publish_status` | Status eines Veröffentlichungsauftrags abfragen, der noch in Verarbeitung war |
-| `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Medienbibliothek. Direkter oder mehrteiliger Upload (multipart); PNG und WebP werden zu JPEG. Dateien bleiben, bis ein Inhaber sie löscht, hier oder auf der Website unter „Dateien“ |
+| `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Medienbibliothek. Direkter oder mehrteiliger Upload (multipart); PNG und WebP werden zu JPEG. Claude kann sich die Bilder ansehen. Dateien bleiben, bis ein Inhaber sie löscht, hier oder auf der Website unter „Dateien“ |
 | `channel_submit_plan` | Einen Beitrag planen; ein Inhaber gibt ihn unter `approveUrl` frei (oder der Workspace gibt automatisch frei). Per URL angegebene Bilder werden in die Medienbibliothek kopiert |
 | `tern_schedule_list`, `tern_schedule_move`, `tern_schedule_cancel` | Auflisten, verschieben und stornieren. Ein geplanter Beitrag ändert sich erst, wenn ein Inhaber im Browser bestätigt |
 
@@ -334,7 +336,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 418 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 439 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Auf Tern aufbauen
 

@@ -413,8 +413,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
             : html`<p class="small muted">${w.noApps}</p>`}
         </div>
 
-        ${storage.files > 0
-          ? html`<h2>${t.files.title}</h2><div class="card"><p>${t.files.summary(number(storage.files), size(storage.bytes))}</p><a class="btn secondary slim" href="/app/w/${wsId}/files">${t.files.manage}</a></div>`
+        ${storage.files > 0 || connected
+          ? html`<h2>${t.files.title}</h2><div class="card"><p>${storage.files > 0 ? t.files.summary(number(storage.files), size(storage.bytes)) : t.files.short}</p><a class="btn secondary slim" href="/app/w/${wsId}/files">${storage.files > 0 ? t.files.manage : t.files.upload.title}</a></div>`
           : ''}
 
         <h2>${w.settings}</h2>
