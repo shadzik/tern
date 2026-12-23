@@ -309,3 +309,9 @@ Tern has two marks. The tick, a diving tern that is also a check mark, stands fo
 - **Limits set by the networks:** no numbers per post on LinkedIn and Google Business Profile, nothing to read on personal LinkedIn profiles, and replies on X only to people who mentioned or quoted you.
 - **`follower_count`.** Otto's skills use this account metric, but it no longer appears in Meta's metric table. Tern passes it through and lists it under `errors` if Meta refuses it.
 - **`ig_reels_avg_watch_time` units.** Meta's reference gives no unit. Tern reports milliseconds, as Otto observed on live accounts.
+
+## License
+
+- **Everything outside `plugin/`** is under the [Functional Source License](LICENSE.md) (FSL-1.1-MIT). You may use, change and share Tern for any purpose except a competing one: nobody else may offer it as a commercial product or service that replaces Tern or does much the same. Each version also becomes available under the MIT License two years after it was published.
+- **`plugin/`** is under the [MIT License](plugin/LICENSE). [NOTICE](plugin/NOTICE) says which skills are adapted from Otto's.
+- **Older versions,** up to commit `904c717`, were published under the MIT License and stay under it.

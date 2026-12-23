@@ -311,3 +311,9 @@ Tern hat zwei Zeichen. Der Haken, eine herabstoßende Seeschwalbe, die zugleich 
 - **Grenzen der Netzwerke:** keine Zahlen pro Beitrag bei LinkedIn und im Google Unternehmensprofil, keine lesbaren Daten aus persönlichen LinkedIn-Profilen, und Antworten auf X nur an Personen, die dich erwähnt oder zitiert haben.
 - **`follower_count`.** Ottos Skills verwenden diese Kontometrik, sie taucht aber nicht mehr in Metas Metriktabelle auf. Tern reicht sie trotzdem weiter und führt sie unter `errors` auf, wenn Meta sie ablehnt.
 - **Einheit von `ig_reels_avg_watch_time`.** Metas Referenz nennt keine Einheit. Tern gibt Millisekunden aus, wie Otto es bei echten Konten beobachtet hat.
+
+## Lizenz
+
+- **Alles außerhalb von `plugin/`** steht unter der [Functional Source License](LICENSE.md) (FSL-1.1-MIT). Du darfst Tern für jeden Zweck nutzen, ändern und weitergeben, außer um damit zu konkurrieren: Niemand sonst darf es als kommerzielles Produkt oder kommerziellen Dienst anbieten, der Tern ersetzt oder im Wesentlichen dasselbe tut. Jede Version gibt es zwei Jahre nach ihrer Veröffentlichung zusätzlich unter der MIT-Lizenz.
+- **`plugin/`** steht unter der [MIT-Lizenz](plugin/LICENSE). Welche Skills von Otto übernommen und angepasst wurden, steht in [NOTICE](plugin/NOTICE).
+- **Ältere Versionen** bis einschließlich Commit `904c717` wurden unter der MIT-Lizenz veröffentlicht und bleiben darunter.

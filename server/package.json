@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "description": "Tern: self-hosted marketing MCP server (social networks, website numbers, ads, websites and shops).",
-  "license": "MIT",
+  "license": "FSL-1.1-MIT",
   "type": "module",
   "engines": {
     "node": ">=22.13"
