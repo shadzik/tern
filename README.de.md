@@ -33,7 +33,7 @@ Browser des Workspace-Inhabers  ──anmelden, Instagram verbinden, Beiträge f
 2. **Ein professionelles Instagram-Konto** (Business oder Creator), das mit einer Facebook-Seite verknüpft ist. Wer es verbindet, muss diese Seite verwalten können.
 3. **Eine Meta-App**, siehe unten.
 
-Menü- und Schaltflächennamen stehen in dieser Anleitung auf Englisch, so wie sie im englischsprachigen Meta-Dashboard, in Claude und in der Web-App von Tern heißen. Die Web-App von Tern gibt es nur auf Englisch.
+Menü- und Schaltflächennamen von Meta und Claude stehen in dieser Anleitung auf Englisch, so wie sie im englischsprachigen Meta-Dashboard und in Claude heißen. Die Web-App von Tern gibt es auf Deutsch, Englisch und Polnisch; hier stehen die deutschen Namen.
 
 ## 1. Die Meta-App anlegen
 
@@ -72,7 +72,9 @@ npm run build && npm start
 
 ## 3. Instagram verbinden
 
-Öffne `https://DEIN-HOST`, melde dich an und klicke auf der Workspace-Seite auf **Connect Instagram**. Facebook fragt, welche Seiten und Instagram-Konten freigegeben werden sollen; lass alle Berechtigungen eingeschaltet. Danach listet die Workspace-Seite die Konten auf. Tokens werden verschlüsselt gespeichert. Tern verwendet das Seiten-Token, das nicht abläuft, solange du den Zugriff nicht widerrufst oder dein Facebook-Passwort änderst. Lehnt Meta später ein Token ab, markiert Tern die Verbindung, und die Tools antworten mit `reconnect_required` und dem Link, über den du sie wiederherstellst.
+Die Web-App von Tern richtet sich nach der Sprache des Browsers; über die Links unten auf jeder Seite stellst du sie um. Claude antwortet unabhängig davon in der Sprache, in der du schreibst.
+
+Öffne `https://DEIN-HOST`, melde dich an und klicke auf der Workspace-Seite auf **Instagram verbinden**. Facebook fragt, welche Seiten und Instagram-Konten freigegeben werden sollen; lass alle Berechtigungen eingeschaltet. Danach listet die Workspace-Seite die Konten auf. Tokens werden verschlüsselt gespeichert. Tern verwendet das Seiten-Token, das nicht abläuft, solange du den Zugriff nicht widerrufst oder dein Facebook-Passwort änderst. Lehnt Meta später ein Token ab, markiert Tern die Verbindung, und die Tools antworten mit `reconnect_required` und dem Link, über den du sie wiederherstellst.
 
 ## 4. Claude verbinden
 
@@ -82,7 +84,7 @@ npm run build && npm start
 claude mcp add --transport http tern https://DEIN-HOST/mcp
 ```
 
-Führe dann in Claude Code `/mcp` aus und wähle **Authenticate**. Ein Browserfenster öffnet sich: Melde dich bei Tern an, wähle den Workspace und klicke auf **Allow**. Die App kann dann nur diesen Workspace nutzen. Gehörst du zu mehreren, kannst du per Häkchen alle erlauben.
+Führe dann in Claude Code `/mcp` aus und wähle **Authenticate**. Ein Browserfenster öffnet sich: Melde dich bei Tern an, wähle den Workspace und klicke auf **Erlauben**. Die App kann dann nur diesen Workspace nutzen. Gehörst du zu mehreren, kannst du per Häkchen alle erlauben.
 
 **Claude Code: mit den Skills (Plugin)**
 
@@ -101,7 +103,7 @@ Der Skill `reel-editor` funktioniert nur auf einem Mac, weil der Schnitt auf dei
 
 **claude.ai**: Settings → Connectors → Add custom connector → `https://DEIN-HOST/mcp`.
 
-Eine verbundene App kannst du jederzeit auf der Workspace-Seite unter **Connect an AI client** widerrufen.
+Eine verbundene App kannst du jederzeit auf der Workspace-Seite unter **KI-Client verbinden** widerrufen.
 
 ## Betrieb hinter Apache
 
@@ -242,7 +244,7 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 89 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten und eine End-to-End-Suite, die den echten Server gegen eine nachgebildete Graph API laufen lässt. Die Nachbildung erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suite deckt den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden von Instagram, jedes Lese-Tool, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in allen drei Formaten, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 95 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und eine End-to-End-Suite, die den echten Server gegen eine nachgebildete Graph API laufen lässt. Die Nachbildung erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suite deckt den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden von Instagram, jedes Lese-Tool, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in allen drei Formaten, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Logo
 

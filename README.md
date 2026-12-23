@@ -70,6 +70,8 @@ npm run build && npm start
 
 ## 3. Connect Instagram
 
+Tern's web app speaks English, German and Polish. It follows the browser's language; the links at the bottom of each page switch it. Claude answers in the language you write in either way.
+
 Open `https://YOUR-HOST`, sign in, and click **Connect Instagram** on the workspace page. Facebook asks which Pages and Instagram accounts to share; keep every permission switched on. The workspace page then lists the accounts. Tokens are stored encrypted. Tern uses the Page token, which does not expire unless you revoke access or change your Facebook password. If Meta rejects a token later, Tern flags the connection and tools reply `reconnect_required` with the link to fix it.
 
 ## 4. Connect Claude
@@ -240,7 +242,7 @@ sudo journalctl -u tern -f         # follow the log
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 89 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages, and an end-to-end suite that runs the real server against a fake Graph API. The fake enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suite covers the OAuth flow (including code replay and refresh-token reuse), connecting Instagram, every read tool, uploads (including multipart and PNG→JPEG), publishing all three formats, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 95 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and an end-to-end suite that runs the real server against a fake Graph API. The fake enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suite covers the OAuth flow (including code replay and refresh-token reuse), connecting Instagram, every read tool, uploads (including multipart and PNG→JPEG), publishing all three formats, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Logo
 

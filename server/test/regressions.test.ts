@@ -1,23 +1,15 @@
-/**
- * One test per bug found in the December 2026 code review, and at the end tests of the web pages. Each app here is a real Tern on its own data folder;
- * only Meta is replaced, by a small function the test controls.
- */
+/** One test per bug found in the December 2026 code review. */
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import sharp from 'sharp';
-import { afterEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.js';
-import { loadConfig } from '../src/config.js';
-import { createContext } from '../src/context.js';
+import { describe, expect, it } from 'vitest';
 import { sha256Hex } from '../src/crypto.js';
 import { Db } from '../src/db.js';
 import { createMcpServer } from '../src/mcp/tools.js';
@@ -25,179 +17,9 @@ import { downloadPublicFile, isPublicAddress } from '../src/media/download.js';
 import { GraphClient } from '../src/meta/graph.js';
 import { listComments } from '../src/meta/instagram.js';
 import { publishContainer, waitForContainer } from '../src/meta/publish.js';
-import { createUser, createWorkspace, setAutoApprove, setMembership, setUserPassword } from '../src/repo.js';
+import { setAutoApprove, setUserPassword } from '../src/repo.js';
 import { endOfDayInZone, parseDateTimeInZone } from '../src/time.js';
-import { assetFiles, reportLogo } from '../src/web/brand.js';
-
-const HOUR = 3600_000;
-const DAY = 24 * HOUR;
-const PASSWORD = 'correct horse battery';
-const IG_A = '101';
-const IG_A2 = '102';
-const IG_B = '202';
-
-const cleanups: Array<() => unknown> = [];
-afterEach(async () => {
-  for (const fn of cleanups.splice(0).reverse()) await fn();
-});
-
-function tmpDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tern-reg-'));
-  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
-
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-interface MetaCall {
-  method: string;
-  path: string;
-  params: Record<string, string>;
-}
-type Handler = (call: MetaCall) => Response | undefined | Promise<Response | undefined>;
-
-/** Answers like Meta when all goes well; `override` can answer first, or throw to simulate a dead connection. */
-function fakeMeta() {
-  const state = { calls: [] as MetaCall[], override: undefined as Handler | undefined };
-  const containers = new Map<string, Record<string, string>>();
-  const fetchImpl = (async (input: string, init: RequestInit) => {
-    const url = new URL(input);
-    const params = Object.fromEntries(init.method === 'POST' ? new URLSearchParams(String(init.body)) : url.searchParams);
-    const call = { method: init.method ?? 'GET', path: url.pathname.replace('/v27.0/', ''), params };
-    state.calls.push(call);
-    const own = await state.override?.(call);
-    if (own) return own;
-    const [a, b] = call.path.split('/');
-    if (b === 'content_publishing_limit') return json({ data: [{ quota_usage: 0, config: { quota_total: 100 } }] });
-    if (b === 'media' && call.method === 'POST') {
-      const id = `7${containers.size}`;
-      containers.set(id, params);
-      return json({ id });
-    }
-    if (b === 'media_publish') return json({ id: '900' });
-    if (containers.has(a!)) return json({ status_code: 'FINISHED' });
-    if (a === '900') return json({ id: '900', permalink: 'https://www.instagram.com/p/x/' });
-    return json({ id: a, data: [] });
-  }) as unknown as typeof fetch;
-  return { state, fetchImpl, published: () => state.calls.filter((c) => c.path.endsWith('/media_publish')) };
-}
-
-async function startTern(o: { dataDir?: string; download?: typeof downloadPublicFile } = {}) {
-  const dataDir = o.dataDir ?? tmpDir();
-  const meta = fakeMeta();
-  const server = http.createServer();
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const cfg = loadConfig({
-    PUBLIC_BASE_URL: base,
-    ENCRYPTION_KEY: crypto.randomBytes(32).toString('base64'),
-    DATA_DIR: dataDir,
-    META_APP_ID: '1',
-    META_APP_SECRET: 's',
-    ALLOW_PRIVATE_MEDIA_URLS: 'true',
-    CONTAINER_POLL_MS: '10',
-    LOG_LEVEL: 'error',
-  });
-  const quiet = { debug() {}, info() {}, warn() {}, error() {} };
-  const ctx = createContext(cfg, { fetchImpl: meta.fetchImpl, downloadImpl: o.download, log: quiet });
-  const tern = createApp(ctx);
-  server.on('request', tern.app);
-  cleanups.push(async () => {
-    await tern.scheduler.stop();
-    server.closeAllConnections();
-    await new Promise<void>((r) => server.close(() => r()));
-    ctx.db.close();
-  });
-
-  const owner = await createUser(ctx.db, 'owner@example.test', PASSWORD);
-  const member = await createUser(ctx.db, 'member@example.test', PASSWORD);
-  const a = createWorkspace(ctx.db, 'Brand A', owner.id).id;
-  const b = createWorkspace(ctx.db, 'Brand B', owner.id).id;
-  setMembership(ctx.db, a, member.id, 'member');
-  for (const [ws, ig] of [[a, IG_A], [a, IG_A2], [b, IG_B]] as const) {
-    ctx.db.run(
-      `INSERT INTO meta_connections (id, workspace_id, fb_user_id, user_token_enc, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'connected', 1, 1)`,
-      `conn_${ig}`, ws, `fb${ig}`, ctx.keys.encrypt('token'),
-    );
-    ctx.db.run(
-      "INSERT INTO ig_accounts (workspace_id, ig_user_id, connection_id, page_id, username, updated_at) VALUES (?, ?, ?, 'p', ?, 1)",
-      ws, ig, `conn_${ig}`, `u${ig}`,
-    );
-  }
-
-  const tools = async (userId: string, allWorkspaces = false) => {
-    const mcp = createMcpServer({ ctx, plans: tern.plans, executor: tern.executor }, { userId, workspaceId: a, allWorkspaces, clientId: 'c' });
-    const [x, y] = InMemoryTransport.createLinkedPair();
-    await mcp.connect(x);
-    const client = new Client({ name: 't', version: '1' });
-    await client.connect(y);
-    return async (name: string, args: Record<string, unknown> = {}): Promise<any> => {
-      const r: any = await client.callTool({ name, arguments: args });
-      return JSON.parse(r.content[0].text);
-    };
-  };
-
-  const image = async () => {
-    const bytes = await sharp({ create: { width: 1080, height: 1080, channels: 3, background: '#336699' } }).jpeg().toBuffer();
-    const up = ctx.media.createUpload({ workspaceId: a, userId: owner.id, filename: 'a.jpg', mimeType: 'image/jpeg', byteSize: bytes.length, purposes: [] });
-    expect((await fetch(up.uploadUrl!, { method: 'PUT', body: new Uint8Array(bytes) })).status).toBe(200);
-    return (await ctx.media.complete(a, up.mediaId, undefined)).record;
-  };
-
-  /** A plan that is due `dueInMs` from now; approved unless said otherwise. */
-  const plan = async (mediaId: string, o2: { dueInMs?: number; ig?: string; caption?: string; approve?: boolean } = {}) => {
-    const { plan: p } = await tern.plans.submit({
-      workspaceId: a,
-      userId: owner.id,
-      clientId: null,
-      provider: 'meta_ig',
-      steps: [{ op: 'ig_publish_image', args: { igAccountId: o2.ig ?? IG_A, mediaId, caption: o2.caption ?? 'x' } }],
-      publishAt: new Date(Date.now() + 7 * DAY).toISOString(),
-      timeZone: 'UTC',
-      additional: true,
-    });
-    if (o2.approve !== false) tern.plans.decide(p.id, owner.id, 'approve', p.updatedAt);
-    if (o2.dueInMs !== undefined) {
-      // As if it had been approved well before its time.
-      ctx.db.run('UPDATE plans SET publish_at = ?, approved_at = CASE WHEN approved_at IS NULL THEN NULL ELSE ? END WHERE id = ?', Date.now() + o2.dueInMs, Date.now() - 30 * DAY, p.id);
-    }
-    return p.id;
-  };
-  const status = (id: string) => tern.plans.get(id)!.status;
-
-  const post = (p: string, form: Record<string, string>, cookie = '') =>
-    fetch(`${base}${p}`, {
-      method: 'POST',
-      redirect: 'manual',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
-      body: new URLSearchParams(form),
-    });
-  const login = async (email = owner.email) => {
-    const r = await post('/login', { email, password: PASSWORD });
-    expect(r.status).toBe(303);
-    return r.headers.get('set-cookie')!.split(';')[0]!;
-  };
-  const open = async (p: string, cookie: string) => {
-    const html = await (await fetch(`${base}${p}`, { headers: { cookie } })).text();
-    const field = (name: string) => new RegExp(`name="${name}" value="([^"]+)"`).exec(html)?.[1] ?? '';
-    return { html, _csrf: field('_csrf'), version: field('version'), req: field('req') };
-  };
-
-  return { ctx, tern, meta, base, dataDir, owner, member, a, b, tools, image, plan, status, post, login, open };
-}
-
-/** A real HTTP server in Meta's place, for failures that happen below `fetch`. */
-async function rawServer(handler: http.RequestListener): Promise<string> {
-  const s = http.createServer(handler);
-  await new Promise<void>((r) => s.listen(0, '127.0.0.1', () => r()));
-  cleanups.push(() => {
-    s.closeAllConnections();
-    return new Promise<void>((r) => s.close(() => r()));
-  });
-  return `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
-}
+import { HOUR, DAY, PASSWORD, IG_A, IG_A2, IG_B, cleanups, tmpDir, json, sleep, fakeMeta, startTern, rawServer } from './support.js';
 
 describe('publishing never reports a live post as failed', () => {
   const live = (publish: (res: http.ServerResponse) => void, recentFails = false): http.RequestListener => (req, res) => {
@@ -735,69 +557,5 @@ describe('publish times', () => {
     expect(endOfDayInZone('2027-12-31', 'UTC')).toBe(Date.parse('2028-01-01T00:00:00Z'));
     // Clocks go forward that night: the day has 23 hours.
     expect(endOfDayInZone('2027-03-28', 'Europe/Berlin')).toBe(Date.parse('2027-03-28T22:00:00Z'));
-  });
-});
-
-describe('web pages', () => {
-  it('puts posts that wait for an owner first, and only for owners', async () => {
-    const t = await startTern();
-    const rec = await t.image();
-    const waiting = await t.plan(rec.id, { approve: false });
-    const scheduled = await t.plan(rec.id);
-    const owner = (await t.open(`/app/w/${t.a}`, await t.login())).html;
-    const [first, upcoming] = [owner.indexOf('Waiting for your approval'), owner.indexOf('<h2>Upcoming</h2>')];
-    expect(first).toBeGreaterThan(0);
-    expect(owner.slice(first, upcoming)).toContain(`/app/plans/${waiting}" aria-label="Review`);
-    expect(owner.slice(first, upcoming)).not.toContain(scheduled);
-    expect(owner.slice(upcoming)).toContain(scheduled);
-    expect(owner.slice(upcoming)).not.toContain(waiting);
-    // The picture comes from Tern itself, through a signed address.
-    expect(owner).toContain(`<img src="${t.base}/m/${rec.id}/`);
-    const member = (await t.open(`/app/w/${t.a}`, await t.login('member@example.test'))).html;
-    expect(member).not.toContain('Waiting for your approval');
-    expect(member.slice(member.indexOf('<h2>Upcoming</h2>'))).toContain(waiting);
-  });
-
-  it('says what to do when Instagram is not connected, or no longer', async () => {
-    const t = await startTern();
-    const cookie = await t.login();
-    t.ctx.db.run("UPDATE meta_connections SET status = 'needs_reconnect', status_detail = 'The token expired' WHERE id = ?", `conn_${IG_B}`);
-    const link = `<a href="/app/w/${t.b}/connect/instagram">Reconnect Instagram</a>`;
-    const broken = (await t.open(`/app/w/${t.b}`, cookie)).html;
-    expect(broken).toContain(`stopped working: The token expired. ${link}`);
-    expect(broken).not.toContain('Connect Instagram to get started');
-    t.ctx.db.run('DELETE FROM meta_connections WHERE workspace_id = ?', t.b);
-    const empty = (await t.open(`/app/w/${t.b}`, cookie)).html;
-    expect(empty).toContain('Connect Instagram to get started');
-    expect(empty).toContain(`href="/app/w/${t.b}/connect/instagram">Connect Instagram</a>`);
-    expect((await t.open(`/app/w/${t.a}`, cookie)).html).not.toContain('stopped working');
-  });
-
-  it('serves its icons to everyone and offers one to AI apps', async () => {
-    const t = await startTern();
-    const page = (await t.open('/login', '')).html;
-    for (const [file, size] of [['favicon.ico', 48], ['apple-touch-icon.png', 180], ['icon.png', 512]] as const) {
-      const r = await fetch(`${t.base}/${file}`);
-      expect([file, r.status, r.headers.get('content-type')]).toEqual([file, 200, 'image/png']);
-      const { width, height } = await sharp(Buffer.from(await r.arrayBuffer())).metadata();
-      expect([width, height]).toEqual([size, size]);
-      if (file !== 'icon.png') expect(page).toContain(`href="/${file}"`);
-    }
-    expect((await fetch(`${t.base}/icon.svg`)).headers.get('content-type')).toContain('image/svg+xml');
-    const mcp = createMcpServer({ ctx: t.ctx, plans: t.tern.plans, executor: t.tern.executor }, { userId: t.owner.id, workspaceId: t.a, allWorkspaces: false, clientId: 'c' });
-    const [x, y] = InMemoryTransport.createLinkedPair();
-    await mcp.connect(x);
-    const client = new Client({ name: 't', version: '1' });
-    await client.connect(y);
-    expect(client.getServerVersion()?.icons).toEqual([{ src: `${t.base}/icon.png`, mimeType: 'image/png', sizes: ['512x512'] }]);
-  });
-
-  it('shows the same logo in the files, the reports and the porting script (fix: npm run assets)', () => {
-    const repo = fileURLToPath(new URL('../../', import.meta.url));
-    const read = (file: string) => fs.readFileSync(repo + file, 'utf8');
-    for (const [name, content] of Object.entries(assetFiles())) expect([name, read(`assets/${name}`)]).toEqual([name, `${content}\n`]);
-    const reports = fs.globSync('plugin/skills/*/*.html', { cwd: repo }).filter((f) => read(f).includes('class="brand"'));
-    expect(reports.length).toBe(12);
-    for (const file of [...reports, 'plugin/porting/port_skills.py']) expect([file, read(file).split(reportLogo()).length]).toEqual([file, 2]);
   });
 });

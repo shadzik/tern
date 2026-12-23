@@ -95,8 +95,8 @@ export function formatInZone(utcMs: number, tz: string): string {
   return `${local}${sign}${hh}:${mm}`;
 }
 
-export function humanInZone(utcMs: number, tz: string): string {
-  return new Intl.DateTimeFormat('en-US', {
+export function humanInZone(utcMs: number, tz: string, locale = 'en-US'): string {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: tz,
     dateStyle: 'full',
     timeStyle: 'short',

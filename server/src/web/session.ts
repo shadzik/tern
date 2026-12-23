@@ -2,6 +2,8 @@ import type { NextFunction, Request, Response } from 'express';
 import type { AppContext } from '../context.js';
 import { randomToken, sha256Hex, timingSafeEqualStr } from '../crypto.js';
 import { getUserById, type User } from '../repo.js';
+import { parseCookies } from './cookies.js';
+import { tr } from './i18n/index.js';
 
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 
@@ -14,24 +16,6 @@ export interface WebSession {
 export function cookieName(ctx: AppContext): string {
   // __Host- cookies must be Secure, so the prefix is only used over HTTPS.
   return ctx.cfg.publicBaseUrl.startsWith('https://') ? '__Host-tern_session' : 'tern_session';
-}
-
-export function parseCookies(header: string | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!header) return out;
-  for (const part of header.split(';')) {
-    const i = part.indexOf('=');
-    if (i < 0) continue;
-    const k = part.slice(0, i).trim();
-    const v = part.slice(i + 1).trim();
-    if (!k) continue;
-    try {
-      out[k] = decodeURIComponent(v);
-    } catch {
-      out[k] = v;
-    }
-  }
-  return out;
 }
 
 export function createSession(ctx: AppContext, res: Response, userId: string): void {
@@ -99,12 +83,12 @@ export function requireCsrf(ctx: AppContext) {
     const s = currentSession(res);
     const origin = req.headers.origin;
     if (origin && origin !== ctx.cfg.publicBaseUrl) {
-      res.status(403).type('text/plain').send('Cross-site request blocked.');
+      res.status(403).type('text/plain').send(tr(res).t.error.crossSite);
       return;
     }
     const sent = typeof req.body?._csrf === 'string' ? req.body._csrf : '';
     if (!s || !sent || !timingSafeEqualStr(sent, s.csrfToken)) {
-      res.status(403).type('text/plain').send('Form expired. Go back, reload the page and try again.');
+      res.status(403).type('text/plain').send(tr(res).t.error.formExpired);
       return;
     }
     next();

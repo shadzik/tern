@@ -1,5 +1,6 @@
 import { COLORS, logo, signInArt } from './brand.js';
 import { html, raw, type Raw } from './html.js';
+import { LANGUAGES, type Lang, type Translation } from './i18n/index.js';
 
 const STYLE = `
 :root{--bg:#eef3f6;--card:#fff;--ink:#14202b;--muted:#53646f;--line:#d6e0e7;--sea:#12627d;--sea-dark:#0d4b60;--ok:#17623f;--warn:#7a4800;--bad:#a32015;color-scheme:light}
@@ -12,6 +13,7 @@ header .bar{max-width:1120px;margin:0 auto;padding:14px 24px;display:flex;justif
 header form{margin:0}header .who{display:flex;gap:14px;align-items:center;min-width:0;font-size:14px;color:#c3d0d9}
 header .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 header button{background:transparent;border-color:#51636f;color:#fff;padding:5px 13px;font-size:14px}header button:hover{background:#24343f;border-color:#7f95a4}
+footer{width:100%;max-width:1120px;margin:auto auto 0;padding:0 24px 28px}.languages{display:flex;gap:18px;font-size:14px}.languages strong{color:var(--ink)}.languages a{color:var(--muted)}.split .languages{margin-top:28px}
 svg{display:block}.brand{display:block;border-radius:4px}
 main{width:100%;max-width:1120px;margin:0 auto;padding:32px 24px 64px}
 h1{font-size:30px;line-height:1.2;letter-spacing:-.015em;font-weight:700;margin:0 0 20px;overflow-wrap:anywhere}
@@ -63,6 +65,9 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 8px 
 `;
 
 export interface LayoutOptions {
+  translation: Translation;
+  /** The address of this page, to come back to after switching the language. */
+  here: string;
   title: string;
   body: Raw;
   userEmail?: string;
@@ -73,16 +78,22 @@ export interface LayoutOptions {
 }
 
 export function layout(o: LayoutOptions): string {
-  const main = html`<main>${o.flash ? html`<div class="flash ${o.flash.kind === 'error' ? 'error' : ''}" role="status">${o.flash.text}</div>` : ''}${o.body}</main>`;
+  const { t, lang } = o.translation;
+  const languages = html`<nav class="languages" aria-label="${t.language}">${(Object.keys(LANGUAGES) as Lang[]).map((l) =>
+    l === lang
+      ? html`<strong lang="${l}" aria-current="true">${LANGUAGES[l]}</strong>`
+      : html`<a href="/language/${l}?next=${encodeURIComponent(o.here)}" lang="${l}" hreflang="${l}" rel="nofollow">${LANGUAGES[l]}</a>`,
+  )}</nav>`;
+  const main = html`<main>${o.flash ? html`<div class="flash ${o.flash.kind === 'error' ? 'error' : ''}" role="status">${o.flash.text}</div>` : ''}${o.body}${o.look === 'signin' ? languages : ''}</main>`;
   const page =
     o.look === 'signin'
-      ? html`<body><div class="split"><div class="sea">${signInArt()}<div>${logo(44, 'dark')}</div><p>Plan Instagram with Claude.</p></div>${main}</div></body>`
+      ? html`<body><div class="split"><div class="sea">${signInArt()}<div>${logo(44, 'dark')}</div><p>${t.tagline}</p></div>${main}</div></body>`
       : html`<body class="${o.look === 'center' ? 'center' : ''}"><header><div class="bar"><a class="brand" href="/app">${logo(34, 'dark')}</a>
 ${o.userEmail
-    ? html`<div class="who"><span>${o.userEmail}</span><form method="post" action="/logout"><input type="hidden" name="_csrf" value="${o.csrf}"><button type="submit">Sign out</button></form></div>`
-    : ''}</div></header>${main}</body>`;
+    ? html`<div class="who"><span>${o.userEmail}</span><form method="post" action="/logout"><input type="hidden" name="_csrf" value="${o.csrf}"><button type="submit">${t.signOut}</button></form></div>`
+    : ''}</div></header>${main}<footer>${languages}</footer></body>`;
   return html`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="same-origin"><meta name="theme-color" content="${o.look === 'signin' ? COLORS.sea : COLORS.ink}"><title>${o.title} · Tern</title>
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>${raw(STYLE)}</style></head>

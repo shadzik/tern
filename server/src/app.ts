@@ -9,6 +9,7 @@ import { createMcpServer } from './mcp/tools.js';
 import { canonicalResource, TernOAuthProvider } from './oauth/provider.js';
 import { PlanExecutor, Scheduler } from './plans/executor.js';
 import { PlanService } from './plans/service.js';
+import { languageMiddleware, tr } from './web/i18n/index.js';
 import { sessionMiddleware } from './web/session.js';
 import { webRouter } from './web/routes.js';
 
@@ -120,15 +121,16 @@ export function createApp(ctx: AppContext): TernApp {
     if (!req.path.startsWith('/.well-known')) res.setHeader('Content-Security-Policy', CSP);
     next();
   });
+  app.use(languageMiddleware);
   app.use(sessionMiddleware(ctx));
   app.use(webRouter(ctx, { plans, oauth }));
 
   app.use((_req, res) => {
-    res.status(404).type('text/plain').send('Not found');
+    res.status(404).type('text/plain').send(tr(res).t.error.notFound);
   });
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     ctx.log.error('unhandled error', { err: err instanceof Error ? (err.stack ?? err.message) : String(err) });
-    if (!res.headersSent) res.status(500).type('text/plain').send('Something went wrong.');
+    if (!res.headersSent) res.status(500).type('text/plain').send(tr(res).t.error.crashed);
   });
 
   return { app, plans, executor, scheduler, oauth };

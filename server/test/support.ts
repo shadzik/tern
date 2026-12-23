@@ -1,0 +1,188 @@
+/** A real Tern on its own data folder; only Meta is replaced, by a small function the test controls. */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import sharp from 'sharp';
+import { afterEach, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
+import { createContext } from '../src/context.js';
+import { createMcpServer } from '../src/mcp/tools.js';
+import { downloadPublicFile } from '../src/media/download.js';
+import { createUser, createWorkspace, setMembership } from '../src/repo.js';
+
+export const HOUR = 3600_000;
+export const DAY = 24 * HOUR;
+export const PASSWORD = 'correct horse battery';
+export const IG_A = '101';
+export const IG_A2 = '102';
+export const IG_B = '202';
+
+export const cleanups: Array<() => unknown> = [];
+afterEach(async () => {
+  for (const fn of cleanups.splice(0).reverse()) await fn();
+});
+
+export function tmpDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tern-reg-'));
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+export const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export interface MetaCall {
+  method: string;
+  path: string;
+  params: Record<string, string>;
+}
+export type Handler = (call: MetaCall) => Response | undefined | Promise<Response | undefined>;
+
+/** Answers like Meta when all goes well; `override` can answer first, or throw to simulate a dead connection. */
+export function fakeMeta() {
+  const state = { calls: [] as MetaCall[], override: undefined as Handler | undefined };
+  const containers = new Map<string, Record<string, string>>();
+  const fetchImpl = (async (input: string, init: RequestInit) => {
+    const url = new URL(input);
+    const params = Object.fromEntries(init.method === 'POST' ? new URLSearchParams(String(init.body)) : url.searchParams);
+    const call = { method: init.method ?? 'GET', path: url.pathname.replace('/v27.0/', ''), params };
+    state.calls.push(call);
+    const own = await state.override?.(call);
+    if (own) return own;
+    const [a, b] = call.path.split('/');
+    if (b === 'content_publishing_limit') return json({ data: [{ quota_usage: 0, config: { quota_total: 100 } }] });
+    if (b === 'media' && call.method === 'POST') {
+      const id = `7${containers.size}`;
+      containers.set(id, params);
+      return json({ id });
+    }
+    if (b === 'media_publish') return json({ id: '900' });
+    if (containers.has(a!)) return json({ status_code: 'FINISHED' });
+    if (a === '900') return json({ id: '900', permalink: 'https://www.instagram.com/p/x/' });
+    return json({ id: a, data: [] });
+  }) as unknown as typeof fetch;
+  return { state, fetchImpl, published: () => state.calls.filter((c) => c.path.endsWith('/media_publish')) };
+}
+
+export async function startTern(o: { dataDir?: string; download?: typeof downloadPublicFile; containerTimeoutSeconds?: number } = {}) {
+  const dataDir = o.dataDir ?? tmpDir();
+  const meta = fakeMeta();
+  const server = http.createServer();
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const cfg = loadConfig({
+    PUBLIC_BASE_URL: base,
+    ENCRYPTION_KEY: crypto.randomBytes(32).toString('base64'),
+    DATA_DIR: dataDir,
+    META_APP_ID: '1',
+    META_APP_SECRET: 's',
+    ALLOW_PRIVATE_MEDIA_URLS: 'true',
+    CONTAINER_POLL_MS: '10',
+    ...(o.containerTimeoutSeconds ? { CONTAINER_TIMEOUT_SECONDS: String(o.containerTimeoutSeconds) } : {}),
+    LOG_LEVEL: 'error',
+  });
+  const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+  const ctx = createContext(cfg, { fetchImpl: meta.fetchImpl, downloadImpl: o.download, log: quiet });
+  const tern = createApp(ctx);
+  server.on('request', tern.app);
+  cleanups.push(async () => {
+    await tern.scheduler.stop();
+    server.closeAllConnections();
+    await new Promise<void>((r) => server.close(() => r()));
+    ctx.db.close();
+  });
+
+  const owner = await createUser(ctx.db, 'owner@example.test', PASSWORD);
+  const member = await createUser(ctx.db, 'member@example.test', PASSWORD);
+  const a = createWorkspace(ctx.db, 'Brand A', owner.id).id;
+  const b = createWorkspace(ctx.db, 'Brand B', owner.id).id;
+  setMembership(ctx.db, a, member.id, 'member');
+  for (const [ws, ig] of [[a, IG_A], [a, IG_A2], [b, IG_B]] as const) {
+    ctx.db.run(
+      `INSERT INTO meta_connections (id, workspace_id, fb_user_id, user_token_enc, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'connected', 1, 1)`,
+      `conn_${ig}`, ws, `fb${ig}`, ctx.keys.encrypt('token'),
+    );
+    ctx.db.run(
+      "INSERT INTO ig_accounts (workspace_id, ig_user_id, connection_id, page_id, username, updated_at) VALUES (?, ?, ?, 'p', ?, 1)",
+      ws, ig, `conn_${ig}`, `u${ig}`,
+    );
+  }
+
+  const tools = async (userId: string, allWorkspaces = false) => {
+    const mcp = createMcpServer({ ctx, plans: tern.plans, executor: tern.executor }, { userId, workspaceId: a, allWorkspaces, clientId: 'c' });
+    const [x, y] = InMemoryTransport.createLinkedPair();
+    await mcp.connect(x);
+    const client = new Client({ name: 't', version: '1' });
+    await client.connect(y);
+    return async (name: string, args: Record<string, unknown> = {}): Promise<any> => {
+      const r: any = await client.callTool({ name, arguments: args });
+      return JSON.parse(r.content[0].text);
+    };
+  };
+
+  const image = async () => {
+    const bytes = await sharp({ create: { width: 1080, height: 1080, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+    const up = ctx.media.createUpload({ workspaceId: a, userId: owner.id, filename: 'a.jpg', mimeType: 'image/jpeg', byteSize: bytes.length, purposes: [] });
+    expect((await fetch(up.uploadUrl!, { method: 'PUT', body: new Uint8Array(bytes) })).status).toBe(200);
+    return (await ctx.media.complete(a, up.mediaId, undefined)).record;
+  };
+
+  /** A plan that is due `dueInMs` from now; approved unless said otherwise. */
+  const plan = async (mediaId: string, o2: { dueInMs?: number; ig?: string; caption?: string; approve?: boolean } = {}) => {
+    const { plan: p } = await tern.plans.submit({
+      workspaceId: a,
+      userId: owner.id,
+      clientId: null,
+      provider: 'meta_ig',
+      steps: [{ op: 'ig_publish_image', args: { igAccountId: o2.ig ?? IG_A, mediaId, caption: o2.caption ?? 'x' } }],
+      publishAt: new Date(Date.now() + 7 * DAY).toISOString(),
+      timeZone: 'UTC',
+      additional: true,
+    });
+    if (o2.approve !== false) tern.plans.decide(p.id, owner.id, 'approve', p.updatedAt);
+    if (o2.dueInMs !== undefined) {
+      // As if it had been approved well before its time.
+      ctx.db.run('UPDATE plans SET publish_at = ?, approved_at = CASE WHEN approved_at IS NULL THEN NULL ELSE ? END WHERE id = ?', Date.now() + o2.dueInMs, Date.now() - 30 * DAY, p.id);
+    }
+    return p.id;
+  };
+  const status = (id: string) => tern.plans.get(id)!.status;
+
+  const post = (p: string, form: Record<string, string>, cookie = '') =>
+    fetch(`${base}${p}`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+      body: new URLSearchParams(form),
+    });
+  const login = async (email = owner.email) => {
+    const r = await post('/login', { email, password: PASSWORD });
+    expect(r.status).toBe(303);
+    return r.headers.get('set-cookie')!.split(';')[0]!;
+  };
+  const open = async (p: string, cookie: string) => {
+    const html = await (await fetch(`${base}${p}`, { headers: { cookie } })).text();
+    const field = (name: string) => new RegExp(`name="${name}" value="([^"]+)"`).exec(html)?.[1] ?? '';
+    return { html, _csrf: field('_csrf'), version: field('version'), req: field('req') };
+  };
+
+  return { ctx, tern, meta, base, dataDir, owner, member, a, b, tools, image, plan, status, post, login, open };
+}
+
+/** A real HTTP server in Meta's place, for failures that happen below `fetch`. */
+export async function rawServer(handler: http.RequestListener): Promise<string> {
+  const s = http.createServer(handler);
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', () => r()));
+  cleanups.push(() => {
+    s.closeAllConnections();
+    return new Promise<void>((r) => s.close(() => r()));
+  });
+  return `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+}
