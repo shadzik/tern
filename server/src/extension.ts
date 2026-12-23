@@ -1,6 +1,7 @@
 import type { Router } from 'express';
 import type { AppContext } from './context.js';
 import type { AuditEvent } from './db.js';
+import type { Logger } from './log.js';
 import type { TernOAuthProvider } from './oauth/provider.js';
 import type { Plan, PlanService } from './plans/service.js';
 import type { User } from './repo.js';
@@ -40,6 +41,14 @@ export interface ToolCall {
   /** The AI app, as in oauth_clients. */
   clientId: string;
   args: Readonly<Record<string, unknown>>;
+}
+
+/** Something that went wrong and that whoever runs the server should know, as it is in the log. */
+export interface LoggedError {
+  /** The same each time for the same kind of error. */
+  message: string;
+  /** What it was about this time, such as the ID of a workspace and what a network answered. Never a password or key. */
+  detail: Readonly<Record<string, unknown>>;
 }
 
 /** What somebody is about to delete. */
@@ -92,6 +101,11 @@ export interface Extension {
   onCharge?(charge: Charge, ctx: AppContext): void;
   /** Hears about everything that is written to the activity log, once it is saved. An error here is logged and stops nothing. */
   onEvent?(event: AuditEvent, ctx: AppContext): void | Promise<void>;
+  /**
+   * Hears about every error in the log, right after it is written, for example to tell whoever runs the server. Problems that only
+   * concern one customer, such as a post that a network refuses, are not errors. A mistake here is logged and stops nothing.
+   */
+  onError?(error: LoggedError, ctx: AppContext): void;
   /** Runs once the server takes requests. Scheduled posts wait for it. If it fails, the server stops. */
   start?(ctx: AppContext): void | Promise<void>;
   /** Runs when the server stops, after the last event and before the database closes. */
@@ -103,6 +117,7 @@ export class Extensions {
   readonly signUpUrl: string | undefined;
   readonly checkTools: boolean;
   readonly hearEvents: boolean;
+  readonly hearErrors: boolean;
   private readonly busy = new Set<Promise<void>>();
 
   constructor(
@@ -115,6 +130,7 @@ export class Extensions {
     this.signUpUrl = list.find((e) => e.signUpUrl)?.signUpUrl;
     this.checkTools = list.some((e) => e.beforeTool);
     this.hearEvents = list.some((e) => e.onEvent);
+    this.hearErrors = list.some((e) => e.onError);
   }
 
   /** If one fails, so does the page: nobody should create an account without seeing what they agree to. */
@@ -162,6 +178,17 @@ export class Extensions {
 
   charge(charge: Charge): void {
     if (charge.count > 0) this.links('charge', (e) => (e.onCharge?.(charge, this.ctx()), undefined));
+  }
+
+  /** `log` is the plain log: a mistake here must not end up here again. */
+  error(error: LoggedError, log: Logger): void {
+    for (const e of this.list) {
+      try {
+        e.onError?.(error, this.ctx());
+      } catch (err) {
+        log.error('extension failed on an error', { extension: e.name, err: String(err) });
+      }
+    }
   }
 
   /** By the name of the extension. */

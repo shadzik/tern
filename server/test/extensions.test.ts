@@ -439,6 +439,35 @@ describe('events', () => {
   });
 });
 
+describe('errors in the log', () => {
+  it('reach the extensions without secrets, but not what only concerns one customer', async () => {
+    const heard: unknown[] = [];
+    const ears = listener({ migrations: ['CREATE TABLE ears_errors (message TEXT)'], onError: ({ message, detail }, ctx) => void (ctx.db.run('INSERT INTO ears_errors VALUES (?)', message), heard.push([message, detail])) });
+    const t = await startTern({ log: ears.log, extensions: [ears.extension], mail: { send: async () => { throw new Error('mailbox full'); } } });
+    // The network refuses a post. Its owner hears about that, and it is only a warning.
+    t.meta.state.override = (c) => (c.path.endsWith('/media_publish') ? metaSays(100) : undefined);
+    const id = await t.plan((await t.image()).id, { dueInMs: -1000 });
+    await t.tern.scheduler.tick();
+    expect([t.status(id), heard]).toEqual(['failed', []]);
+
+    t.ctx.log.error('no luck', { workspaceId: t.a, apiToken: 'abc', err: 'Error: down' });
+    t.ctx.log.error('nothing more to say');
+    expect(heard).toEqual([['no luck', { workspaceId: t.a, apiToken: '[redacted]', err: 'Error: down' }], ['nothing more to say', {}]]);
+    expect(t.ctx.db.all('SELECT message FROM ears_errors')).toHaveLength(2);
+    // They are in the log as before.
+    expect(ears.problems.map(([m]) => m)).toEqual(['no luck', 'nothing more to say']);
+  });
+
+  it('do not go in circles if an extension fails on one', async () => {
+    const ears = listener();
+    let calls = 0;
+    const t = await startTern({ log: ears.log, extensions: [{ name: 'broken', onError: () => { calls++; throw new Error('no mail server'); } }, { name: 'works', onError: () => void calls++ }] });
+    t.ctx.log.error('no luck');
+    expect(calls).toBe(2);
+    expect(ears.problems).toEqual([['no luck', undefined], ['extension failed on an error', { extension: 'broken', err: 'Error: no mail server' }]]);
+  });
+});
+
 describe('a server of its own', () => {
   /** Runs a program that starts Tern with an extension, in a folder of its own, like another project would. */
   async function run(body: string, stopWhen: string) {

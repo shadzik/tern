@@ -4,7 +4,7 @@ import type { Config } from './config.js';
 import { Keyring } from './crypto.js';
 import { Db, makePrivate } from './db.js';
 import { Extensions, type Extension } from './extension.js';
-import { createLogger, type Logger } from './log.js';
+import { createLogger, withErrors, type Logger } from './log.js';
 import { createMailer, type Mailer } from './mail.js';
 import { downloadPublicFile, publicFetch } from './media/download.js';
 import { MediaStore } from './media/store.js';
@@ -42,7 +42,11 @@ export function createContext(
   cfg: Config,
   opts: { fetchImpl?: typeof fetch; downloadImpl?: typeof downloadPublicFile; log?: Logger; mail?: Mailer; extensions?: readonly Extension[] } = {},
 ): AppContext {
-  const log = opts.log ?? createLogger(cfg.logLevel);
+  const plainLog = opts.log ?? createLogger(cfg.logLevel);
+  const extensions = new Extensions(opts.extensions ?? [], () => ctx);
+  // Extensions only hear what happens once their tables are there.
+  let ready = false;
+  const log = extensions.hearErrors ? withErrors(plainLog, (message, detail) => ready && extensions.error({ message, detail }, plainLog)) : plainLog;
   const db = new Db(path.join(cfg.dataDir, 'tern.db'));
   if (!makePrivate(cfg.dataDir)) {
     log.warn('other users of this machine can read the data folder: run chmod 700 on it', { dataDir: cfg.dataDir });
@@ -67,11 +71,12 @@ export function createContext(
     media: new MediaStore(cfg, db, keys, log, opts.downloadImpl),
     productTypes: new ProductTypeCache(),
     mail: opts.mail ?? createMailer(cfg),
-    extensions: new Extensions(opts.extensions ?? [], () => ctx),
+    extensions,
   } as AppContext;
   ctx.notices = new Notices(ctx);
   ctx.backups = new Backups(ctx);
   for (const e of ctx.extensions.list) db.migrateExtension(e.name, e.migrations ?? []);
+  ready = true;
   if (ctx.mail || ctx.extensions.hearEvents) {
     db.onAudit = (event) => {
       ctx.notices.record(event);

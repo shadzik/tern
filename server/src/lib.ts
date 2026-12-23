@@ -1,6 +1,6 @@
 /** What another project can use when it builds on Tern. docs/extensions.md explains how. */
 export { start } from './server.js';
-export type { Charge, Deletion, Extension, MenuItem, Notice, ToolCall } from './extension.js';
+export type { Charge, Deletion, Extension, LoggedError, MenuItem, Notice, ToolCall } from './extension.js';
 
 // For tests, and for tools that work on the data without running the server.
 export { createApp, type TernApp } from './app.js';

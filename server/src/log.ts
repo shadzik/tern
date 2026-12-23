@@ -18,6 +18,17 @@ function scrub(extra: Record<string, unknown> | undefined): Record<string, unkno
   return out;
 }
 
+/** Passes on every error to `heard`, without the secrets, after it is logged. */
+export const withErrors = (log: Logger, heard: (msg: string, extra: Record<string, unknown>) => void): Logger => ({
+  debug: (m, e) => log.debug(m, e),
+  info: (m, e) => log.info(m, e),
+  warn: (m, e) => log.warn(m, e),
+  error: (m, e) => {
+    log.error(m, e);
+    heard(m, scrub(e) ?? {});
+  },
+});
+
 export function createLogger(level: Level): Logger {
   const emit = (l: Level, msg: string, extra?: Record<string, unknown>) => {
     if (ORDER[l] < ORDER[level]) return;

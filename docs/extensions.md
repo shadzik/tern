@@ -133,9 +133,10 @@ npm start
 | `deletionNote` | What else happens when somebody deletes a workspace or their account, such as a subscription that ends. It is shown before they confirm. |
 | `onCharge` | Hears what the use of a network costs you, so that you can count it per workspace. Only X charges: for each post, more if it has a link, for each post and profile it sends, and for small changes. `hasLink` says beforehand whether a text has a link. |
 | `onEvent` | Hears about everything that is written to the activity log. |
+| `onError` | Hears about every error in the log, for example so that you can email whoever runs the server. `message` is the same each time for the same kind of error, and `detail` has the rest. What only concerns one customer, such as a post that a network refuses, is not an error. |
 | `start`, `stop` | For your own timers and connections. |
 
-If `beforeTool` or `beforePublish` fails for another reason, the call or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. If `exportData` fails, the download fails, so nobody gets half of their data. A mistake in `menu`, `footer`, `notice`, `deletionNote`, `problem`, `onCharge` or `onEvent` is logged and stops nothing.
+If `beforeTool` or `beforePublish` fails for another reason, the call or the post is stopped as well, so a mistake there never lets everything through. If `signUpNote` fails, the page with the invitation fails too, so nobody creates an account without seeing it. If `exportData` fails, the download fails, so nobody gets half of their data. A mistake in `menu`, `footer`, `notice`, `deletionNote`, `problem`, `onCharge`, `onEvent` or `onError` is logged and stops nothing.
 
 Change Tern's data with the functions that `tern-server` exports, such as `createUser` and `setMembership`, and only read its tables directly. `storageOf` says how many files a workspace has and how big they are together. Tern's tables can change with a new version; `migrations` that refer to them should use nothing but their `id`.
 
