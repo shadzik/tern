@@ -381,6 +381,7 @@ export const pl: Texts = {
     noRecent: 'Tutaj pojawią się opublikowane posty.',
 
     loginBroken: (network, login, reason, next) => html`${network}: logowanie ${login} przestało działać (${reason ?? 'zostało odrzucone'}). ${next}`,
+    youtubeForgets: (day) => `Jeśli do ${day} nikt nie połączy go ponownie, Tern musi usunąć to logowanie i wszystko, co zapisał z YouTube.`,
     reconnect: 'Połącz ponownie',
     ownerReconnects: 'Połączyć je ponownie musi właściciel.',
     startTitle: 'Zacznij od połączenia konta',
@@ -615,6 +616,7 @@ export const pl: Texts = {
       limit: 'Osiągnięto limit. Spróbuj później.',
     },
     loginEnded: 'wygasło lub zostało cofnięte',
+    channelGone: 'kanał już nie istnieje lub należy do innego konta Google',
     loginNeeded: (network, reason) => `${network}: trzeba odnowić logowanie (${reason}).`,
     otherAccountGone: (network) => `${network}: to konto nie jest już połączone.`,
     otherUncertain: (network, reason) => `Nie wiadomo, czy post się ukazał („${reason}”). Zanim spróbujesz ponownie, sprawdź to (${network}), aby nic nie ukazało się dwa razy.`,
@@ -638,6 +640,7 @@ export const pl: Texts = {
       noId: (network) => `${network}: post przyjęto, ale bez podania identyfikatora. Sprawdź profil.`,
       privacy: (real, wanted) => `YouTube ustawił widoczność filmu na „${real}” zamiast „${wanted}”. Sprawdź to w YouTube Studio.`,
       youtubeBusy: 'YouTube ma już film i jeszcze go przetwarza.',
+      videoGone: 'Tego filmu nie ma już na YouTube.',
       thumbnail: (reason) => `Film jest opublikowany, ale YouTube nie przyjął miniatury („${reason}”). Ustaw ją w YouTube Studio.`,
       googleChecks: 'Google ma już post i jeszcze go sprawdza. Potem post pojawi się w profilu.',
     },

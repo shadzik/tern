@@ -295,6 +295,11 @@ const MIGRATIONS: string[] = [
     created_at INTEGER NOT NULL
   );
   `,
+  // v8: when the network last confirmed a channel. YouTube's rules limit how long its data may be kept without that.
+  `
+  ALTER TABLE channels ADD COLUMN checked_at INTEGER NOT NULL DEFAULT 0;
+  UPDATE channels SET checked_at = updated_at;
+  `,
 ];
 
 /**

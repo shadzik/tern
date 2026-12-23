@@ -15,6 +15,7 @@ import { ApiError } from '../networks/http.js';
 import { publishStep } from '../networks/index.js';
 import { LABELS, type NetworkId } from '../networks/types.js';
 import { forgetYouTube, withdrawGoogle } from '../networks/withdraw.js';
+import { keepYouTube } from '../networks/youtube-upkeep.js';
 import { getIgAccount } from '../repo.js';
 import { PlanError, accountOf, isIgStep, networkOf, validateStep, type IgStep, type Plan, type PlanService, type Step, type StepResult } from './service.js';
 
@@ -228,6 +229,7 @@ export class Scheduler {
   /** Plans this scheduler is running, with the accounts they post to. */
   private readonly active = new Map<string, string[]>();
   private readonly ticks = new Set<Promise<void>>();
+  private readonly runningSince = Date.now();
 
   constructor(
     private readonly ctx: AppContext,
@@ -347,5 +349,6 @@ export class Scheduler {
     await this.ctx.media.cleanupStale();
     await this.ctx.media.removeDeleted();
     await withdrawGoogle(this.ctx);
+    await keepYouTube(this.ctx, { runningSince: this.runningSince, stopping: () => this.stopping });
   }
 }

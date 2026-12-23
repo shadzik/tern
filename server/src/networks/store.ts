@@ -35,6 +35,7 @@ function toChannel(r: any): Channel {
     followers: r.followers,
     data: JSON.parse(r.data),
     updatedAt: r.updated_at,
+    checkedAt: r.checked_at,
   };
 }
 
@@ -84,6 +85,39 @@ export function updateChannel(db: Db, c: Channel, p: { name?: string; handle?: s
   );
 }
 
+/** Channels with a working login that the network has not confirmed since `before`, the oldest first. */
+export function listDueChannels(db: Db, network: LoginId, before: number, limit: number): Channel[] {
+  return db
+    .all(
+      `SELECT c.* FROM channels c JOIN connections k ON k.id = c.connection_id
+       WHERE c.network = ? AND k.status = 'connected' AND c.checked_at < ? ORDER BY c.checked_at LIMIT ?`,
+      network,
+      before,
+      limit,
+    )
+    .map(toChannel);
+}
+
+/** Replaces everything that is stored about a channel, also what the network no longer tells, and records that it is confirmed. */
+export function replaceChannel(db: Db, c: Channel, fresh: Discovered['channels'][number]): void {
+  const now = Date.now();
+  db.run(
+    `UPDATE channels SET name = ?, handle = ?, url = ?, followers = ?, data = ?, updated_at = ?, checked_at = ?
+     WHERE workspace_id = ? AND network = ? AND external_id = ?`,
+    fresh.name,
+    fresh.handle ?? null,
+    fresh.url ?? null,
+    fresh.followers ?? null,
+    JSON.stringify(fresh.data ?? {}),
+    now,
+    now,
+    c.workspaceId,
+    c.network,
+    c.id,
+  );
+  db.run('UPDATE connections SET name = ? WHERE id = ? AND external_id = ?', fresh.name, c.connectionId, c.id);
+}
+
 /** Stores a finished login. The same login again replaces its tokens and its list of channels. */
 export function saveConnection(
   db: Db,
@@ -126,11 +160,11 @@ export function saveConnection(
     db.run('DELETE FROM channels WHERE connection_id = ?', id);
     for (const c of found.channels) {
       db.run(
-        `INSERT INTO channels (workspace_id, network, external_id, connection_id, name, handle, url, token_enc, followers, data, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO channels (workspace_id, network, external_id, connection_id, name, handle, url, token_enc, followers, data, updated_at, checked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (workspace_id, network, external_id) DO UPDATE SET connection_id = excluded.connection_id, name = excluded.name,
            handle = excluded.handle, url = excluded.url, token_enc = excluded.token_enc, followers = excluded.followers,
-           data = excluded.data, updated_at = excluded.updated_at`,
+           data = excluded.data, updated_at = excluded.updated_at, checked_at = excluded.checked_at`,
         o.workspaceId,
         o.network,
         c.id,
@@ -141,6 +175,7 @@ export function saveConnection(
         c.token ? keys.encrypt(c.token) : null,
         c.followers ?? null,
         JSON.stringify(c.data ?? {}),
+        now,
         now,
       );
     }

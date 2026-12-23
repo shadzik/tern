@@ -380,6 +380,7 @@ export const de: Texts = {
     noRecent: 'Veröffentlichte Beiträge erscheinen hier.',
 
     loginBroken: (network, login, reason, next) => html`Die Anmeldung ${login} (${network}) funktioniert nicht mehr: ${reason ?? 'sie wurde abgelehnt'}. ${next}`,
+    youtubeForgets: (day) => `Wenn sie bis zum ${day} niemand neu verbindet, muss Tern diese Anmeldung löschen und auch, was es von YouTube gespeichert hat.`,
     reconnect: 'Jetzt neu verbinden',
     ownerReconnects: 'Ein Inhaber muss sie neu verbinden.',
     startTitle: 'Verbinde zuerst ein Konto',
@@ -614,6 +615,7 @@ export const de: Texts = {
       limit: 'Das Limit ist erreicht. Versuche es später noch einmal.',
     },
     loginEnded: 'sie ist abgelaufen oder wurde widerrufen',
+    channelGone: 'den Kanal gibt es nicht mehr, oder er gehört zu einem anderen Google-Konto',
     loginNeeded: (network, reason) => `Die Anmeldung bei ${network} muss erneuert werden (${reason}).`,
     otherAccountGone: (network) => `Dieses Konto ist nicht mehr verbunden (${network}).`,
     otherUncertain: (network, reason) => `Es ist unklar, ob der Beitrag erschienen ist („${reason}“). Sieh erst nach (${network}), bevor du es noch einmal versuchst, damit nichts doppelt erscheint.`,
@@ -637,6 +639,7 @@ export const de: Texts = {
       noId: (network) => `${network} hat den Beitrag angenommen, aber keine ID genannt. Sieh im Profil nach.`,
       privacy: (real, wanted) => `YouTube hat das Video auf „${real}“ statt „${wanted}“ gestellt. Prüfe es in YouTube Studio.`,
       youtubeBusy: 'YouTube hat das Video und verarbeitet es noch.',
+      videoGone: 'Das Video ist nicht mehr auf YouTube.',
       thumbnail: (reason) => `Das Video ist veröffentlicht, aber YouTube hat das Vorschaubild nicht übernommen („${reason}“). Lege es in YouTube Studio fest.`,
       googleChecks: 'Google hat den Beitrag und prüft ihn noch. Danach erscheint er im Profil.',
     },

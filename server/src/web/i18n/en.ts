@@ -381,6 +381,7 @@ export const en = {
     noRecent: 'Published posts show up here.',
 
     loginBroken: (network: string, login: string, reason: string | null, next: Raw | string) => html`The ${network} login ${login} stopped working: ${reason ?? 'it was refused'}. ${next}`,
+    youtubeForgets: (day: string) => `If nobody reconnects it by ${day}, Tern has to delete this login and what it has stored from YouTube.`,
     reconnect: 'Reconnect now',
     ownerReconnects: 'An owner needs to reconnect it.',
     startTitle: 'Connect an account to get started',
@@ -608,6 +609,7 @@ export const en = {
     apiError: (network: string, code: string | undefined, message: string) => string;
     hint: { app: string; login: string; credits: string; permission: string; limit: string };
     loginEnded: string;
+    channelGone: string;
     loginNeeded: (network: string, reason: string) => string;
     otherAccountGone: (network: string) => string;
     otherUncertain: (network: string, reason: string) => string;
@@ -625,6 +627,7 @@ export const en = {
       noId: (network: string) => string;
       privacy: (real: string, wanted: string) => string;
       youtubeBusy: string;
+      videoGone: string;
       thumbnail: (reason: string) => string;
       googleChecks: string;
     };

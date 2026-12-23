@@ -80,6 +80,8 @@ Gut zu wissen: Google gibt einem Projekt pro Tag 10.000 Einheiten zum Lesen und 
 
 **Trennen:** Die Regeln von YouTube verlangen mehr als die anderer Netzwerke. Wenn jemand YouTube trennt, einen Workspace verlässt oder einen Workspace oder ein Konto mit einer Anmeldung bei YouTube löscht, widerruft Tern die Berechtigung bei Google und löscht, was es von YouTube gespeichert hat, zum Beispiel die Links zu veröffentlichten Videos. Google nimmt damit alles zurück, was dieses Google-Konto deinem Projekt erlaubt hat. Deshalb enden auch seine Anmeldungen bei Analytics, Search Console und den anderen Google-Diensten, in jedem Workspace, und müssen neu verbunden werden. Tern nennt vorher die Anmeldungen, die das betreffen kann. Ist Google nicht erreichbar, versucht Tern es 6 Tage lang jede Stunde erneut.
 
+**Solange YouTube verbunden ist:** Einmal am Tag liest Tern den Kanal neu und sieht so, ob es die Berechtigung noch gibt und welche Videos noch da sind; Links zu gelöschten Videos verschwinden. Das kostet 1 Einheit pro Kanal und 1 pro 50 Videos. Nimmt jemand die Berechtigung in seinem Google-Konto zurück, steht das auf der Workspace-Seite. Wird innerhalb von 4 Wochen neu verbunden, geht nichts verloren; danach löscht Tern die Anmeldung und was es von YouTube gespeichert hat, denn YouTube erlaubt höchstens 30 Tage.
+
 ## Google Unternehmensprofil
 
 Diese APIs öffnet Google nur für Projekte, die es freigegeben hat, und das kann dauern. YouTube funktioniert auch ohne.

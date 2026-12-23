@@ -80,6 +80,8 @@ Good to know: Google gives a project 10,000 units a day for reading and 100 uplo
 
 **Disconnecting:** YouTube's rules ask for more than other networks. When somebody disconnects YouTube, leaves a workspace, or deletes a workspace or an account with a YouTube login in it, Tern withdraws the permission at Google and deletes what it has stored from YouTube, such as the links to published videos. Google then takes back everything that this Google account has allowed your project. So its logins to Analytics, Search Console and the other Google services stop too, in every workspace, and have to be connected again. Tern names the logins that this may concern before it does anything. If Google can't be reached, Tern tries again every hour for 6 days.
 
+**While it is connected:** once a day, Tern reads the channel again to see whether the permission still exists and which videos do; links to deleted videos disappear. That costs 1 unit per channel and 1 per 50 videos. If somebody takes the permission back in their Google account, the workspace page says so. Reconnected within 4 weeks, nothing is lost; after that, Tern deletes the login and what it has stored from YouTube, because YouTube allows 30 days at most.
+
 ## Google Business Profile
 
 Google opens these APIs only to projects it has approved, and that can take a while. YouTube works without it.

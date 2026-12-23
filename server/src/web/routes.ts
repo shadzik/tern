@@ -7,6 +7,7 @@ import { KEY_LOGINS, beginLogin, callbackOf, finishLogin, isConfigured, missingP
 import { describeStep, type DetailName } from '../networks/ops.js';
 import { getChannel, getNetworkConnection, listChannels, listNetworkConnections, loginEndsAt, saveConnection } from '../networks/store.js';
 import { NETWORKS, SOURCES, isService, providerOfSource, usesKeys, type KeyService, type ProviderId } from '../networks/types.js';
+import { YOUTUBE_KEEP_DAYS } from '../networks/youtube-upkeep.js';
 import type { TernOAuthProvider } from '../oauth/provider.js';
 import { PlanError, accountOf, isIgStep, networkOf, type Plan, type PlanService, type Step } from '../plans/service.js';
 import {
@@ -269,6 +270,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         status: c.status,
         statusDetail: c.statusDetail,
         endsAt: null,
+        forgetAt: null,
         missing: missingPermissions(ctx.cfg, 'meta_ig', c.scopes),
         accounts: ig
           .filter((a) => a.connectionId === c.id)
@@ -281,6 +283,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         status: c.status,
         statusDetail: c.statusDetail,
         endsAt: loginEndsAt(c),
+        forgetAt: c.network === 'youtube' ? (channels.find((a) => a.connectionId === c.id)?.checkedAt ?? c.updatedAt) + YOUTUBE_KEEP_DAYS * 86_400_000 : null,
         missing: missingPermissions(ctx.cfg, c.network, c.scopes),
         accounts: channels
           .filter((a) => a.connectionId === c.id)
@@ -340,7 +343,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       res,
       ws.name,
       html`<h1>${ws.name}</h1>
-      ${broken.map((c) => html`<div class="flash error">${w.loginBroken(t.network[c.network], c.name, c.statusDetail ? problem(c.statusDetail).replace(/\.$/, '') : null, isOwner ? html`<a href="${connectUrl(c.network)}">${w.reconnect}</a>` : w.ownerReconnects)}</div>`)}
+      ${broken.map((c) => html`<div class="flash error">${w.loginBroken(t.network[c.network], c.name, c.statusDetail ? problem(c.statusDetail).replace(/\.$/, '') : null, isOwner ? html`<a href="${connectUrl(c.network)}">${w.reconnect}</a>` : w.ownerReconnects)}${c.forgetAt ? html` ${w.youtubeForgets(day(c.forgetAt))}` : ''}</div>`)}
       <div class="columns"><div>
         ${!connected
           ? html`<section class="card start">${glide(72, 'light')}<div><h2>${w.startTitle}</h2>

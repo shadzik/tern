@@ -31,9 +31,17 @@ export async function discoverYouTube(ctx: AppContext, token: string): Promise<D
   return { account: { id: channels[0]?.id ?? '', name: channels[0]?.name ?? '' }, channels };
 }
 
+const readOwnChannel = async (session: Session, id: string): Promise<any> =>
+  ((await session.get(`${API}/channels`, { part: CHANNEL_PARTS, mine: true })).items ?? []).find((c: any) => c.id === id);
+
+/** The channel as it is on YouTube now. Undefined if the login no longer has it. */
+export async function ownChannel(session: Session, id: string): Promise<Discovered['channels'][number] | undefined> {
+  const item = await readOwnChannel(session, id);
+  return item && toChannel(item);
+}
+
 export async function channelProfile(ctx: AppContext, channel: Channel) {
-  const body = await new Session(ctx, channel).get(`${API}/channels`, { part: CHANNEL_PARTS, mine: true });
-  const item = (body.items ?? []).find((c: any) => c.id === channel.id);
+  const item = await readOwnChannel(new Session(ctx, channel), channel.id);
   if (!item) return {};
   const fresh = toChannel(item);
   updateChannel(ctx.db, channel, fresh);
@@ -47,7 +55,8 @@ function seconds(duration: unknown): number | null {
   return m ? Number(m[1] ?? 0) * 86_400 + Number(m[2] ?? 0) * 3600 + Number(m[3] ?? 0) * 60 + Number(m[4] ?? 0) : null;
 }
 
-async function videosById(session: Session, ids: string[], parts: string): Promise<Map<string, any>> {
+/** Leaves out videos that don't exist any more. */
+export async function videosById(session: Session, ids: string[], parts: string): Promise<Map<string, any>> {
   const found = new Map<string, any>();
   for (let i = 0; i < ids.length; i += 50) {
     const body = await session.get(`${API}/videos`, { part: parts, id: ids.slice(i, i + 50).join(','), maxResults: 50 });

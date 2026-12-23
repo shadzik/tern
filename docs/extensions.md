@@ -151,7 +151,7 @@ An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives af
 | `plan.published`, `plan.failed` | The result of a post. `detail.interrupted` is true if the server stopped in the middle of it. |
 | `plan.missed` | A post could not start in time and waits for approval again. |
 | `connection.broken` | A login stopped working and has to be connected again. |
-| `network.connect`, `meta.connect`, `network.disconnect`, `meta.disconnect` | An account was connected or disconnected. `meta` is Instagram. Logins that go because somebody leaves, or because a workspace or an account is deleted, are not announced one by one. |
+| `network.connect`, `meta.connect`, `network.disconnect`, `meta.disconnect` | An account was connected or disconnected. `meta` is Instagram. Logins that go because somebody leaves, or because a workspace or an account is deleted, are not announced one by one. `detail.expired` is true if Tern removed a YouTube login that Google had not confirmed for 4 weeks. |
 | `member.invite`, `member.invite_withdraw` | An owner invited someone to the workspace or took the invitation back. The address is not in the event. |
 | `member.join`, `member.leave` | Someone accepted an invitation or left the workspace: `userId`. |
 | `member.role`, `member.remove` | An owner changed someone's role or removed them. `detail.userId` is the person it was done to. |

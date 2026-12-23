@@ -146,6 +146,8 @@ export interface Channel {
   /** What only this network needs, e.g. the account a Google location belongs to. */
   data: Record<string, unknown>;
   updatedAt: number;
+  /** When the network last confirmed that the login still has this channel. Only kept up to date for YouTube. */
+  checkedAt: number;
 }
 
 export interface Tokens {

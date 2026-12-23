@@ -91,6 +91,8 @@ export class Translation {
     if ((m = /^(X|LinkedIn) (?:accepted|took) the post but did not say its id\./.exec(text))) return s.note.noId(m[1]!);
     if ((m = /^YouTube set the video to "(\w+)" instead of "(\w+)"\./.exec(text))) return s.note.privacy(this.visibility(m[1]!), this.visibility(m[2]!));
     if (text.startsWith('YouTube has the video and is still processing it.')) return s.note.youtubeBusy;
+    if (text === 'The video is no longer on YouTube.') return s.note.videoGone;
+    if (text === 'the channel no longer exists or belongs to another Google account') return s.channelGone;
     if (text.startsWith('Google has the post and is still checking it:')) return s.note.googleChecks;
     if ((m = /\bmedia (\S+) is (?:not in this workspace's library|not ready|uploading|failed)\b/i.exec(text))) return s.mediaGone(m[1]!);
     return text;
