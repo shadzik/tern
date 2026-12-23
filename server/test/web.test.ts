@@ -138,7 +138,7 @@ describe('languages', () => {
     const names = [...['meta_ig', 'meta_pages', 'x', 'youtube', ...services].map((n) => `network.${n}`), 'keys.field.github.token', 'keys.field.vercel.token'];
     const same = {
       de: [...names, 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags'],
-      pl: [...names, 'keys.field.shopify.clientId', 'keys.field.shopify.clientSecret', 'post.detail.format', 'post.detail.link'],
+      pl: [...names, 'menu', 'keys.field.shopify.clientId', 'keys.field.shopify.clientSecret', 'post.detail.format', 'post.detail.link'],
     };
     for (const lang of OTHERS) {
       const texts = allTexts(translation(lang).t).filter(([place]) => !place.startsWith('stored.'));

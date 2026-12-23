@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { Config } from './config.js';
 import { Keyring } from './crypto.js';
 import { Db, makePrivate } from './db.js';
+import { Extensions, type Extension } from './extension.js';
 import { createLogger, type Logger } from './log.js';
 import { downloadPublicFile, publicFetch } from './media/download.js';
 import { MediaStore } from './media/store.js';
@@ -25,11 +26,12 @@ export interface AppContext {
   metaOAuth: MetaOAuth;
   media: MediaStore;
   productTypes: ProductTypeCache;
+  extensions: Extensions;
 }
 
 export function createContext(
   cfg: Config,
-  opts: { fetchImpl?: typeof fetch; downloadImpl?: typeof downloadPublicFile; log?: Logger } = {},
+  opts: { fetchImpl?: typeof fetch; downloadImpl?: typeof downloadPublicFile; log?: Logger; extensions?: readonly Extension[] } = {},
 ): AppContext {
   const log = opts.log ?? createLogger(cfg.logLevel);
   const db = new Db(path.join(cfg.dataDir, 'tern.db'));
@@ -43,7 +45,7 @@ export function createContext(
     appSecret: cfg.meta.appSecret,
     fetchImpl: opts.fetchImpl,
   });
-  return {
+  const ctx: AppContext = {
     cfg,
     db,
     keys,
@@ -55,7 +57,11 @@ export function createContext(
     metaOAuth: new MetaOAuth(cfg, graph),
     media: new MediaStore(cfg, db, keys, log, opts.downloadImpl),
     productTypes: new ProductTypeCache(),
+    extensions: new Extensions(opts.extensions ?? [], () => ctx),
   };
+  for (const e of ctx.extensions.list) db.migrateExtension(e.name, e.migrations ?? []);
+  if (ctx.extensions.hearEvents) db.onAudit = (event) => ctx.extensions.emit(event);
+  return ctx;
 }
 
 export class ConnectionError extends Error {
@@ -88,6 +94,9 @@ export function tokenForAccount(ctx: AppContext, account: IgAccount): string {
 /** Records that a connection's token stopped working, so tools and the web app can say "reconnect". */
 export function noteMetaError(ctx: AppContext, account: IgAccount, err: unknown): void {
   if (err instanceof MetaApiError && err.isAuthError) {
+    if (getConnection(ctx.db, account.connectionId)?.status === 'connected') {
+      ctx.db.audit(account.workspaceId, null, 'connection.broken', { network: 'meta_ig', connectionId: account.connectionId });
+    }
     markConnectionStatus(ctx.db, account.connectionId, 'needs_reconnect', err.message.slice(0, 300));
     ctx.log.warn('meta connection needs reconnect', { workspaceId: account.workspaceId, igUserId: account.igUserId });
   }

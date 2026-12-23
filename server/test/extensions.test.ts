@@ -1,0 +1,369 @@
+/** What another project can add to Tern, and that Tern stays as it is without it. */
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  Db,
+  PlanError,
+  ToolError,
+  createContext,
+  csrfField,
+  currentSession,
+  form,
+  html,
+  loadConfig,
+  page,
+  requireCsrf,
+  requireLogin,
+  type AuditEvent,
+  type Extension,
+  type ToolCall,
+} from '../src/lib.js';
+import { HOUR, IG_A, IG_A2, PASSWORD, cleanups, json, sleep, startTern, tmpDir } from './support.js';
+
+const metaSays = (code: number) => json({ error: { message: 'Meta said this.', code } }, 400);
+
+/** An extension that writes down what it hears, and the log lines of the server. */
+function listener(extra: Partial<Extension> = {}) {
+  const events: AuditEvent[] = [];
+  const problems: Array<[string, Record<string, unknown> | undefined]> = [];
+  const extension: Extension = { name: 'ears', onEvent: (e) => void events.push(e), ...extra };
+  const log = { debug() {}, info() {}, warn() {}, error: (m: string, d?: Record<string, unknown>) => void problems.push([m, d]) };
+  const heard = async (action: string) => {
+    await sleep(0);
+    return events.filter((e) => e.action === action);
+  };
+  return { events, problems, extension, log, heard };
+}
+
+describe('without extensions', () => {
+  it('adds nothing to the database, the pages or the tools', async () => {
+    const t = await startTern();
+    expect(t.ctx.db.all("SELECT name FROM sqlite_master WHERE name = 'extension_versions'")).toEqual([]);
+    expect(t.ctx.db.onAudit).toBeUndefined();
+    expect(t.ctx.extensions.checkTools).toBe(false);
+    expect((await t.open('/login', '')).html).toContain('Accounts are created by the server admin');
+    const { html: body } = await t.open(`/app/w/${t.a}`, await t.login());
+    expect(body).not.toContain('class="menu"');
+    expect(body).toContain('<div class="bar">');
+  });
+});
+
+describe('names', () => {
+  it('refuses names that are unusable or taken', () => {
+    const cfg = loadConfig({ PUBLIC_BASE_URL: 'http://localhost:1', ENCRYPTION_KEY: crypto.randomBytes(32).toString('base64'), DATA_DIR: tmpDir() });
+    const create = (...names: string[]) => {
+      const ctx = createContext(cfg, { extensions: names.map((name) => ({ name })) });
+      ctx.db.close();
+    };
+    for (const name of ['', 'My Shop', '1st', 'a-b', "x'"]) expect(() => create(name)).toThrow('Not a usable extension name');
+    expect(() => create('cloud', 'cloud')).toThrow('Two extensions have the same name');
+    expect(() => create('cloud', 'cloud_2')).not.toThrow();
+  });
+});
+
+describe('own tables', () => {
+  const FIRST = 'CREATE TABLE cloud_accounts (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, plan TEXT NOT NULL);';
+  const SECOND = "ALTER TABLE cloud_accounts ADD COLUMN note TEXT NOT NULL DEFAULT 'new';";
+
+  it('counts versions apart from Tern and runs each script once', () => {
+    const file = path.join(tmpDir(), 'tern.db');
+    const coreVersion = (db: Db) => db.get<{ user_version: number }>('PRAGMA user_version')!.user_version;
+    const versions = (db: Db) => db.all('SELECT name, version FROM extension_versions ORDER BY name').map((r) => ({ ...r }));
+    const open = (work: (db: Db) => void) => {
+      const db = new Db(file);
+      try {
+        work(db);
+      } finally {
+        db.close();
+      }
+    };
+    let before = 0;
+    open((db) => {
+      before = coreVersion(db);
+      db.migrateExtension('cloud', [FIRST]);
+      db.migrateExtension('other', ['CREATE TABLE other_things (id TEXT);']);
+      db.run("INSERT INTO users (id, email, password_hash, created_at) VALUES ('u', 'u@example.test', 'x', 1)");
+      db.run("INSERT INTO cloud_accounts (user_id, plan) VALUES ('u', 'trial')");
+    });
+    // Tern alone still opens the same database.
+    open((db) => expect(coreVersion(db)).toBe(before));
+    open((db) => {
+      db.migrateExtension('cloud', [FIRST, SECOND]);
+      db.migrateExtension('cloud', [FIRST, SECOND]);
+      expect(versions(db)).toEqual([{ name: 'cloud', version: 2 }, { name: 'other', version: 1 }]);
+      expect(coreVersion(db)).toBe(before);
+      expect({ ...db.get('SELECT * FROM cloud_accounts') }).toEqual({ user_id: 'u', plan: 'trial', note: 'new' });
+      db.run("DELETE FROM users WHERE id = 'u'");
+      expect(db.all('SELECT * FROM cloud_accounts')).toEqual([]);
+    });
+  });
+
+  it('keeps nothing of a script that fails, and runs it again next time', () => {
+    const db = new Db(':memory:');
+    cleanups.push(() => db.close());
+    expect(() => db.migrateExtension('cloud', [FIRST, 'CREATE TABLE cloud_half (id TEXT); CREATE TABLE nonsense'])).toThrow();
+    expect(db.all("SELECT name FROM sqlite_master WHERE name LIKE 'cloud%' AND type = 'table'").map((r) => r['name'])).toEqual(['cloud_accounts']);
+    db.migrateExtension('cloud', [FIRST, 'CREATE TABLE cloud_half (id TEXT);']);
+    expect(db.get<{ version: number }>('SELECT version FROM extension_versions')!.version).toBe(2);
+  });
+});
+
+describe('own pages', () => {
+  const pages: Extension = {
+    name: 'cloud',
+    signUpUrl: '/signup',
+    migrations: ['CREATE TABLE cloud_notes (text TEXT NOT NULL);'],
+    menu: ({ user, lang }) => [
+      { label: { en: 'Account', de: 'Konto & mehr', pl: 'Konto' }[lang], href: '/account' },
+      ...(user.email.startsWith('owner') ? [{ label: 'Admin', href: '/admin' }] : []),
+    ],
+    web: (r, { ctx }) => {
+      const csrf = requireCsrf(ctx);
+      r.get('/', (_req, res) => void res.type('text').send('sales page'));
+      r.get('/account', requireLogin, (_req, res) => {
+        const s = currentSession(res)!;
+        page(res, 'Account', html`<h1>Account of ${s.user.email}</h1><form method="post" action="/account">${csrfField(s)}<input name="text"></form>`);
+      });
+      r.post('/account', form, requireLogin, csrf, (req, res) => {
+        ctx.db.run('INSERT INTO cloud_notes (text) VALUES (?)', String(req.body.text));
+        res.redirect(303, '/account');
+      });
+      r.use('/app', (_req, res, next) => (currentSession(res)?.user.email.startsWith('member') ? page(res, 'Suspended', html`<h1>Suspended</h1>`, 403) : next()));
+    },
+  };
+
+  it('come with sign-in, form protection, language and a link in the header', async () => {
+    const t = await startTern({ extensions: [pages] });
+    const get = (p: string, headers: Record<string, string> = {}) => fetch(`${t.base}${p}`, { headers, redirect: 'manual' });
+    const anonymous = await get('/account');
+    expect([anonymous.status, anonymous.headers.get('location')]).toEqual([303, '/login?next=%2Faccount']);
+
+    const cookie = await t.login();
+    const own = await t.open('/account', cookie);
+    expect(own.html).toContain('Account of owner@example.test');
+    expect(own.html).toContain('<nav class="menu" aria-label="Menu"><a href="/account" aria-current="page">Account</a><a href="/admin">Admin</a></nav>');
+    expect((await get('/account', { cookie })).headers.get('content-security-policy')).toContain("default-src 'none'");
+    // Tern's own pages have the links too, in the visitor's language.
+    const german = await (await get(`/app/w/${t.a}`, { cookie, 'accept-language': 'de' })).text();
+    expect(german).toContain('aria-label="Menü"><a href="/account">Konto &amp; mehr</a>');
+
+    expect((await t.post('/account', { text: 'no token' }, cookie)).status).toBe(403);
+    expect((await t.post('/account', { text: 'hello', _csrf: own._csrf }, cookie)).status).toBe(303);
+    expect(t.ctx.db.all('SELECT text FROM cloud_notes').map((r) => r['text'])).toEqual(['hello']);
+  });
+
+  it('can replace a page of Tern or stand in front of it', async () => {
+    const t = await startTern({ extensions: [pages] });
+    expect(await (await fetch(`${t.base}/`)).text()).toBe('sales page');
+    expect((await fetch(`${t.base}/healthz`)).status).toBe(200);
+    const member = await t.login('member@example.test');
+    const blocked = await fetch(`${t.base}/app/w/${t.a}`, { headers: { cookie: member } });
+    expect([blocked.status, (await blocked.text()).includes('Suspended')]).toEqual([403, true]);
+    expect((await t.open(`/app/w/${t.a}`, await t.login())).html).toContain('Brand A');
+  });
+
+  it('offer a sign-up on the sign-in page that leads back to where the visitor wanted to go', async () => {
+    const t = await startTern({ extensions: [pages] });
+    const { html: body } = await t.open('/login?next=/oauth/consent?req=a%26b', '');
+    expect(body).toContain('No account yet? <a href="/signup?next=%2Foauth%2Fconsent%3Freq%3Da%26b">Create one</a>');
+    expect(body).not.toContain('user:add');
+    // Nobody is signed in, so there is nobody to show the links to.
+    expect(body).not.toContain('class="menu"');
+  });
+
+  it('go on without the links if those fail', async () => {
+    const ears = listener({ menu: () => { throw new Error('no menu'); } });
+    const t = await startTern({ extensions: [ears.extension, { name: 'fine', menu: () => [{ label: 'Fine', href: '/fine' }] }], log: ears.log });
+    const { html: body } = await t.open(`/app/w/${t.a}`, await t.login());
+    expect(body).toContain('Brand A');
+    expect(body).toContain('>Fine</a>');
+    expect(ears.problems).toEqual([['extension failed on the menu', { extension: 'ears', err: 'Error: no menu' }]]);
+  });
+});
+
+describe('a check before each tool', () => {
+  it('knows who uses which tool where, and can refuse it', async () => {
+    const calls: ToolCall[] = [];
+    let refuse: Error | undefined;
+    const ears = listener();
+    const t = await startTern({
+      log: ears.log,
+      extensions: [{ name: 'limits', beforeTool: async (call) => { calls.push(call); await sleep(1); if (refuse) throw refuse; } }],
+    });
+    const member = await t.tools(t.member.id);
+    expect((await member('tern_list_workspaces')).ok).toBe(true);
+    expect((await member('channel_submit_plan', { workspaceId: t.a, provider: 'meta_ig', steps: [{ op: 'ig_publish_image', args: {} }], publishAt: 'x', timeZone: 'UTC' })).ok).toBe(false);
+    expect(calls.map(({ tool, readOnly, workspaceId, userId, clientId }) => [tool, readOnly, workspaceId, userId, clientId])).toEqual([
+      ['tern_list_workspaces', true, t.a, t.member.id, 'c'],
+      ['channel_submit_plan', false, t.a, t.member.id, 'c'],
+    ]);
+    expect(calls[1]!.args).toMatchObject({ provider: 'meta_ig', timeZone: 'UTC' });
+
+    // Someone who is not in the workspace gets Tern's own answer; the extension isn't asked.
+    expect((await member('tern_health', { workspaceId: t.b })).error).toBe('workspace_forbidden');
+    expect(calls).toHaveLength(2);
+
+    refuse = new ToolError('paused', 'This account is paused.', { helpUrl: 'https://example.test/billing' });
+    const before = t.meta.state.calls.length;
+    expect(await member('tern_health')).toEqual({ ok: false, error: 'paused', message: 'This account is paused.', helpUrl: 'https://example.test/billing' });
+    // A mistake in the extension must not let everything through.
+    refuse = new Error('bug');
+    expect((await member('tern_health')).error).toBe('internal_error');
+    expect(ears.problems.map(([m]) => m)).toEqual(['tool crashed']);
+    expect(t.meta.state.calls).toHaveLength(before);
+  });
+});
+
+describe('a check before each post', () => {
+  it('stops scheduled and direct posts before the network hears of them', async () => {
+    let stopped = true;
+    const t = await startTern({
+      extensions: [{ name: 'limits', beforePublish: (plan) => { if (stopped) throw new PlanError('paused', `Posts of ${plan.workspaceId} are paused.`); } }],
+    });
+    const rec = await t.image();
+    const id = await t.plan(rec.id, { dueInMs: -1000 });
+    await t.tern.scheduler.tick();
+    expect(t.tern.plans.get(id)).toMatchObject({ status: 'failed', error: `Posts of ${t.a} are paused.` });
+    const owner = await t.tools(t.owner.id);
+    const direct = () => owner('meta_ig_publish_image', { igAccountId: IG_A, mediaId: rec.id, caption: 'x', confirm: true });
+    expect(await direct()).toMatchObject({ ok: false, error: 'publish_failed', message: `Posts of ${t.a} are paused.` });
+    expect(t.meta.state.calls).toEqual([]);
+    stopped = false;
+    expect(await direct()).toMatchObject({ ok: true, published: true });
+    expect(t.meta.published()).toHaveLength(1);
+  });
+});
+
+describe('events', () => {
+  it('tell about every step of a post', async () => {
+    const ears = listener();
+    const t = await startTern({ extensions: [ears.extension] });
+    const rec = await t.image();
+    const good = await t.plan(rec.id, { dueInMs: -1000 });
+    await t.tern.scheduler.tick();
+    expect(await ears.heard('plan.submit')).toMatchObject([{ workspaceId: t.a, userId: t.owner.id, detail: { planId: good, autoApproved: false } }]);
+    expect(await ears.heard('plan.approve')).toMatchObject([{ userId: t.owner.id, detail: { planId: good } }]);
+    expect(await ears.heard('plan.published')).toMatchObject([{ workspaceId: t.a, detail: { planId: good } }]);
+
+    t.meta.state.override = (c) => (c.path.endsWith('/media_publish') ? metaSays(100) : undefined);
+    const bad = await t.plan(rec.id, { dueInMs: -1000 });
+    await t.tern.scheduler.tick();
+    expect(await ears.heard('plan.failed')).toMatchObject([{ detail: { planId: bad, results: [{ status: 'failed' }] } }]);
+
+    const late = await t.plan(rec.id, { dueInMs: -3 * HOUR });
+    await t.tern.scheduler.tick();
+    expect(await ears.heard('plan.missed')).toMatchObject([{ workspaceId: t.a, detail: { planId: late } }]);
+
+    const cut = await t.plan(rec.id);
+    t.ctx.db.run("UPDATE plans SET status = 'publishing' WHERE id = ?", cut);
+    expect(t.tern.scheduler.recoverInterrupted()).toBe(1);
+    expect((await ears.heard('plan.failed')).at(-1)).toMatchObject({ workspaceId: t.a, detail: { planId: cut, interrupted: true } });
+
+    const moved = await t.plan(rec.id);
+    const { changeId } = t.tern.plans.requestChange({ workspaceId: t.a, userId: t.member.id, planId: moved, kind: 'cancel' });
+    expect(await ears.heard('plan.change_requested')).toMatchObject([{ userId: t.member.id, detail: { planId: moved, changeId, kind: 'cancel' } }]);
+    // They are the lines of the activity log, in the same order.
+    const lines = t.ctx.db.all<{ action: string }>('SELECT action FROM audit_log ORDER BY id').map((r) => r.action);
+    expect(ears.events.map((e) => e.action)).toEqual(lines);
+  });
+
+  it('tell once that a login stopped working', async () => {
+    const ears = listener();
+    const t = await startTern({ extensions: [ears.extension] });
+    t.meta.state.override = () => metaSays(190);
+    const owner = await t.tools(t.owner.id);
+    await Promise.all([1, 2, 3].map(() => owner('meta_ig_list_media', { igAccountId: IG_A })));
+    await owner('meta_ig_list_media', { igAccountId: IG_A });
+    expect(await ears.heard('connection.broken')).toMatchObject([{ workspaceId: t.a, userId: null, detail: { network: 'meta_ig', connectionId: `conn_${IG_A}` } }]);
+    await owner('meta_ig_list_media', { igAccountId: IG_A2 });
+    expect(await ears.heard('connection.broken')).toHaveLength(2);
+  });
+
+  it('come after the change is saved, and never for one that was undone', async () => {
+    const seen: unknown[] = [];
+    const ears = listener({ onEvent: (e, ctx) => void seen.push([e.action, ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?', e.action)!.n]) });
+    const { ctx } = await startTern({ extensions: [ears.extension] });
+    expect(() =>
+      ctx.db.transaction(() => {
+        ctx.db.audit(null, null, 'undone');
+        throw new Error('stop');
+      }),
+    ).toThrow('stop');
+    ctx.db.transaction(() => {
+      ctx.db.audit(null, null, 'outer');
+      ctx.db.transaction(() => ctx.db.audit(null, null, 'inner'));
+      expect(seen).toEqual([]);
+    });
+    await sleep(0);
+    expect(seen).toEqual([['outer', 1], ['inner', 1]]);
+  });
+
+  it('cannot break or hold up what happened, and are finished before the server stops', async () => {
+    const ears = listener();
+    const order: string[] = [];
+    const t = await startTern({
+      log: ears.log,
+      extensions: [
+        { name: 'broken', onEvent: () => { throw new Error('no mail server'); }, stop: () => { throw new Error('stuck'); } },
+        { name: 'slow', onEvent: async () => { await sleep(80); order.push('event'); }, stop: () => void order.push('stop') },
+      ],
+    });
+    const rec = await t.image();
+    const id = await t.plan(rec.id, { dueInMs: -1000 });
+    await t.tern.scheduler.tick();
+    expect(t.status(id)).toBe('published');
+    expect(order).not.toContain('stop');
+    await t.ctx.extensions.stop();
+    expect(order).toEqual(['event', 'event', 'event', 'stop']);
+    expect(ears.problems.filter(([m]) => m === 'extension failed on an event')).toHaveLength(3);
+    expect(ears.problems.at(-1)).toEqual(['extension did not stop cleanly', { extension: 'broken', err: 'Error: stuck' }]);
+  });
+});
+
+describe('a server of its own', () => {
+  /** Runs a program that starts Tern with an extension, in a folder of its own, like another project would. */
+  async function run(body: string, stopWhen: string) {
+    const dir = tmpDir();
+    const probe = http.createServer();
+    await new Promise<void>((r) => probe.listen(0, '127.0.0.1', () => r()));
+    const { port } = probe.address() as AddressInfo;
+    await new Promise<void>((r) => probe.close(() => r()));
+    const lib = JSON.stringify(pathToFileURL(path.resolve('src/lib.ts')).href);
+    fs.writeFileSync(path.join(dir, '.env'), 'GREETING=from .env\n');
+    fs.writeFileSync(path.join(dir, 'main.mts'), `import { start } from ${lib};\nconst say = (s) => console.log('EXT ' + s);\nstart(() => [${body}]);\n`);
+    const child = spawn(process.execPath, ['--import', import.meta.resolve('tsx'), 'main.mts'], {
+      cwd: dir,
+      env: { PATH: process.env['PATH'], PORT: String(port), HOST: '127.0.0.1', PUBLIC_BASE_URL: `http://127.0.0.1:${port}`, ENCRYPTION_KEY: crypto.randomBytes(32).toString('base64'), DATA_DIR: path.join(dir, 'data') },
+    });
+    cleanups.push(() => void child.kill('SIGKILL'));
+    let out = '';
+    const collect = (d: Buffer) => {
+      out += d;
+      if (out.includes(stopWhen)) child.kill('SIGTERM');
+    };
+    child.stdout.on('data', collect);
+    child.stderr.on('data', collect);
+    const code = await new Promise<number | null>((r) => child.on('close', r));
+    return { code, out, said: out.split('\n').filter((l) => l.startsWith('EXT ')).map((l) => l.slice(4)) };
+  }
+
+  it('reads .env first, starts and stops the extension with Tern', async () => {
+    const r = await run(
+      `{ name: 'a', web: () => say('web ' + process.env.GREETING), start: async (ctx) => { const res = await fetch(ctx.cfg.publicBaseUrl + '/healthz'); say('start ' + res.status); }, stop: (ctx) => say('stop ' + ctx.db.all('SELECT 1').length) }`,
+      'EXT start',
+    );
+    expect([r.code, r.said]).toEqual([0, ['web from .env', 'start 200', 'stop 1']]);
+  }, 20_000);
+
+  it('stops with an error if the extension cannot start', async () => {
+    const r = await run(`{ name: 'a', start: () => { throw new Error('no billing key'); } }`, 'never');
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('no billing key');
+  }, 20_000);
+});

@@ -534,6 +534,7 @@ export class PlanService {
         input.userId,
         now,
       );
+      this.ctx.db.audit(plan.workspaceId, input.userId, 'plan.change_requested', { planId: plan.id, changeId, kind: input.kind });
     });
     return { applied: false, plan, changeId, confirmUrl: `${this.ctx.cfg.publicBaseUrl}/app/changes/${changeId}` };
   }

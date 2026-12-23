@@ -1,0 +1,48 @@
+/** What another project can use when it builds on Tern. docs/extensions.md explains how. */
+export { start } from './server.js';
+export type { Extension, MenuItem, ToolCall } from './extension.js';
+
+// For tests, and for tools that work on the data without running the server.
+export { createApp, type TernApp } from './app.js';
+export { loadConfig, SERVER_VERSION, type Config } from './config.js';
+export { createContext, type AppContext } from './context.js';
+export { Db, type AuditEvent, type Row } from './db.js';
+export type { Logger } from './log.js';
+
+// Refusing something in a way that the AI app and the user understand.
+export { ToolError } from './mcp/util.js';
+export { PlanError } from './plans/common.js';
+
+export type { Plan, PlanService, PlanStatus } from './plans/service.js';
+export type { TernOAuthProvider } from './oauth/provider.js';
+
+// People and workspaces.
+export {
+  createUser,
+  createWorkspace,
+  getRole,
+  getUserByEmail,
+  getUserById,
+  getWorkspace,
+  listConnections,
+  listMembers,
+  listMemberships,
+  removeMembership,
+  setMembership,
+  setUserPassword,
+  type MembershipView,
+  type Role,
+  type User,
+  type Workspace,
+} from './repo.js';
+export { listChannels, listNetworkConnections, loginEndsAt } from './networks/store.js';
+export { LABELS, type ProviderId } from './networks/types.js';
+
+// Pages that look and behave like Tern's own.
+export { Raw, esc, html, raw } from './web/html.js';
+export { LANGUAGES, tr, translation, type Lang, type Translation } from './web/i18n/index.js';
+export type { LayoutOptions } from './web/layout.js';
+export { csrfField, errorPage, form, page } from './web/page.js';
+export { LoginLimiter, createSession, currentSession, destroySession, requireCsrf, requireLogin, safeNext, type WebSession } from './web/session.js';
+
+export { newId, randomToken, sha256Hex, timingSafeEqualStr } from './crypto.js';

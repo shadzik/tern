@@ -5,6 +5,7 @@ import type { Texts } from './en.js';
 export const pl: Texts = {
   signOut: 'Wyloguj się',
   language: 'Język',
+  menu: 'Menu',
   tagline: 'Planuj posty z Claude.',
   backToTern: 'Wróć do Tern',
 
@@ -14,6 +15,8 @@ export const pl: Texts = {
     email: 'E-mail',
     password: 'Hasło',
     admin: (command) => html`Konta zakłada administrator serwera poleceniem ${command}.`,
+    noAccount: 'Nie masz jeszcze konta?',
+    signUp: 'Załóż konto',
     wrong: 'Nieprawidłowy e-mail lub hasło.',
     tooMany: 'Zbyt wiele prób. Odczekaj 15 minut i spróbuj ponownie.',
   },

@@ -25,7 +25,8 @@ import { LoginProblem } from '../services/common.js';
 import { appIcon, glide, iconPng, iconSvg } from './brand.js';
 import { html, raw, type Raw } from './html.js';
 import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
-import { layout, type LayoutOptions } from './layout.js';
+import type { LayoutOptions } from './layout.js';
+import { csrfField, errorPage, form, page } from './page.js';
 import {
   LoginLimiter,
   createSession,
@@ -34,7 +35,6 @@ import {
   requireCsrf,
   requireLogin,
   safeNext,
-  type WebSession,
 } from './session.js';
 
 /** Messages after an action that report a problem; the others report success. */
@@ -84,33 +84,8 @@ function flashFrom(req: Request, res: Response): LayoutOptions['flash'] {
   return { kind: PROBLEMS.has(msg) ? 'error' : 'info', text: done[msg]! };
 }
 
-function page(res: Response, title: string, body: Raw, status = 200, flash?: LayoutOptions['flash'], look?: LayoutOptions['look']): void {
-  const s = currentSession(res);
-  // Switching the language opens the same page again. A page that answers a form can't be opened again, so go elsewhere.
-  const { method, originalUrl } = res.req;
-  const here = method === 'GET' && !originalUrl.startsWith('/connect/') ? originalUrl : look === 'signin' ? `/login?next=${encodeURIComponent(safeNext(res.req.body?.next))}` : '/app';
-  res
-    .status(status)
-    .vary('Accept-Language, Cookie')
-    .type('html')
-    .send(layout({ translation: tr(res), here, title, body, userEmail: s?.user.email, csrf: s?.csrfToken, flash, look }));
-}
-
-function errorPage(res: Response, status: number, title: string, text: string, back = { href: '/app', label: tr(res).t.backToTern }): void {
-  page(
-    res,
-    title,
-    html`<div class="card">${glide(44, 'light')}<h1>${title}</h1><p>${text}</p><p><a class="btn" href="${back.href}">${back.label}</a></p></div>`,
-    status,
-    undefined,
-    'center',
-  );
-}
-
 /** Tells the server which version of the post the owner was looking at. */
 const versionField = (p: Plan) => html`<input type="hidden" name="version" value="${p.updatedAt}">`;
-
-const csrfField = (s: WebSession) => html`<input type="hidden" name="_csrf" value="${s.csrfToken}">`;
 
 const command = (text: string) => html`<span class="mono">${text}</span>`;
 const stepType = (t: Texts, st: Step) => (st.op === 'page_publish_video' && st.args.format === 'video' ? t.facebookVideo : t.postType[st.op]);
@@ -138,7 +113,6 @@ function statusPill(t: Texts, status: string): Raw {
 
 export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: TernOAuthProvider }): Router {
   const r = express.Router();
-  const form = express.urlencoded({ extended: false, limit: '64kb' });
   const csrf = requireCsrf(ctx);
   // Failed sign-ins count per address and per account. A successful one clears only its own account's count: clearing the
   // address too would let someone with an account of their own guess another password without end.
@@ -174,6 +148,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   });
 
   // ---------- Login ----------
+  const { signUpUrl } = ctx.extensions;
   const loginForm = (t: Texts['signIn'], next: string, error?: string) =>
     html`<h1>${t.title}</h1><p class="muted">${t.intro}</p>
       ${error ? html`<p class="flash error">${error}</p>` : ''}
@@ -183,7 +158,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         <label for="password">${t.password}</label><input id="password" type="password" name="password" autocomplete="current-password" required>
         <button type="submit">${t.title}</button>
       </form>
-      <p class="muted small">${t.admin(command('npm run cli -- user:add'))}</p>`;
+      <p class="muted small">${signUpUrl ? html`${t.noAccount} <a href="${signUpUrl}?next=${encodeURIComponent(next)}">${t.signUp}</a>` : t.admin(command('npm run cli -- user:add'))}</p>`;
   const signIn = (res: Response, next: string, error?: string, status = 200) => {
     const { signIn: t } = tr(res).t;
     page(res, t.title, loginForm(t, next, error), status, undefined, 'signin');

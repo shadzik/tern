@@ -5,6 +5,12 @@
   "description": "Tern: self-hosted marketing MCP server (social networks, website numbers, ads, websites and shops).",
   "license": "FSL-1.1-MIT",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/src/lib.d.ts",
+      "default": "./dist/src/lib.js"
+    }
+  },
   "engines": {
     "node": ">=22.13"
   },

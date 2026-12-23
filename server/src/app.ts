@@ -10,6 +10,7 @@ import { canonicalResource, TernOAuthProvider } from './oauth/provider.js';
 import { PlanExecutor, Scheduler } from './plans/executor.js';
 import { PlanService } from './plans/service.js';
 import { languageMiddleware, tr } from './web/i18n/index.js';
+import { menuMiddleware } from './web/page.js';
 import { sessionMiddleware } from './web/session.js';
 import { webRouter } from './web/routes.js';
 
@@ -123,6 +124,13 @@ export function createApp(ctx: AppContext): TernApp {
   });
   app.use(languageMiddleware);
   app.use(sessionMiddleware(ctx));
+  app.use(menuMiddleware(ctx));
+  for (const e of ctx.extensions.list) {
+    if (!e.web) continue;
+    const router = express.Router();
+    e.web(router, { ctx, plans, oauth });
+    app.use(router);
+  }
   app.use(webRouter(ctx, { plans, oauth }));
 
   app.use((_req, res) => {

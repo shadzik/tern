@@ -1,0 +1,162 @@
+# Building on Tern
+
+Another project can add its own pages, tables and rules to Tern without changing Tern's code. It hands Tern an *extension*, an object that says what to add. Tern without an extension works exactly as described in the [README](../README.md).
+
+Tern is under the [Functional Source License](../LICENSE.md): you may not offer it, with or without an extension, as a commercial product or service that competes with Tern.
+
+## Set up the project
+
+The project keeps Tern in the folder `core` as a git submodule. That pins one exact version of Tern, and you decide when to move to a newer one.
+
+```bash
+git submodule add https://github.com/shadzik/tern.git core
+```
+
+`package.json`:
+
+```json
+{
+  "name": "my-tern",
+  "private": true,
+  "type": "module",
+  "workspaces": ["core/server"],
+  "scripts": {
+    "build": "npm run build -w tern-server && tsc",
+    "start": "node dist/main.js",
+    "cli": "node core/server/dist/src/cli.js"
+  },
+  "dependencies": { "tern-server": "*" },
+  "devDependencies": { "@types/node": "^22.20.8", "typescript": "^5.9.3" }
+}
+```
+
+`tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "types": ["node"]
+  },
+  "include": ["src"]
+}
+```
+
+`src/main.ts`, with a small extension that can pause a workspace:
+
+```ts
+import { PlanError, ToolError, csrfField, currentSession, form, getRole, html, listMemberships, page, requireCsrf, requireLogin, start, type AppContext, type Extension } from 'tern-server';
+
+const isPaused = (ctx: AppContext, workspaceId: string) => ctx.db.get('SELECT 1 FROM pause_workspaces WHERE workspace_id = ?', workspaceId) !== undefined;
+
+const pause: Extension = {
+  name: 'pause',
+
+  migrations: ['CREATE TABLE pause_workspaces (workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE);'],
+
+  menu: ({ lang }) => [{ label: { en: 'Pause', de: 'Pause', pl: 'Wstrzymaj' }[lang], href: '/pause' }],
+
+  web(router, { ctx }) {
+    router.get('/pause', requireLogin, (_req, res) => {
+      const s = currentSession(res)!;
+      const own = listMemberships(ctx.db, s.user.id).filter((w) => w.role === 'owner');
+      page(
+        res,
+        'Pause',
+        html`<h1>Pause</h1>${own.map(
+          (w) => html`<form class="card row" method="post" action="/pause">${csrfField(s)}<input type="hidden" name="workspace" value="${w.id}">
+            <strong>${w.name}</strong><span class="spacer"></span><button type="submit">${isPaused(ctx, w.id) ? 'Continue' : 'Pause'}</button></form>`,
+        )}`,
+      );
+    });
+    router.post('/pause', form, requireLogin, requireCsrf(ctx), (req, res) => {
+      const workspaceId = String(req.body.workspace);
+      if (getRole(ctx.db, workspaceId, currentSession(res)!.user.id) === 'owner') {
+        if (isPaused(ctx, workspaceId)) ctx.db.run('DELETE FROM pause_workspaces WHERE workspace_id = ?', workspaceId);
+        else ctx.db.run('INSERT INTO pause_workspaces (workspace_id) VALUES (?)', workspaceId);
+      }
+      res.redirect(303, '/pause');
+    });
+  },
+
+  beforeTool(call, ctx) {
+    if (!call.readOnly && isPaused(ctx, call.workspaceId)) throw new ToolError('paused', 'This workspace is paused. An owner can continue it on the page "Pause".');
+  },
+
+  beforePublish(plan, ctx) {
+    if (isPaused(ctx, plan.workspaceId)) throw new PlanError('paused', 'This workspace was paused, so nothing was published.');
+  },
+
+  onEvent(event, ctx) {
+    if (event.action === 'plan.failed') ctx.log.warn('a post failed', event.detail);
+  },
+};
+
+start(() => [pause]);
+```
+
+Then build and start it. `.env` belongs in the project's own folder and has the same settings as [Tern's](../server/.env.example); your extension can read more of its own from `process.env`. `DATA_DIR` counts from there too.
+
+```bash
+npm install
+npm run build
+npm run cli -- user:add --email you@example.com
+npm start
+```
+
+## What an extension can add
+
+[`server/src/extension.ts`](../server/src/extension.ts) is the exact description. Everything but the name is optional.
+
+| Part | What it does |
+| --- | --- |
+| `name` | Marks the extension's place in the database. Never change it. |
+| `migrations` | SQL scripts for your own tables. Each one runs once, in order, and its version is counted apart from Tern's. Only add to the end of the list, and start the names of your tables with the extension's name. |
+| `web` | Your pages. They come before Tern's, so they can also replace one or stand in front of it. |
+| `menu` | Links in the header, for people who are signed in. |
+| `signUpUrl` | Your page for creating an account. The sign-in page links to it, with the page to open afterwards in `?next=`. Pass that through `safeNext` before you redirect to it. |
+| `beforeTool` | Runs before each tool that an AI app uses. Throw a `ToolError` to refuse the call; the app gets its message. |
+| `beforePublish` | Runs before each post goes out, scheduled or direct. Throw a `PlanError` to stop it; the post fails with that message. |
+| `onEvent` | Hears about everything that is written to the activity log. |
+| `start`, `stop` | For your own timers and connections. |
+
+If `beforeTool` or `beforePublish` fails for another reason, the call or the post is stopped as well, so a mistake there never lets everything through. A mistake in `menu` or `onEvent` is logged and stops nothing.
+
+Change Tern's data with the functions that `tern-server` exports, such as `createUser` and `setMembership`, and only read its tables directly. Tern's tables can change with a new version; `migrations` that refer to them should use nothing but their `id`.
+
+## Events
+
+An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives after the change is saved. `userId` is `null` if Tern did it by itself.
+
+| Action | When |
+| --- | --- |
+| `plan.submit` | A post was planned. It waits for an owner unless `detail.autoApproved` is true. |
+| `plan.change_requested` | Someone wants to move or cancel an approved post, and an owner has to confirm it. |
+| `plan.approve`, `plan.reject`, `plan.move`, `plan.cancel` | Someone decided on a post, or it was changed. |
+| `publish.direct` | Someone publishes a post right away. |
+| `plan.published`, `plan.failed` | The result of a post. `detail.interrupted` is true if the server stopped in the middle of it. |
+| `plan.missed` | A post could not start in time and waits for approval again. |
+| `connection.broken` | A login stopped working and has to be connected again. |
+| `network.connect`, `meta.connect`, `network.disconnect`, `meta.disconnect` | An account was connected or disconnected. `meta` is Instagram. |
+| `workspace.settings`, `web.login`, `oauth.authorize` | Settings were saved, someone signed in, or someone connected an AI app. |
+
+Replies, ads and changes to websites have actions that start with the network, such as `ig.reply`.
+
+An event is told once. If the server stops at that moment, it is not told again, so check the table `audit_log` at the start if you can't afford to miss one.
+
+## Moving to a newer Tern
+
+Back up `DATA_DIR` first, because Tern updates its tables at the next start.
+
+```bash
+git -C core fetch
+git -C core checkout <commit>
+npm install
+npm run build
+git add core package-lock.json
+```

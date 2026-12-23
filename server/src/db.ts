@@ -275,9 +275,21 @@ function bind(params: Param[]): SQLInputValue[] {
   return params.map((p) => (p === undefined ? null : typeof p === 'boolean' ? (p ? 1 : 0) : p));
 }
 
+/** One line of the activity log. */
+export interface AuditEvent {
+  workspaceId: string | null;
+  userId: string | null;
+  action: string;
+  detail: Record<string, unknown>;
+  at: number;
+}
+
 export class Db {
   readonly raw: DatabaseSync;
+  /** Hears about each new line of the activity log, once it is saved for good. */
+  onAudit: ((event: AuditEvent) => void) | undefined;
   private txDepth = 0;
+  private unsent: AuditEvent[] = [];
 
   constructor(file: string) {
     if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -294,6 +306,19 @@ export class Db {
       this.transaction(() => {
         this.raw.exec(MIGRATIONS[v]!);
         this.raw.exec(`PRAGMA user_version = ${v + 1}`);
+      });
+    }
+  }
+
+  /** Tables of an extension. They count their own versions, so new ones in Tern and in the extension don't get in each other's way. */
+  migrateExtension(name: string, scripts: readonly string[]): void {
+    if (scripts.length === 0) return;
+    this.raw.exec('CREATE TABLE IF NOT EXISTS extension_versions (name TEXT PRIMARY KEY, version INTEGER NOT NULL)');
+    const current = this.get<{ version: number }>('SELECT version FROM extension_versions WHERE name = ?', name)?.version ?? 0;
+    for (let v = current; v < scripts.length; v++) {
+      this.transaction(() => {
+        this.raw.exec(scripts[v]!);
+        this.run('INSERT INTO extension_versions (name, version) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET version = excluded.version', name, v + 1);
       });
     }
   }
@@ -316,27 +341,39 @@ export class Db {
     if (this.txDepth > 0) return fn();
     this.raw.exec('BEGIN IMMEDIATE');
     this.txDepth++;
+    let out: T;
     try {
-      const out = fn();
+      out = fn();
       this.raw.exec('COMMIT');
-      return out;
     } catch (err) {
+      // What it wrote to the activity log is undone too, so nobody hears about it.
+      this.unsent = [];
       this.raw.exec('ROLLBACK');
       throw err;
     } finally {
       this.txDepth--;
     }
+    this.sendAudits();
+    return out;
   }
 
   audit(workspaceId: string | null, userId: string | null, action: string, detail: Record<string, unknown> = {}): void {
+    const at = Date.now();
     this.run(
       'INSERT INTO audit_log (workspace_id, user_id, action, detail, created_at) VALUES (?, ?, ?, ?, ?)',
       workspaceId,
       userId,
       action,
       JSON.stringify(detail),
-      Date.now(),
+      at,
     );
+    if (!this.onAudit) return;
+    this.unsent.push({ workspaceId, userId, action, detail, at });
+    if (this.txDepth === 0) this.sendAudits();
+  }
+
+  private sendAudits(): void {
+    for (const event of this.unsent.splice(0)) this.onAudit?.(event);
   }
 
   close(): void {

@@ -4,6 +4,7 @@ import { html, type Raw } from '../html.js';
 export const en = {
   signOut: 'Sign out',
   language: 'Language',
+  menu: 'Menu',
   tagline: 'Plan your social media with Claude.',
   backToTern: 'Back to Tern',
 
@@ -13,6 +14,8 @@ export const en = {
     email: 'Email',
     password: 'Password',
     admin: (command: Raw) => html`Accounts are created by the server admin with ${command}.`,
+    noAccount: 'No account yet?',
+    signUp: 'Create one',
     wrong: 'Wrong email or password.',
     tooMany: 'Too many attempts. Wait 15 minutes and try again.',
   },

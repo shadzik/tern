@@ -12,7 +12,9 @@ import { afterEach, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createContext } from '../src/context.js';
+import type { Extension } from '../src/extension.js';
 import { createMcpServer } from '../src/mcp/tools.js';
+import type { Logger } from '../src/log.js';
 import { downloadPublicFile } from '../src/media/download.js';
 import { createUser, createWorkspace, setMembership } from '../src/repo.js';
 
@@ -75,7 +77,7 @@ export function fakeMeta(net?: NetHandler) {
 }
 
 export async function startTern(
-  o: { dataDir?: string; download?: typeof downloadPublicFile; containerTimeoutSeconds?: number; net?: NetHandler; env?: Record<string, string> } = {},
+  o: { dataDir?: string; download?: typeof downloadPublicFile; containerTimeoutSeconds?: number; net?: NetHandler; env?: Record<string, string>; extensions?: Extension[]; log?: Logger } = {},
 ) {
   const dataDir = o.dataDir ?? tmpDir();
   const meta = fakeMeta(o.net);
@@ -95,7 +97,7 @@ export async function startTern(
     ...o.env,
   });
   const quiet = { debug() {}, info() {}, warn() {}, error() {} };
-  const ctx = createContext(cfg, { fetchImpl: meta.fetchImpl, downloadImpl: o.download, log: quiet });
+  const ctx = createContext(cfg, { fetchImpl: meta.fetchImpl, downloadImpl: o.download, log: o.log ?? quiet, extensions: o.extensions });
   const tern = createApp(ctx);
   server.on('request', tern.app);
   cleanups.push(async () => {

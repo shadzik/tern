@@ -27,6 +27,10 @@ function reconnect(conn: Connection, why: string | null): ConnectionError {
 /** Records that a login stopped working, so tools and the web app can say "reconnect". */
 export function loginFailed(ctx: AppContext, conn: Connection, why: string): ConnectionError {
   const detail = why.replace(/\.$/, '').slice(0, 300);
+  // Several calls can fail at once, but the login breaks only once.
+  if (getNetworkConnection(ctx.db, conn.id)?.status === 'connected') {
+    ctx.db.audit(conn.workspaceId, null, 'connection.broken', { network: conn.network, connectionId: conn.id });
+  }
   markNetworkConnection(ctx.db, conn.id, 'needs_reconnect', detail);
   ctx.log.warn('connection needs reconnect', { workspaceId: conn.workspaceId, network: conn.network, connectionId: conn.id });
   return reconnect(conn, detail);

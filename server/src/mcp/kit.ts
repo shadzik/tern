@@ -71,7 +71,14 @@ export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
     config: { title: string; description: string; inputSchema: S; annotations: Record<string, boolean> },
     fn: (args: z.infer<z.ZodObject<S>>) => Promise<CallToolResult>,
   ) => {
-    server.registerTool(name, config as any, ((args: any) => run(ctx, name, () => fn(args))) as any);
+    const call = async (args: any): Promise<CallToolResult> => {
+      if (ctx.extensions.checkTools) {
+        const readOnly = config.annotations['readOnlyHint'] === true;
+        await ctx.extensions.beforeTool({ tool: name, readOnly, workspaceId: workspaceFor(args.workspaceId), userId: caller.userId, clientId: caller.clientId, args });
+      }
+      return fn(args);
+    };
+    server.registerTool(name, config as any, ((args: any) => run(ctx, name, () => call(args))) as any);
   };
 
   const publishResult = (plan: Plan): CallToolResult => {

@@ -1,0 +1,118 @@
+import type { Router } from 'express';
+import type { AppContext } from './context.js';
+import type { AuditEvent } from './db.js';
+import type { TernOAuthProvider } from './oauth/provider.js';
+import type { Plan, PlanService } from './plans/service.js';
+import type { User } from './repo.js';
+import type { Lang } from './web/i18n/index.js';
+
+/** A link in the header of every page, for people who are signed in. */
+export interface MenuItem {
+  label: string;
+  href: string;
+}
+
+/** A tool that an AI app is about to use. The caller is a member of the workspace; that has been checked. */
+export interface ToolCall {
+  tool: string;
+  readOnly: boolean;
+  workspaceId: string;
+  userId: string;
+  /** The AI app, as in oauth_clients. */
+  clientId: string;
+  args: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * What another project can add to Tern without changing it. Everything but the name is optional. docs/extensions.md
+ * explains it with an example.
+ */
+export interface Extension {
+  /** Lowercase letters, digits and underscores. It marks this extension's place in the database, so never change it. */
+  name: string;
+  /** SQL scripts that run once each, in this order. Only add to the end. Start the names of tables with the extension's name. */
+  migrations?: readonly string[];
+  /** Where people can create an account themselves. The sign-in page links to it and adds `?next=`, the page to open afterwards. */
+  signUpUrl?: string;
+  /** Adds pages. They come before Tern's own, so they can also replace one or stand in front of it. */
+  web?(router: Router, parts: { ctx: AppContext; plans: PlanService; oauth: TernOAuthProvider }): void;
+  /** Links for the header. If it fails, the page is shown without them. */
+  menu?(who: { user: User; lang: Lang }, ctx: AppContext): MenuItem[];
+  /** Runs before each tool. Throw a ToolError to refuse the call. Any other error refuses it too, and is logged. */
+  beforeTool?(call: ToolCall, ctx: AppContext): void | Promise<void>;
+  /** Runs before each post goes out, scheduled or not. Throw a PlanError to stop it: the post fails with that message. */
+  beforePublish?(plan: Plan, ctx: AppContext): void | Promise<void>;
+  /** Hears about everything that is written to the activity log, once it is saved. An error here is logged and stops nothing. */
+  onEvent?(event: AuditEvent, ctx: AppContext): void | Promise<void>;
+  /** Runs once the server takes requests. Scheduled posts wait for it. If it fails, the server stops. */
+  start?(ctx: AppContext): void | Promise<void>;
+  /** Runs when the server stops, after the last event and before the database closes. */
+  stop?(ctx: AppContext): void | Promise<void>;
+}
+
+/** All extensions of this server, as one. Without any, nothing here does anything. */
+export class Extensions {
+  readonly signUpUrl: string | undefined;
+  readonly checkTools: boolean;
+  readonly hearEvents: boolean;
+  private readonly busy = new Set<Promise<void>>();
+
+  constructor(
+    readonly list: readonly Extension[],
+    private readonly ctx: () => AppContext,
+  ) {
+    const names = list.map((e) => e.name);
+    for (const name of names) if (!/^[a-z][a-z0-9_]*$/.test(name)) throw new Error(`Not a usable extension name: "${name}"`);
+    if (new Set(names).size !== names.length) throw new Error(`Two extensions have the same name: ${names.join(', ')}`);
+    this.signUpUrl = list.find((e) => e.signUpUrl)?.signUpUrl;
+    this.checkTools = list.some((e) => e.beforeTool);
+    this.hearEvents = list.some((e) => e.onEvent);
+  }
+
+  menu(who: { user: User; lang: Lang }): MenuItem[] {
+    return this.list.flatMap((e) => {
+      try {
+        return e.menu?.(who, this.ctx()) ?? [];
+      } catch (err) {
+        this.ctx().log.error('extension failed on the menu', { extension: e.name, err: String(err) });
+        return [];
+      }
+    });
+  }
+
+  async beforeTool(call: ToolCall): Promise<void> {
+    for (const e of this.list) await e.beforeTool?.(call, this.ctx());
+  }
+
+  async beforePublish(plan: Plan): Promise<void> {
+    for (const e of this.list) await e.beforePublish?.(plan, this.ctx());
+  }
+
+  /** Tells the extensions afterwards, so that they can neither delay nor break what just happened. */
+  emit(event: AuditEvent): void {
+    const ctx = this.ctx();
+    for (const e of this.list) {
+      if (!e.onEvent) continue;
+      const work: Promise<void> = Promise.resolve()
+        .then(() => e.onEvent!(event, ctx))
+        .catch((err) => ctx.log.error('extension failed on an event', { extension: e.name, action: event.action, err: String(err) }))
+        .finally(() => this.busy.delete(work));
+      this.busy.add(work);
+    }
+  }
+
+  async start(): Promise<void> {
+    for (const e of this.list) await e.start?.(this.ctx());
+  }
+
+  async stop(): Promise<void> {
+    while (this.busy.size > 0) await Promise.allSettled([...this.busy]);
+    for (const e of [...this.list].reverse()) {
+      try {
+        await e.stop?.(this.ctx());
+      } catch (err) {
+        this.ctx().log.error('extension did not stop cleanly', { extension: e.name, err: String(err) });
+      }
+    }
+  }
+}

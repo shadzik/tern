@@ -5,6 +5,7 @@ import type { Texts } from './en.js';
 export const de: Texts = {
   signOut: 'Abmelden',
   language: 'Sprache',
+  menu: 'Menü',
   tagline: 'Plane deine Social-Media-Beiträge mit Claude.',
   backToTern: 'Zurück zu Tern',
 
@@ -14,6 +15,8 @@ export const de: Texts = {
     email: 'E-Mail',
     password: 'Passwort',
     admin: (command) => html`Konten legt der Server-Admin mit ${command} an.`,
+    noAccount: 'Noch kein Konto?',
+    signUp: 'Konto erstellen',
     wrong: 'E-Mail oder Passwort ist falsch.',
     tooMany: 'Zu viele Versuche. Warte 15 Minuten und versuche es noch einmal.',
   },

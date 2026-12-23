@@ -88,6 +88,7 @@ export class PlanExecutor {
         continue;
       }
       try {
+        if (results.length === 0) await this.ctx.extensions.beforePublish(plan);
         // Re-validate at publish time: media or accounts may have changed since approval.
         const step = validateStep(this.ctx, plan.workspaceId, plan.provider, raw, 0);
         step.id = raw.id;
@@ -231,12 +232,16 @@ export class Scheduler {
 
   /** A crash mid-publish leaves plans in 'publishing'; they are failed, never retried, to avoid double posts. */
   recoverInterrupted(): number {
-    return this.ctx.db.run(
-      `UPDATE plans SET status = 'failed', error = 'The server stopped while this was publishing. Check the profile before posting it again.',
-         finished_at = ?, updated_at = ? WHERE status = 'publishing'`,
-      Date.now(),
-      Date.now(),
-    ).changes;
+    return this.ctx.db.transaction(() => {
+      const plans = this.ctx.db.all<{ id: string; workspace_id: string }>(
+        `UPDATE plans SET status = 'failed', error = 'The server stopped while this was publishing. Check the profile before posting it again.',
+           finished_at = ?, updated_at = ? WHERE status = 'publishing' RETURNING id, workspace_id`,
+        Date.now(),
+        Date.now(),
+      );
+      for (const p of plans) this.ctx.db.audit(p.workspace_id, null, 'plan.failed', { planId: p.id, interrupted: true });
+      return plans.length;
+    });
   }
 
   start(): void {
