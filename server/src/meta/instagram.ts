@@ -1,3 +1,4 @@
+import { plusDays } from '../time.js';
 import { GraphClient, MetaApiError } from './graph.js';
 import {
   BREAKDOWN_FOR,
@@ -279,17 +280,11 @@ export interface AccountInsightsOptions {
   timeframe?: string;
 }
 
-const DAY_MS = 86_400_000;
-
-function addDays(date: string, days: number): string {
-  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-}
-
 export function dateWindows(start: string, endExclusive: string, maxDays = 30): Array<[string, string]> {
   const out: Array<[string, string]> = [];
   let s = start;
   while (s < endExclusive) {
-    const e = addDays(s, maxDays) < endExclusive ? addDays(s, maxDays) : endExclusive;
+    const e = plusDays(s, maxDays) < endExclusive ? plusDays(s, maxDays) : endExclusive;
     out.push([s, e]);
     s = e;
   }

@@ -76,12 +76,14 @@ export function parseDateTimeInZone(input: string, tz: string): number {
   return t;
 }
 
+/** `date` (YYYY-MM-DD) and that many days more, or fewer. */
+export const plusDays = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
 /** The start of the day after `date` (YYYY-MM-DD) in `tz`, so that a range can include that whole day. */
 export function endOfDayInZone(date: string, tz: string): number {
   const start = `${date}T00:00`;
   parseDateTimeInZone(start, 'UTC'); // refuses dates that don't exist
-  const next = new Date(Date.parse(`${start}Z`) + 86_400_000).toISOString().slice(0, 10);
-  return parseDateTimeInZone(`${next}T00:00`, tz);
+  return parseDateTimeInZone(`${plusDays(date, 1)}T00:00`, tz);
 }
 
 /** Formats an instant as ISO 8601 with the zone's offset, e.g. 2026-12-20T09:00:00-06:00. */

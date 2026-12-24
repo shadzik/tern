@@ -60,6 +60,11 @@ export class Translation {
     return s.charAt(0).toLocaleUpperCase(this.locale) + s.slice(1);
   };
   readonly number = (n: number): string => n.toLocaleString(this.locale);
+  /** Two plain dates as one range, such as "December 14 – 20, 2026". */
+  readonly days = (from: string, to: string): string => new Intl.DateTimeFormat(this.locale, { dateStyle: 'long', timeZone: 'UTC' }).formatRange(Date.parse(from), Date.parse(to));
+  /** How much more or less than before, such as "+12%". */
+  readonly change = (now: number, before: number): string =>
+    new Intl.NumberFormat(this.locale, { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 0 }).format((now - before) / before);
   /** The size of files, such as "1.4 GB". */
   readonly size = (bytes: number): string => {
     const [unit, by] = bytes < 1e6 ? ['kilobyte', 1e3] : bytes < 1e9 ? ['megabyte', 1e6] : ['gigabyte', 1e9];

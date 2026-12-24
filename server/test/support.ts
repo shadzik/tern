@@ -126,8 +126,8 @@ export async function startTern(
   for (const [ws, ig] of [[a, IG_A], [a, IG_A2], [b, IG_B]] as const) {
     ctx.db.run(
       `INSERT INTO meta_connections (id, workspace_id, fb_user_id, user_token_enc, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'connected', 1, 1)`,
-      `conn_${ig}`, ws, `fb${ig}`, ctx.keys.encrypt('token'),
+       VALUES (?, ?, ?, ?, 'connected', ?, 1)`,
+      `conn_${ig}`, ws, `fb${ig}`, ctx.keys.encrypt('token'), Date.now(),
     );
     ctx.db.run(
       "INSERT INTO ig_accounts (workspace_id, ig_user_id, connection_id, page_id, username, updated_at) VALUES (?, ?, ?, 'p', ?, 1)",

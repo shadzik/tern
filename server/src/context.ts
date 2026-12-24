@@ -13,6 +13,7 @@ import { ProductTypeCache } from './meta/instagram.js';
 import { MetaOAuth } from './meta/oauth.js';
 import type { ProviderId } from './networks/types.js';
 import { Notices } from './notices.js';
+import { Reports } from './report/weekly.js';
 import { getConnection, markConnectionStatus, type IgAccount } from './repo.js';
 
 export interface AppContext {
@@ -33,6 +34,8 @@ export interface AppContext {
   mail: Mailer | undefined;
   /** Emails about posts and logins. */
   notices: Notices;
+  /** What the accounts did last week, by email. */
+  reports: Reports;
   /** A copy of the data every day. */
   backups: Backups;
   extensions: Extensions;
@@ -74,6 +77,7 @@ export function createContext(
     extensions,
   } as AppContext;
   ctx.notices = new Notices(ctx);
+  ctx.reports = new Reports(ctx);
   ctx.backups = new Backups(ctx);
   for (const e of ctx.extensions.list) db.migrateExtension(e.name, e.migrations ?? []);
   ready = true;

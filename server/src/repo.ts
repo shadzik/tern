@@ -186,6 +186,10 @@ export function listMembers(db: Db, workspaceId: string): Array<User & { role: R
   );
 }
 
+/** The time zone that this team plans in. */
+export const planZone = (db: Db, workspaceId: string): string =>
+  db.get<{ time_zone: string }>("SELECT time_zone FROM plans WHERE workspace_id = ? AND source = 'plan' ORDER BY created_at DESC LIMIT 1", workspaceId)?.time_zone ?? 'UTC';
+
 export function setAutoApprove(db: Db, workspaceId: string, value: boolean): void {
   db.run('UPDATE workspaces SET auto_approve = ? WHERE id = ?', value, workspaceId);
 }

@@ -133,6 +133,11 @@ export interface Extension {
    * refuse it. The page for inviting people also asks, and shows the message instead of its form.
    */
   beforeMember?(member: NewMember, ctx: AppContext): void;
+  /**
+   * Runs before the weekly report of a workspace is made, also if somebody asks for it. Throw a PlanError to refuse it: then the
+   * numbers are not even read, and nobody gets an email.
+   */
+  beforeReport?(workspaceId: string, ctx: AppContext): void;
   /** Runs before each post goes out, scheduled or not. Throw a PlanError to stop it: the post fails with that message. */
   beforePublish?(plan: Plan, ctx: AppContext): void | Promise<void>;
   /** Hears what the use of a network costs, right after it. An error here is logged and stops nothing. */
@@ -252,6 +257,10 @@ export class Extensions {
 
   beforeMember(member: NewMember): void {
     for (const e of this.list) e.beforeMember?.(member, this.ctx());
+  }
+
+  beforeReport(workspaceId: string): void {
+    for (const e of this.list) e.beforeReport?.(workspaceId, this.ctx());
   }
 
   async beforePublish(plan: Plan): Promise<void> {

@@ -1,7 +1,7 @@
 import type { Request, Response, Router } from 'express';
 import type { AppContext } from '../context.js';
 import { shownStatus, type Plan, type PlanService } from '../plans/service.js';
-import { getWorkspace, type Role } from '../repo.js';
+import { getWorkspace, planZone, type Role } from '../repo.js';
 import { formatInZone } from '../time.js';
 import { html, raw } from './html.js';
 import { tr } from './i18n/index.js';
@@ -27,7 +27,7 @@ export function calendarPages(r: Router, ctx: AppContext, plans: PlanService, me
     const { t, lang, date } = tr(res);
     const c = t.calendar;
     // Posts published straight from the chat have no time zone of their own. They get the one that this team plans in.
-    const zone = ctx.db.get<{ time_zone: string }>("SELECT time_zone FROM plans WHERE workspace_id = ? AND source = 'plan' ORDER BY created_at DESC LIMIT 1", wsId)?.time_zone ?? 'UTC';
+    const zone = planZone(ctx.db, wsId);
     const today = formatInZone(Date.now(), zone).slice(0, 10);
     const asked = req.query['month'];
     const month = typeof asked === 'string' && /^20\d\d-(0[1-9]|1[0-2])$/.test(asked) ? asked : today.slice(0, 7);

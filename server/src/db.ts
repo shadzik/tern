@@ -317,6 +317,17 @@ const MIGRATIONS: string[] = [
   ALTER TABLE users ADD COLUMN mail_logins INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE connections ADD COLUMN reminded_for INTEGER;
   `,
+  // v10: the weekly report. Its numbers are only kept until the emails are out. A week is written as the date of its Monday.
+  `
+  CREATE TABLE reports (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    week TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, week)
+  );
+  ALTER TABLE workspaces ADD COLUMN reported_week TEXT;
+  ALTER TABLE users ADD COLUMN mail_report INTEGER NOT NULL DEFAULT 1;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -459,7 +459,7 @@ describe('access', () => {
     // Back to the first version's tables, with a connection made then.
     const old = new DatabaseSync(file);
     old.exec(`ALTER TABLE oauth_codes DROP COLUMN all_workspaces; ALTER TABLE oauth_tokens DROP COLUMN all_workspaces;
-      DROP TABLE notices; ALTER TABLE users DROP COLUMN lang; ALTER TABLE users DROP COLUMN mail_posts; ALTER TABLE users DROP COLUMN mail_logins; DROP TABLE revocations; DROP TABLE backup_codes; DROP TABLE two_factor; ALTER TABLE web_sessions DROP COLUMN two_factor_enc; DROP TABLE invitations; DROP TABLE deleted_media; DROP TABLE channels; DROP TABLE connections; DROP TABLE connect_states;
+      DROP TABLE reports; ALTER TABLE workspaces DROP COLUMN reported_week; ALTER TABLE users DROP COLUMN mail_report; DROP TABLE notices; ALTER TABLE users DROP COLUMN lang; ALTER TABLE users DROP COLUMN mail_posts; ALTER TABLE users DROP COLUMN mail_logins; DROP TABLE revocations; DROP TABLE backup_codes; DROP TABLE two_factor; ALTER TABLE web_sessions DROP COLUMN two_factor_enc; DROP TABLE invitations; DROP TABLE deleted_media; DROP TABLE channels; DROP TABLE connections; DROP TABLE connect_states;
       CREATE TABLE meta_oauth_states (state_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, workspace_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
       PRAGMA user_version = 1;
       INSERT INTO users (id, email, password_hash, created_at) VALUES ('usr_old', 'old@example.test', 'x', 1);

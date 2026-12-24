@@ -29,6 +29,7 @@ import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page, whyNot } from './page.js';
 import { passwordPages } from './password.js';
 import { dataDeletionPages } from './data-deletion.js';
+import { reportCard, reportPages } from './report.js';
 import { disconnectPages } from './disconnect.js';
 import { filePages } from './files.js';
 import { invitationPages, peoplePages } from './people.js';
@@ -183,6 +184,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   disconnectPages(r, ctx, membership);
   dataDeletionPages(r, ctx);
   filePages(r, ctx, membership);
+  reportPages(r, ctx, membership);
   postPages(r, ctx, deps.plans, membership);
   calendarPages(r, ctx, deps.plans, membership);
 
@@ -369,6 +371,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         ${storage.files > 0 || connected
           ? html`<h2>${t.files.title}</h2><div class="card"><p>${storage.files > 0 ? t.files.summary(number(storage.files), size(storage.bytes)) : t.files.short}</p><a class="btn secondary slim" href="/app/w/${wsId}/files">${storage.files > 0 ? t.files.manage : t.files.upload.title}</a></div>`
           : ''}
+
+        ${reportCard(ctx, res, wsId) ?? ''}
 
         <h2>${w.settings}</h2>
         ${isOwner ? html`<div class="card">${nameForm(s, t, ws)}</div>` : ''}

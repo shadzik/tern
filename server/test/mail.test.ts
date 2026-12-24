@@ -144,6 +144,18 @@ describe('sending', () => {
     expect(mail.parts['text/html']!.trim()).toBe(letterHtml(LETTER, 'https://tern.example.test').trim());
   });
 
+  it('tells mail programs how to stop an email that comes again and again', async () => {
+    const server = await mailServer();
+    const mailer = createMailer(settings({ SMTP_HOST: '127.0.0.1', SMTP_PORT: server.port, MAIL_FROM: 'a@example.test' }))!;
+    const stop = `https://tern.example.test/emails/report/off?user=usr_abcdefgh&key=${'k'.repeat(43)}`;
+    await mailer.send('someone@example.test', { ...LETTER, stop: { label: 'Stop', href: stop } });
+    await mailer.send('someone@example.test', LETTER);
+    const [with_, without] = server.messages.map((m) => m.split('\r\n\r\n')[0]!.replace(/\r\n[ \t]+/g, ' '));
+    expect(with_).toContain(`\r\nList-Unsubscribe: <${stop}>\r\n`);
+    expect(with_).toContain('\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click');
+    expect(without).not.toContain('List-Unsubscribe');
+  });
+
   it('brings text files along', async () => {
     const server = await mailServer();
     const mailer = createMailer(settings({ SMTP_HOST: '127.0.0.1', SMTP_PORT: server.port, MAIL_FROM: 'a@example.test' }))!;

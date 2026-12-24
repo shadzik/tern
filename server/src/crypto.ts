@@ -32,6 +32,7 @@ export class Keyring {
   readonly invitationKey: Buffer;
   readonly secondStepKey: Buffer;
   readonly backupCodeKey: Buffer;
+  readonly emailChoiceKey: Buffer;
 
   constructor(master: Buffer) {
     if (master.length !== 32) throw new Error('master key must be 32 bytes');
@@ -43,6 +44,7 @@ export class Keyring {
     this.invitationKey = derive('tern/invitation/v1');
     this.secondStepKey = derive('tern/second-step/v1');
     this.backupCodeKey = derive('tern/backup-code/v1');
+    this.emailChoiceKey = derive('tern/email-choice/v1');
   }
 
   /** AES-256-GCM. Output: `v1.<iv>.<tag>.<ciphertext>` (base64url parts). */

@@ -44,7 +44,7 @@ export function accountPages(r: Router, ctx: AppContext): void {
         <section><h2>${all.twoFactor.title}</h2><div class="card"><p><span class="pill ${protectedNow ? 'ok' : 'warn'}">${protectedNow ? all.twoFactor.isOn : all.twoFactor.isOff}</span></p><p>${all.twoFactor.text}</p>
           <p><a class="btn${protectedNow ? ' secondary' : ''}" href="/account/two-factor">${protectedNow ? all.twoFactor.manage : all.twoFactor.setUp}</a></p></div></section>
         ${ctx.mail ? html`<section><h2>${all.notices.setting.title}</h2><div class="card"><p>${all.notices.setting.text}</p>
-          <form method="post" action="/account/emails">${csrfField(s)}${choice('posts')}${choice('logins')}<button type="submit">${all.notices.setting.save}</button></form></div></section>` : ''}
+          <form method="post" action="/account/emails">${csrfField(s)}${choice('posts')}${choice('logins')}${choice('report')}<button type="submit">${all.notices.setting.save}</button></form></div></section>` : ''}
         <section><h2>${t.download}</h2><div class="card"><p>${t.downloadText}</p><p class="small muted">${t.downloadHelp}</p>
           <form method="post" action="/account/export">${csrfField(s)}<button type="submit">${t.downloadButton}</button></form></div></section>
         <section><h2>${t.remove}</h2><div class="card"><p>${t.removeText}</p><p><a class="btn secondary" href="/account/delete">${t.removeStart}</a></p></div></section>
@@ -63,7 +63,7 @@ export function accountPages(r: Router, ctx: AppContext): void {
   });
 
   r.post('/account/emails', form, requireLogin, csrf, (req, res) => {
-    chooseEmails(ctx, currentSession(res)!.user.id, { posts: req.body?.posts === '1', logins: req.body?.logins === '1' });
+    chooseEmails(ctx, currentSession(res)!.user.id, { posts: req.body?.posts === '1', logins: req.body?.logins === '1', report: req.body?.report === '1' });
     res.redirect(303, '/account?msg=saved');
   });
 

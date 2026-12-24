@@ -278,10 +278,10 @@ describe('who gets the emails', () => {
     const t = await open();
     const cookie = await t.login();
     await fetch(`${t.base}/app`, { headers: { cookie, 'accept-language': 'pl' } });
-    chooseEmails(t.ctx, t.owner.id, { posts: false, logins: true });
+    chooseEmails(t.ctx, t.owner.id, { posts: false, logins: true, report: true });
     const { _csrf } = await t.open('/account', cookie);
     const zip = Buffer.from(await (await t.post('/account/export', { _csrf }, cookie)).arrayBuffer()).toString('latin1');
-    expect(zip).toMatch(/"emails": \{\s*"posts": false,\s*"logins": true\s*\}/);
+    expect(zip).toMatch(/"emails": \{\s*"posts": false,\s*"logins": true,\s*"report": true\s*\}/);
   });
 });
 
@@ -339,5 +339,5 @@ it('shows the list in both versions of an email', () => {
   expect(letterText(letter, 'https://t.example')).toBe('P\n\n- <b>T</b>\n  Text\n\n- Only\n\nTern\nhttps://t.example\n');
   const page = letterHtml(letter, 'https://t.example');
   expect(page).toContain('<strong>&lt;b&gt;T&lt;/b&gt;</strong><br>');
-  expect(page).toContain('<strong>Only</strong></p>');
+  expect(page).toContain('<strong>Only</strong></div>');
 });

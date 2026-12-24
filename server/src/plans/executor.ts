@@ -276,8 +276,10 @@ export class Scheduler {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     await this.executor.waitAll();
+    // Its networks can take long to answer, and a tick may be waiting for them.
+    const reports = this.ctx.reports.stop();
     await Promise.allSettled([...this.ticks]);
-    await Promise.all([this.ctx.notices.stop(), this.ctx.backups.stop()]);
+    await Promise.all([reports, this.ctx.notices.stop(), this.ctx.backups.stop()]);
   }
 
   /** Publishes what is due. Resolves when everything it started is finished; ticks may overlap. */
@@ -369,5 +371,6 @@ export class Scheduler {
     await keepLogins(this.ctx, { stopping: () => this.stopping });
     await withdrawGoogle(this.ctx);
     await keepYouTube(this.ctx, { runningSince: this.runningSince, stopping: () => this.stopping });
+    await this.ctx.reports.run();
   }
 }

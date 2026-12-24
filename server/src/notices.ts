@@ -4,18 +4,22 @@ import type { Letter } from './mail.js';
 import { getNetworkConnection, listChannels, loginEndsAt } from './networks/store.js';
 import type { ProviderId } from './networks/types.js';
 import { YOUTUBE_KEEP_DAYS } from './networks/youtube-upkeep.js';
+import { reportLetter } from './report/letter.js';
+import { storedReport } from './report/weekly.js';
 import { getConnection, getRole, getUserById, getWorkspace, listMembers } from './repo.js';
 import { isLang, translation, type Lang, type Translation } from './web/i18n/index.js';
 
 /**
  * Emails about what happens while nobody is looking: a post waits for approval, one was not published, a login stopped or is
- * about to. What belongs together goes into one email, because an AI app can plan a whole month within a minute.
+ * about to. What belongs together goes into one email, because an AI app can plan a whole month within a minute. The weekly report
+ * takes the same way.
  */
 
-type Kind = 'approval' | 'change' | 'failed' | 'rejected' | 'broken' | 'ending';
+type Kind = 'approval' | 'change' | 'failed' | 'rejected' | 'broken' | 'ending' | 'report';
 /** One email is about one topic. */
-type Topic = 'approve' | 'failed' | 'rejected' | 'logins';
-const TOPIC: Record<Kind, Topic> = { approval: 'approve', change: 'approve', failed: 'failed', rejected: 'rejected', broken: 'logins', ending: 'logins' };
+type Topic = 'approve' | 'failed' | 'rejected' | 'logins' | 'report';
+const TOPIC: Record<Kind, Topic> = { approval: 'approve', change: 'approve', failed: 'failed', rejected: 'rejected', broken: 'logins', ending: 'logins', report: 'report' };
+const CHOICE: Record<Topic, keyof EmailChoice> = { approve: 'posts', failed: 'posts', rejected: 'posts', logins: 'logins', report: 'report' };
 /** Only owners can do something about these. */
 const FOR_OWNERS: readonly Kind[] = ['approval', 'change', 'broken', 'ending'];
 
@@ -36,15 +40,16 @@ const MAX_ITEMS = 10;
 export interface EmailChoice {
   posts: boolean;
   logins: boolean;
+  report: boolean;
 }
 
 export function emailChoice(ctx: AppContext, userId: string): EmailChoice {
-  const r = ctx.db.get<{ mail_posts: number; mail_logins: number }>('SELECT mail_posts, mail_logins FROM users WHERE id = ?', userId);
-  return { posts: r?.mail_posts === 1, logins: r?.mail_logins === 1 };
+  const r = ctx.db.get<{ mail_posts: number; mail_logins: number; mail_report: number }>('SELECT mail_posts, mail_logins, mail_report FROM users WHERE id = ?', userId);
+  return { posts: r?.mail_posts === 1, logins: r?.mail_logins === 1, report: r?.mail_report === 1 };
 }
 
 export function chooseEmails(ctx: AppContext, userId: string, choice: EmailChoice): void {
-  ctx.db.run('UPDATE users SET mail_posts = ?, mail_logins = ? WHERE id = ?', choice.posts, choice.logins, userId);
+  ctx.db.run('UPDATE users SET mail_posts = ?, mail_logins = ?, mail_report = ? WHERE id = ?', choice.posts, choice.logins, choice.report, userId);
 }
 
 /** The language that a person last used on the website. */
@@ -117,12 +122,20 @@ export class Notices {
     }
   }
 
+  /** The numbers are stored by then. Everybody in the workspace may see them. */
+  addReport(workspaceId: string, week: string): void {
+    this.tell(listMembers(this.ctx.db, workspaceId).map((m) => m.id).filter((id) => emailChoice(this.ctx, id).report), 'report', workspaceId, week);
+  }
+
   /** For all owners of the workspace, and for `others`. A rejection is only for the person whose post it was. */
   private add(kind: Kind, workspaceId: string, subjectId: string, others: string[] = []): void {
-    const { db } = this.ctx;
-    const owners = kind === 'rejected' ? [] : listMembers(db, workspaceId).filter((m) => m.role === 'owner').map((m) => m.id);
-    for (const userId of new Set([...owners, ...others])) {
-      db.run(
+    const owners = kind === 'rejected' ? [] : listMembers(this.ctx.db, workspaceId).filter((m) => m.role === 'owner').map((m) => m.id);
+    this.tell([...owners, ...others], kind, workspaceId, subjectId);
+  }
+
+  private tell(people: string[], kind: Kind, workspaceId: string, subjectId: string): void {
+    for (const userId of new Set(people)) {
+      this.ctx.db.run(
         `INSERT INTO notices (user_id, workspace_id, topic, kind, subject_id, created_at)
          SELECT id, ?, ?, ?, ?, ? FROM users WHERE id = ? ON CONFLICT DO NOTHING`,
         workspaceId,
@@ -216,10 +229,16 @@ export class Notices {
   private letter(g: Group, rows: Array<{ kind: Kind; subject_id: string }>): Letter | undefined {
     const { ctx } = this;
     const role = getRole(ctx.db, g.workspace_id, g.user_id);
-    if (!role || !emailChoice(ctx, g.user_id)[g.topic === 'logins' ? 'logins' : 'posts']) return undefined;
+    if (!role || !emailChoice(ctx, g.user_id)[CHOICE[g.topic]]) return undefined;
     const lang = languageOf(ctx, g.user_id) ?? 'en';
+    if (g.topic === 'report') {
+      const found = storedReport(ctx, g.workspace_id, rows.at(-1)!.subject_id);
+      const letter = found && reportLetter(ctx, { userId: g.user_id, workspaceId: g.workspace_id, lang, ...found });
+      // Every account may have been disconnected meanwhile.
+      return letter?.items!.length ? letter : undefined;
+    }
     const tl = translation(lang);
-    const items = rows.filter((r) => role === 'owner' || !FOR_OWNERS.includes(r.kind)).flatMap((r) => this.item(tl, g.workspace_id, r.kind, r.subject_id) ?? []);
+    const items = rows.filter((r) => role === 'owner' || !FOR_OWNERS.includes(r.kind)).flatMap((r) => (r.kind === 'report' ? [] : (this.item(tl, g.workspace_id, r.kind, r.subject_id) ?? [])));
     if (items.length === 0) return undefined;
     const t = tl.t.notices;
     const workspace = getWorkspace(ctx.db, g.workspace_id)!.name;
@@ -239,7 +258,7 @@ export class Notices {
   }
 
   /** Undefined if it is settled by now. */
-  private item(tl: Translation, workspaceId: string, kind: Kind, id: string): Item | undefined {
+  private item(tl: Translation, workspaceId: string, kind: Exclude<Kind, 'report'>, id: string): Item | undefined {
     const { db } = this.ctx;
     const t = tl.t.notices;
     if (kind === 'broken' || kind === 'ending') {
