@@ -458,6 +458,15 @@ export const en = {
     },
   },
 
+  calendar: {
+    title: 'Calendar',
+    months: 'Month',
+    today: 'This month',
+    none: 'No posts in this month.',
+    zone: (zone: string) => `Times are in the time zone ${zone}.`,
+    how: 'Open a post to change its text or its time.',
+  },
+
   workspace: {
     waiting: 'Waiting for your approval',
     review: 'Review',

@@ -186,6 +186,7 @@ describe('languages', () => {
       ['/login', ''], ['/password', ''], [reset, ''], ['/password/new', ''], ['/app?all=1', owner], [`/app/w/${t.a}`, owner], [`/app/w/${t.a}`, member], [`/app/w/${t.b}`, owner],
       [`/app/plans/${waiting}`, owner], [`/app/plans/${late}`, owner], [`/app/plans/${failed}`, owner], [`/app/plans/${waiting}`, member], [`/app/plans/${scheduled}`, owner],
       [`/app/plans/${waiting}/edit`, owner], [`/app/plans/${late}/edit`, owner], [`/app/plans/${scheduled}/edit`, owner], [`/app/plans/${scheduled}/edit`, member], [`/app/plans/${failed}/edit`, owner], [`/app/plans/${scheduled}/cancel`, owner],
+      [`/app/w/${t.a}/calendar`, owner], [`/app/w/${t.a}/calendar?month=2027-06`, member], [`/app/w/${t.a}/calendar?month=2031-01`, member],
       [`/app/changes/${changeId}`, owner], ['/app/plans/none', owner], ['/app/w/none', owner], ['/app/changes/none', owner],
       [`/app/w/${t.a}/people`, owner], [`/app/w/${t.a}/people`, member], [`/app/w/${t.a}/people/${t.member.id}`, owner], [`/app/w/${t.a}/people/${t.member.id}`, member], [`/app/w/${t.a}/people/${t.owner.id}`, owner], [`/app/w/${t.a}/people/none`, owner],
       [invitation, ''], [invitation, owner], ['/invitation', ''],

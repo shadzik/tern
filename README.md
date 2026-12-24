@@ -78,6 +78,8 @@ With a mail server, owners can also invite people to their workspace: open the w
 
 On the page of a post, owners approve or reject it, and "Edit" changes its texts, its choices (such as who sees a YouTube video) and its time. Members can edit a post as long as nobody has approved it. A scheduled post can only be changed or canceled by an owner; what they save goes out at its time without another approval. The account, the pictures and the videos of a post stay as they are: for others, ask Claude for a new post.
 
+"Calendar" on the page of a workspace shows a month at a glance: what waits for approval, what is scheduled, what was published and what failed. Every post stands on its day in the time zone that it was planned in, and a click opens it.
+
 With a mail server, Tern also writes emails about what happens while nobody is looking. Owners hear about posts and changes that wait for their approval, about posts that were not published, and about logins to networks that stopped working or end within a week. Whoever planned a post hears that it was rejected or not published. Everything that happens within a few minutes goes into one email, in the language that the person last used on the website. On the account page, everyone chooses which of these emails they want.
 
 "Account" in the header opens the person's account page. There they can:
@@ -349,7 +351,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 469 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 474 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Building on Tern
 

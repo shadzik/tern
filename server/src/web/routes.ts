@@ -31,6 +31,7 @@ import { passwordPages } from './password.js';
 import { disconnectPages } from './disconnect.js';
 import { filePages } from './files.js';
 import { invitationPages, peoplePages } from './people.js';
+import { calendarPages, calendarPath } from './calendar.js';
 import { postPages } from './post-pages.js';
 import { postTypes, statusPill, thumb, toAccount } from './posts.js';
 import { signIn, twoFactorPages } from './two-factor.js';
@@ -179,6 +180,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   disconnectPages(r, ctx, membership);
   filePages(r, ctx, membership);
   postPages(r, ctx, deps.plans, membership);
+  calendarPages(r, ctx, deps.plans, membership);
 
   // ---------- Dashboard ----------
   r.get('/app', requireLogin, (req, res) => {
@@ -306,7 +308,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         ${waiting.length > 0
           ? html`<section class="waiting"><h2>${w.waiting} <span class="count">${waiting.length}</span></h2><ul class="posts">${waiting.map(postRow)}</ul></section>`
           : ''}
-        <section><h2>${w.upcoming}</h2>
+        <section><div class="headline"><h2>${w.upcoming}</h2><a href="${calendarPath(wsId)}">${t.calendar.title}</a></div>
           ${upcoming.length === 0 ? html`<div class="card muted">${w.noUpcoming}</div>` : html`<ul class="posts">${upcoming.map(postRow)}</ul>`}</section>
         <section><h2>${w.recent}</h2>
           ${past.length === 0 ? html`<div class="card muted">${w.noRecent}</div>` : html`<ul class="posts">${past.map(postRow)}</ul>`}</section>

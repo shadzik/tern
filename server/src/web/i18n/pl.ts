@@ -458,6 +458,15 @@ export const pl: Texts = {
     },
   },
 
+  calendar: {
+    title: 'Kalendarz',
+    months: 'Miesiąc',
+    today: 'Ten miesiąc',
+    none: 'W tym miesiącu nie ma postów.',
+    zone: (zone: string) => `Godziny w strefie czasowej ${zone}.`,
+    how: 'Otwórz post, żeby zmienić jego tekst lub termin.',
+  },
+
   workspace: {
     waiting: 'Czeka na Twoje zatwierdzenie',
     review: 'Sprawdź',

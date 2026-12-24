@@ -2,6 +2,7 @@ import type { Request, Response, Router } from 'express';
 import type { AppContext } from '../context.js';
 import { PlanError, isIgStep, type Plan, type PlanService } from '../plans/service.js';
 import { getWorkspace, type Role } from '../repo.js';
+import { calendarPath, monthOf } from './calendar.js';
 import { editPages, mayEdit } from './edit.js';
 import { html } from './html.js';
 import { tr } from './i18n/index.js';
@@ -42,7 +43,7 @@ export function postPages(r: Router, ctx: AppContext, plans: PlanService, member
     page(
       res,
       t.post.title,
-      html`<p class="crumb"><a href="/app/w/${plan.workspaceId}">${t.post.backTo(getWorkspace(ctx.db, plan.workspaceId)!.name)}</a></p>
+      html`<p class="crumb"><a href="/app/w/${plan.workspaceId}">${t.post.backTo(getWorkspace(ctx.db, plan.workspaceId)!.name)}</a> <a href="${calendarPath(plan.workspaceId, monthOf(plan))}">${t.calendar.title}</a></p>
       <h1>${plan.summary || t.post.title}</h1>
       <div class="card"><div class="row"><span>${label} <strong>${publishAt}</strong></span>
         <span class="spacer"></span>${statusPill(t, plan.status)}</div>

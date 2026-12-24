@@ -45,6 +45,11 @@ export class Translation {
 
   readonly when = (utcMs: number, timeZone: string): string => humanInZone(utcMs, timeZone, this.locale);
   readonly day = (utcMs: number): string => new Intl.DateTimeFormat(this.locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(utcMs);
+  /** Parts of a date, such as "December 2026" or "9:00 AM", with a capital letter at the start in every language. */
+  readonly date = (utcMs: number, parts: Intl.DateTimeFormatOptions, timeZone = 'UTC'): string => {
+    const s = new Intl.DateTimeFormat(this.locale, { ...parts, timeZone }).format(utcMs);
+    return s.charAt(0).toLocaleUpperCase(this.locale) + s.slice(1);
+  };
   readonly number = (n: number): string => n.toLocaleString(this.locale);
   /** The size of files, such as "1.4 GB". */
   readonly size = (bytes: number): string => {

@@ -834,7 +834,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'List scheduled posts',
       description:
-        'Lists plans: status "upcoming" (awaiting approval, scheduled, publishing), "past" (published, failed, rejected, canceled, superseded) or "all". Upcoming starts with the next post; past and all start with the newest. Includes posts published directly from chat. from/to filter by publish time (YYYY-MM-DD or ISO), read in timeZone; a date in "to" includes that whole day. hasMore: true means the limit cut the list: narrow from/to or raise limit. An error on a plan awaiting approval says why it needs approval again.',
+        'Lists plans: status "upcoming" (awaiting approval, scheduled, publishing), "past" (published, failed, rejected, canceled, superseded) or "all". Upcoming starts with the next post; past and all start with the newest. Includes posts published directly from chat. from/to filter by publish time (YYYY-MM-DD or ISO), read in timeZone; a date in "to" includes that whole day. hasMore: true means the limit cut the list: narrow from/to or raise limit. An error on a plan awaiting approval says why it needs approval again. calendarUrl opens the month view on the website: share it when the user wants to see everything at a glance.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         status: z.enum(['upcoming', 'past', 'all']).optional().describe('Default "upcoming".'),
@@ -858,6 +858,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       return ok({
         count: list.length,
         hasMore: found.length > limit,
+        calendarUrl: `${ctx.cfg.publicBaseUrl}/app/w/${wsId}/calendar`,
         plans: list.map((p) => {
           const v = planView(ctx, p);
           if (a.timeZone) v['publishAtLocal'] = formatInZone(p.publishAt, a.timeZone);

@@ -457,6 +457,15 @@ export const de: Texts = {
     },
   },
 
+  calendar: {
+    title: 'Kalender',
+    months: 'Monat',
+    today: 'Dieser Monat',
+    none: 'In diesem Monat gibt es keine Beiträge.',
+    zone: (zone: string) => `Uhrzeiten in der Zeitzone ${zone}.`,
+    how: 'Öffne einen Beitrag, um seinen Text oder seine Zeit zu ändern.',
+  },
+
   workspace: {
     waiting: 'Wartet auf deine Freigabe',
     review: 'Prüfen',
