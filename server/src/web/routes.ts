@@ -4,7 +4,8 @@ import { DUMMY_PASSWORD_HASH, newId, randomToken, sha256Hex, verifyPassword } fr
 import { storageOf } from '../media/library.js';
 import { MetaApiError } from '../meta/graph.js';
 import { ApiError } from '../networks/http.js';
-import { KEY_LOGINS, beginLogin, callbackOf, finishLogin, isConfigured, missingPermissions, type PageLogin } from '../networks/index.js';
+import { KEY_LOGINS, beginLogin, callbackOf, finishLogin, isConfigured, missingPermissions } from '../networks/index.js';
+import { settingsOf, type PageLogin } from '../networks/setup.js';
 import { listChannels, listNetworkConnections, loginEndsAt, saveConnection } from '../networks/store.js';
 import { NETWORKS, SOURCES, isService, providerOfSource, shownName, usesKeys, type KeyService, type ProviderId } from '../networks/types.js';
 import { YOUTUBE_KEEP_DAYS } from '../networks/youtube-upkeep.js';
@@ -49,27 +50,6 @@ import {
 
 /** What the login page sends back when the person said no. Everything else is a problem worth showing. */
 const CANCELED = new Set(['access_denied', 'user_cancelled_login', 'user_cancelled_authorize']);
-
-/** The settings that whatever has a login page needs, for the server's admin. */
-const SETTINGS: Record<PageLogin, string> = {
-  meta_ig: 'META_APP_ID, META_APP_SECRET',
-  meta_pages: 'META_APP_ID, META_APP_SECRET',
-  threads: 'THREADS_APP_ID, THREADS_APP_SECRET',
-  tiktok: 'TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET',
-  x: 'X_CLIENT_ID, X_CLIENT_SECRET',
-  youtube: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET',
-  linkedin_pages: 'LINKEDIN_PAGES_CLIENT_ID, LINKEDIN_PAGES_CLIENT_SECRET',
-  linkedin_profile: 'LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET',
-  gbp: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_BUSINESS_PROFILE=true',
-  ga4: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SERVICES=google_analytics',
-  gsc: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SERVICES=search_console',
-  gtm: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SERVICES=tag_manager',
-  sheets: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SERVICES=google_sheets',
-  google_ads: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SERVICES=google_ads',
-  meta_ads: 'META_APP_ID, META_APP_SECRET, META_ADS=true',
-  linkedin_ads: 'LINKEDIN_ADS_CLIENT_ID, LINKEDIN_ADS_CLIENT_SECRET',
-  x_ads: 'X_ADS_CLIENT_ID, X_ADS_CLIENT_SECRET',
-};
 
 /** How the workspace page sorts what can be connected. */
 export const GROUPS: Record<keyof Texts['workspace']['group'], readonly ProviderId[]> = {
@@ -500,7 +480,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const { wsId, provider: network } = asked;
     const { t } = tr(res);
     if (!usesKeys(network) && !isConfigured(ctx.cfg, network)) {
-      return errorPage(res, 500, t.error.notSetUp(t.network[network]), t.error.notSetUpHelp(SETTINGS[network]));
+      return errorPage(res, 500, t.error.notSetUp(t.network[network]), t.error.notSetUpHelp(settingsOf(network).join(', ')));
     }
     const full = noRoom(res, wsId, network);
     if (full) return refuse(res, wsId, network, full);

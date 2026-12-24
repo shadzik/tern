@@ -19,8 +19,9 @@ import { discoverXAds } from '../services/x-ads.js';
 import { discoverBusinessProfiles, publishLocalPost } from './business.js';
 import { finishFacebookLogin, publishPagePost, publishPageStory, publishPageVideo } from './facebook.js';
 import { discoverLinkedInPages, discoverLinkedInProfile, publishLinkedInPost } from './linkedin.js';
-import { exchangeCode, loginApp, missingScopes, needsAllScopes, redirectUri, startLogin, type PlainNetwork } from './oauth.js';
+import { exchangeCode, missingScopes, needsAllScopes, redirectUri, startLogin, type PlainNetwork } from './oauth.js';
 import { OPS, stepAccount, type NetworkStep } from './ops.js';
+import { missingSettings, type PageLogin } from './setup.js';
 import { getChannel } from './store.js';
 import { LABELS, NETWORKS, PROVIDERS, usesKeys, type Discovered, type KeyService, type LoginId, type NetworkId, type ProviderId, type Published, type Tokens } from './types.js';
 import { discoverThreads, publishThreadsPost } from './threads.js';
@@ -30,11 +31,7 @@ import { discoverYouTube, publishYouTubeVideo } from './youtube.js';
 
 /** Networks and services with a login page need a developer app that the server knows. Without one they are not offered anywhere. */
 export function isConfigured(cfg: Config, id: ProviderId): boolean {
-  if (usesKeys(id)) return true;
-  if (isMeta(id)) return cfg.meta.appId !== '' && cfg.meta.appSecret !== '' && (id !== 'meta_ads' || cfg.meta.ads);
-  if (id === 'gbp' && !cfg.google.businessProfile) return false;
-  if ((id === 'ga4' || id === 'gsc' || id === 'gtm' || id === 'sheets' || id === 'google_ads') && !cfg.google.services.includes(id)) return false;
-  return loginApp(cfg, id).clientId !== '';
+  return missingSettings(cfg, id).length === 0;
 }
 
 export const configuredNetworks = (cfg: Config): NetworkId[] => NETWORKS.filter((n) => isConfigured(cfg, n));
@@ -43,10 +40,13 @@ export const configuredProviders = (cfg: Config): ProviderId[] => PROVIDERS.filt
 // ---------- Connecting ----------
 
 const isMeta = (id: ProviderId): id is MetaLogin => id === 'meta_ig' || id === 'meta_pages' || id === 'meta_ads';
-/** Whatever is connected on a login page. */
-export type PageLogin = Exclude<ProviderId, KeyService>;
-
 export const callbackOf = (cfg: Config, id: PageLogin): string => (isMeta(id) ? cfg.meta.redirectUri : redirectUri(cfg, id));
+
+/** What has to be entered in the developer app. Threads wants to tell the server when somebody leaves, too. */
+export const addressesOf = (cfg: Config, id: PageLogin): Array<{ what: 'redirect' | 'deauthorize' | 'delete'; url: string }> => [
+  { what: 'redirect', url: callbackOf(cfg, id) },
+  ...(id === 'threads' ? (['deauthorize', 'delete'] as const).map((what) => ({ what, url: `${cfg.publicBaseUrl}/connect/threads/${what}` })) : []),
+];
 
 export const beginLogin = (cfg: Config, id: PageLogin, state: string): { url: string; verifier: string | null } =>
   isMeta(id) ? { url: buildLoginUrl(cfg, state, id), verifier: null } : startLogin(cfg, id, state);

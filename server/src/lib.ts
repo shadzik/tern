@@ -40,8 +40,9 @@ export {
 } from './repo.js';
 export { acceptInvitation, changeRole, invitationOf, leaveWorkspace, listInvitations, removePerson, withdrawInvitationsBy, PeopleError, type Invitation } from './people.js';
 export { listChannels, listNetworkConnections, loginEndsAt } from './networks/store.js';
-export { LABELS, type ProviderId } from './networks/types.js';
-export { configuredProviders } from './networks/index.js';
+export { LABELS, usesKeys, type ProviderId } from './networks/types.js';
+export { addressesOf, configuredProviders } from './networks/index.js';
+export { guideTo, missingSettings, type PageLogin } from './networks/setup.js';
 export { GROUPS } from './web/routes.js';
 export { hasLink } from './networks/x-text.js';
 export { MEDIA_LIMITS, type NewFile } from './media/store.js';
