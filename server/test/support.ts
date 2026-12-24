@@ -154,8 +154,8 @@ export async function startTern(
   const content = async (userId: string, name: string, args: Record<string, unknown>) =>
     ((await (await connect(userId, false)).callTool({ name, arguments: args })) as { content: Array<{ type: string; data?: string; mimeType?: string }> }).content;
 
-  const image = async () => {
-    const bytes = await sharp({ create: { width: 1080, height: 1080, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+  const image = async (width = 1080, height = 1080) => {
+    const bytes = await sharp({ create: { width, height, channels: 3, background: '#336699' } }).jpeg().toBuffer();
     const up = ctx.media.createUpload({ workspaceId: a, userId: owner.id, filename: 'a.jpg', mimeType: 'image/jpeg', byteSize: bytes.length, purposes: [] });
     expect((await fetch(up.uploadUrl!, { method: 'PUT', body: new Uint8Array(bytes) })).status).toBe(200);
     return (await ctx.media.complete(a, up.mediaId, undefined)).record;
@@ -165,9 +165,15 @@ export async function startTern(
   const video = async (size = 100_000) => {
     const bytes = Buffer.alloc(size, Buffer.from(Array.from({ length: 251 }, (_, i) => i)));
     Buffer.from('0000001c667479706d703432', 'hex').copy(bytes, 0);
+    return { rec: await library(bytes), bytes };
+  };
+  /** A video whose header tells its length and its size. */
+  const clip = async (facts: Parameters<typeof mp4>[0] = {}, padding = 90_000) => library(mp4(facts, padding));
+  const library = async (bytes: Buffer) => {
+    const size = bytes.length;
     const up = ctx.media.createUpload({ workspaceId: a, userId: owner.id, filename: 'a.mp4', mimeType: 'video/mp4', byteSize: size, purposes: [] });
     expect((await fetch(up.uploadUrl!, { method: 'PUT', body: new Uint8Array(bytes) })).status).toBe(200);
-    return { rec: (await ctx.media.complete(a, up.mediaId, undefined)).record, bytes };
+    return (await ctx.media.complete(a, up.mediaId, undefined)).record;
   };
 
   /** A plan that is due `dueInMs` from now; approved unless said otherwise. */
@@ -209,7 +215,33 @@ export async function startTern(
     return { html, _csrf: field('_csrf'), version: field('version'), req: field('req') };
   };
 
-  return { ctx, tern, meta, base, dataDir, owner, member, a, b, tools, content, image, video, plan, status, post, login, open };
+  return { ctx, tern, meta, base, dataDir, owner, member, a, b, tools, content, image, video, clip, plan, status, post, login, open };
+}
+
+/** The boxes of an MP4 file, as far as Tern looks at them. */
+export function mp4(o: { seconds?: number; width?: number; height?: number; turned?: boolean; long?: boolean } = {}, padding = 0): Buffer {
+  const { seconds = 10, width = 1080, height = 1920 } = o;
+  const box = (type: string, ...parts: Buffer[]) => {
+    const body = Buffer.concat(parts);
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length + 8, 0);
+    head.write(type, 4, 'latin1');
+    return Buffer.concat([head, body]);
+  };
+  const numbers = (...n: number[]) => {
+    const buf = Buffer.alloc(n.length * 4);
+    n.forEach((x, i) => buf.writeInt32BE(x | 0, i * 4));
+    return buf;
+  };
+  const one = 65536;
+  const matrix = o.turned ? [0, one, 0, -one, 0, 0, 0, 0, 0x40000000] : [one, 0, 0, 0, one, 0, 0, 0, 0x40000000];
+  const mvhd = o.long ? numbers(0x01000000, 0, 0, 0, 0, 1000, 0, Math.round(seconds * 1000), one) : numbers(0, 0, 0, 1000, Math.round(seconds * 1000), one);
+  const track = (w: number, h: number) => box('trak', box('tkhd', numbers(7, 0, 0, 1, 0, Math.round(seconds * 1000), 0, 0, 0, 0, ...matrix, w * one, h * one)));
+  return Buffer.concat([
+    Buffer.from('0000001c667479706d703432000000006d70343269736f6d61766331', 'hex'),
+    box('moov', box('mvhd', mvhd), track(0, 0), track(width, height)),
+    box('mdat', Buffer.alloc(padding, 7)),
+  ]);
 }
 
 /** A real HTTP server in Meta's place, for failures that happen below `fetch`. */

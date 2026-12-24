@@ -73,6 +73,10 @@ export function editFields(ctx: AppContext, workspaceId: string, step: Step): Ed
         { path: 'caption', label: 'caption', kind: 'long', max: 2200 },
         { path: 'shareToFeed', label: 'inFeed', kind: 'yesNo', standard: 'true' },
       ];
+    // The picture or video is all there is.
+    case 'ig_publish_story':
+    case 'page_publish_story':
+      return [];
     case 'page_create_post':
       return [
         { path: 'message', label: 'text', kind: 'long', max: 63_206 },

@@ -1,4 +1,5 @@
 import type { AppContext } from '../context.js';
+import { videoFacts } from '../media/mp4.js';
 import type { MediaRecord } from '../media/store.js';
 
 export class PlanError extends Error {
@@ -29,4 +30,25 @@ export function requireReadyMedia(
     throw new PlanError('wrong_media_kind', `${role}: media ${id} is ${rec.kind === 'image' ? 'an image' : 'a video'}; a${kind === 'image' ? 'n image' : ' video'} is required.`);
   }
   return rec;
+}
+
+/** Both Instagram and Facebook take stories of 3 to 60 seconds. A file that doesn't tell its length is left to them. */
+export function checkStoryLength(ctx: AppContext, rec: MediaRecord, label: string, role: string): void {
+  const seconds = rec.kind === 'video' ? videoFacts(ctx.media.filePath(rec))?.seconds : undefined;
+  // Programs for cutting videos often add a few frames, so be a little generous.
+  if (seconds !== undefined && (seconds < 2.9 || seconds > 60.5)) {
+    throw new PlanError('wrong_length', `${role}: the video is ${Math.round(seconds * 10) / 10} s long; ${label} takes stories of 3 to 60 s.`);
+  }
+}
+
+/** What to tell the user about stories that will not fill the screen: only 9:16 does. */
+export function storyShapeNote(ctx: AppContext, workspaceId: string, steps: Array<{ id: string; op: string; args: unknown }>): string | undefined {
+  const odd = steps.flatMap((s) => {
+    if (s.op !== 'ig_publish_story' && s.op !== 'page_publish_story') return [];
+    const rec = ctx.media.get(workspaceId, (s.args as { mediaId: string }).mediaId);
+    const { width, height } = (rec?.kind === 'video' ? videoFacts(ctx.media.filePath(rec)) : rec) ?? { width: null, height: null };
+    if (!width || !height || Math.abs(width / height / (9 / 16) - 1) < 0.03) return [];
+    return [`${s.id} is ${width}x${height}`];
+  });
+  return odd.length > 0 ? `A story only fills the screen at 9:16 (1080x1920); the network crops anything else or leaves empty space around it. ${odd.join(', ')}.` : undefined;
 }

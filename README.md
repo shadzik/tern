@@ -275,17 +275,19 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 | `meta_page_list` | Facebook Pages with their Instagram account ids |
 | **Instagram** | |
 | `meta_ig_list_media` | Posts with caption, type, permalink, counts, reel length (`durationSec`), media links |
+| `meta_ig_list_stories` | The stories that are up right now. Instagram tells their numbers for 24 hours only; Tern keeps those of the stories it published |
 | `meta_ig_media_insights` | Per-post metrics (up to 25 posts). Unsupported metrics are skipped per post; one bad id doesn't fail the batch |
 | `meta_ig_account_insights` | Daily or total account metrics. Windows over 30 days are split automatically; the end date is exclusive |
 | `meta_ig_list_comments` | Comments with replies (up to 200 per comment) |
 | `meta_ig_business_discovery` | Public numbers and recent posts of another business or creator account |
 | `meta_ig_reply_comment`, `meta_ig_set_comment_hidden`, `meta_ig_delete_comment` | Public reply, hide or delete; needs `confirm: true` |
 | `meta_ig_publish_image`, `meta_ig_publish_carousel`, `meta_ig_publish_reel` | Publish now; needs `confirm: true` and a workspace owner (members only if the workspace auto-approves); returns the permalink |
+| `meta_ig_publish_story` | Publish up to 10 images or videos as stories, in order. Stickers, links and music can only be added in the app |
 | `meta_ig_delete_media` | Delete a post; only with `INSTAGRAM_DELETE_POSTS=true` |
 | **Facebook Pages** | |
 | `meta_page_posts`, `meta_page_post_insights`, `meta_page_insights` | Posts, numbers per post, daily numbers of the Page |
 | `meta_page_list_comments`, `meta_page_reply_comment`, `meta_page_set_comment_hidden`, `meta_page_delete_comment` | Read, answer, hide and delete comments |
-| `meta_page_create_post`, `meta_page_publish_video` | Publish text, a link, photos, a reel or a video |
+| `meta_page_create_post`, `meta_page_publish_video`, `meta_page_publish_story` | Publish text, a link, photos, a reel, a video or stories |
 | `meta_page_update_post`, `meta_page_delete_post` | Change the text of a post, or delete it |
 | **X** | |
 | `x_list_accounts`, `x_list_posts`, `x_list_mentions`, `x_list_replies` | Followers, posts with their numbers, mentions, replies of the last 7 days |
@@ -351,7 +353,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 474 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 486 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Building on Tern
 
@@ -365,7 +367,8 @@ Tern has two marks. The tick, a diving tern that is also a check mark, stands fo
 
 - **Not yet run against the live networks.** That needs your developer apps. The code follows the networks' documentation as of December 2026. For a first live check of each network: `tern_list_connections`, then a read, then publish to a test account.
 - **Facebook Login only.** The Instagram account must be linked to a Page. Instagram Login (no Page) is not implemented; it also lacks business discovery and `media_product_type`.
-- **Not supported:** Stories, DMs, hashtag search, threads and polls on X, and anything on TikTok. For LinkedIn and X Ads, the ads themselves are added in their ads managers.
+- **Stories have no stickers.** Neither Instagram nor Facebook lets another program add polls, links, music or mentions to a story. Post such a frame in the app.
+- **Not supported:** DMs, hashtag search, threads and polls on X, and anything on TikTok. For LinkedIn and X Ads, the ads themselves are added in their ads managers.
 - **Reddit and the Ad Library** depend on Reddit approving your app and Meta confirming your identity. The skills handle their absence.
 - **Limits set by the networks:** no numbers per post on LinkedIn and Google Business Profile, nothing to read on personal LinkedIn profiles, and replies on X only to people who mentioned or quoted you.
 - **`follower_count`.** Otto's skills use this account metric, but it no longer appears in Meta's metric table. Tern passes it through and lists it under `errors` if Meta refuses it.

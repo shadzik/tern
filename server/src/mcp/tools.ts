@@ -11,6 +11,7 @@ import {
   getProfile,
   listComments,
   listMedia,
+  listStories,
   mediaInsights,
   replyToComment,
   setCommentHidden,
@@ -18,6 +19,7 @@ import {
 import { configuredNetworks, configuredProviders } from '../networks/index.js';
 import { getChannel, getNetworkConnection, listChannels, listNetworkConnections, loginEndsAt } from '../networks/store.js';
 import { ACCOUNT_ARGS, LABELS, PROVIDERS, SOURCES, isService, providerOfSource, usesKeys, type NetworkId, type ProviderId } from '../networks/types.js';
+import { storyShapeNote } from '../plans/common.js';
 import { PlanError, accountOf, isIgStep, planView, resolveAccount, type Plan } from '../plans/service.js';
 import { getWorkspace, listConnections, listIgAccounts, updateIgProfile, type IgAccount } from '../repo.js';
 import { registerServices } from '../services/index.js';
@@ -67,9 +69,9 @@ const RELOAD = 'Its tools appear once your AI app loads the tools again after co
 /** The steps a plan can have, per network. */
 const PLAN_STEPS: Record<NetworkId, string> = {
   meta_ig:
-    'ig_publish_image (igAccountId, mediaId or imageUrl, caption, altText), ig_publish_carousel (igAccountId, mediaIds or imageUrls 2-20, caption), ig_publish_reel (igAccountId, mediaId, caption, coverMediaId or thumbOffsetMs, shareToFeed)',
+    'ig_publish_image (igAccountId, mediaId or imageUrl, caption, altText), ig_publish_carousel (igAccountId, mediaIds or imageUrls 2-20, caption), ig_publish_reel (igAccountId, mediaId, caption, coverMediaId or thumbOffsetMs, shareToFeed), ig_publish_story (igAccountId, mediaId of one image or a video of 3-60 s, 9:16; one step per frame, up to 10 frames in order)',
   meta_pages:
-    'page_create_post (pageId, message, link or mediaIds 1-10 photos, altTexts), page_publish_video (pageId, mediaId, description, title, coverMediaId, format "reel" or "video")',
+    'page_create_post (pageId, message, link or mediaIds 1-10 photos, altTexts), page_publish_video (pageId, mediaId, description, title, coverMediaId, format "reel" or "video"), page_publish_story (pageId, mediaId; one step per frame)',
   x: 'x_create_post (xAccountId, text, mediaIds 1-20 photos or 1 video, altTexts, madeWithAi)',
   youtube:
     'youtube_upload_video (channelId, mediaId, title, description, tags, categoryId, privacyStatus, madeForKids (required, ask the user), containsSyntheticMedia, thumbnailMediaId, notifySubscribers)',
@@ -88,7 +90,7 @@ const numericId = (what: string) => z.string().regex(/^\d+$/, `${what} must be a
 
 export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller): void {
   const kit = createKit(server, deps, caller);
-  const { ctx, plans, tool, workspaces, workspaceFor, requireOwner, requireConfirm, publishNow, publishResult } = kit;
+  const { ctx, plans, tool, workspaces, workspaceFor, requireOwner, requireConfirm, publishNow, eachFrame, publishResult } = kit;
   const configured = configuredNetworks(ctx.cfg);
   const available = configuredProviders(ctx.cfg);
 
@@ -153,7 +155,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
         instagramAccounts: accounts.length,
         metaChecks: checks,
         networks: listNetworkConnections(ctx.db, wsId).map((c) => ({ provider: c.network, status: c.status, statusDetail: c.statusDetail })),
-        capabilities: { read: true, replies: true, publish: true, scheduling: true, mediaLibrary: true, stories: false, dms: false },
+        capabilities: { read: true, replies: true, publish: true, scheduling: true, mediaLibrary: true, stories: true, storyStickers: false, dms: false },
       });
     },
   );
@@ -308,7 +310,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'List Instagram posts',
       description:
-        'Recent posts (newest first): id, caption, mediaType (IMAGE / VIDEO / CAROUSEL_ALBUM), mediaProductType (FEED / REELS), permalink, timestamp, commentsCount, likeCount, durationSec (reel length when Instagram exposes it). No views: use meta_ig_media_insights. Stories are not listed. mediaUrl (downloadable MP4 for your reels; can be null) and thumbnailUrl are long signed links: pass includeMediaUrl: false for compact rows.',
+        'Recent posts (newest first): id, caption, mediaType (IMAGE / VIDEO / CAROUSEL_ALBUM), mediaProductType (FEED / REELS), permalink, timestamp, commentsCount, likeCount, durationSec (reel length when Instagram exposes it). No views: use meta_ig_media_insights. Stories are not listed here: use meta_ig_list_stories. mediaUrl (downloadable MP4 for your reels; can be null) and thumbnailUrl are long signed links: pass includeMediaUrl: false for compact rows.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         igAccountId: igAccountIdArg,
@@ -336,11 +338,29 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
   );
 
   tool(
+    'meta_ig_list_stories',
+    {
+      title: 'List Instagram stories',
+      description:
+        'The stories that are up right now (Instagram only tells about the last 24 hours, without live videos and without reshared stories): id, mediaType, timestamp, goneAt, permalink, mediaUrl, thumbnailUrl. For their numbers pass the ids to meta_ig_media_insights before goneAt. Tern keeps the numbers of stories that it published itself: they are in results[].insights of tern_schedule_list with status "past", about 20 hours after publishing.',
+      inputSchema: { workspaceId: workspaceIdArg, igAccountId: igAccountIdArg },
+      annotations: READ,
+    },
+    async (a) => {
+      const wsId = workspaceFor(a.workspaceId);
+      const acc = accountFor(wsId, a.igAccountId);
+      const stories = await withAccount(acc, (t) => listStories(ctx.graph, t, acc.igUserId));
+      for (const s of stories) ctx.productTypes.set(s.id, 'STORY', s.mediaType);
+      return ok({ igAccountId: acc.igUserId, username: acc.username, count: stories.length, stories });
+    },
+  );
+
+  tool(
     'meta_ig_media_insights',
     {
       title: 'Post insights',
       description:
-        'Per-post metrics for up to 25 post ids. Metrics a post type does not support are skipped for that post (listed in skippedMetrics) instead of failing the batch; one bad id is reported in errors without failing the others. Defaults: feed posts views, reach, likes, comments, shares, saved, total_interactions, profile_visits, follows; reels views, reach, likes, comments, shares, saved, total_interactions, ig_reels_avg_watch_time (milliseconds), reels_skip_rate (percent). Avoid crossposted_views/facebook_views unless the reel was shared to Facebook.',
+        'Per-post metrics for up to 25 post ids. Metrics a post type does not support are skipped for that post (listed in skippedMetrics) instead of failing the batch; one bad id is reported in errors without failing the others. Defaults: feed posts views, reach, likes, comments, shares, saved, total_interactions, profile_visits, follows; reels views, reach, likes, comments, shares, saved, total_interactions, ig_reels_avg_watch_time (milliseconds), reels_skip_rate (percent); stories views, reach, replies, shares, total_interactions, navigation (taps forward and back, exits, next story), follows, profile_visits. Story numbers exist for 24 hours only and from 5 viewers on; replies are 0 for accounts in Europe and Japan. Avoid crossposted_views/facebook_views unless the reel was shared to Facebook.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         igAccountId: igAccountIdArg,
@@ -626,6 +646,23 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
   );
 
   tool(
+    'meta_ig_publish_story',
+    {
+      title: 'Publish Instagram stories now',
+      description:
+        'Publishes 1-10 stories immediately, one after another in the order of mediaIds. Owners only, unless the workspace auto-approves (others: channel_submit_plan). Each is an image, or a video of 3-60 s and up to 100 MB, from the media library; 9:16 (1080x1920) fills the screen. Stories have no caption, and Instagram lets no other program add stickers, links, polls, music or mentions: text has to be in the picture, and whoever wants stickers posts that frame in the Instagram app. Requires confirm: true after the user approved the exact frames. If the result says status "publishing", poll tern_publish_status. If a frame fails, the ones after it are not published.',
+      inputSchema: {
+        workspaceId: workspaceIdArg,
+        igAccountId: igAccountIdArg,
+        mediaIds: z.array(z.string()).min(1).max(10).describe('In the order in which people see them.'),
+        confirm: confirmArg,
+      },
+      annotations: WRITE,
+    },
+    async (a) => publishNow('meta_ig', 'ig_publish_story', a, a.mediaIds.length > 1 ? `${a.mediaIds.length} Instagram stories` : 'an Instagram story', eachFrame),
+  );
+
+  tool(
     'tern_publish_status',
     {
       title: 'Publish status',
@@ -781,22 +818,27 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     return {};
   };
 
+  const warningsOf = (plan: Plan): { warning?: string } => {
+    const all = [loginWarning(plan).warning, storyShapeNote(ctx, plan.workspaceId, plan.steps)].filter(Boolean);
+    return all.length > 0 ? { warning: all.join(' ') } : {};
+  };
+
+  const planNetworks = [...new Set<NetworkId>([...configured, 'meta_ig'])];
   tool(
     'channel_submit_plan',
     {
       title: 'Schedule a post',
       description:
-        `Schedules a post for publishAt. provider is the network, and each step is {id, op, args}. Ops per provider: ${configured
-          .concat(configured.includes('meta_ig') ? [] : ['meta_ig'])
-          .map((n) => `${n}: ${PLAN_STEPS[n]}`)
-          .join('. ')}. The account id can be left out when the workspace has only one. Instagram images given by URL are copied into the media library now, so the owner approves exactly what goes out. publishAt: ISO 8601 with offset, or local time read in timeZone (IANA). Returns approveUrl: the post publishes only after a workspace owner approves there, unless the workspace auto-approves (then scheduled: true and no approveUrl). Say "scheduled" only when scheduled is true. Pass on a warning in the result to the user. Pass additional: true for every extra plan, also for the same post on another network; otherwise the new plan REPLACES your previous plan that is still awaiting approval.`,
+        `Schedules a post for publishAt. provider is the network: ${planNetworks.join(', ')}. Each step is {id, op, args}; the ops of every provider are listed at steps. The account id can be left out when the workspace has only one. Instagram images given by URL are copied into the media library now, so the owner approves exactly what goes out. publishAt: ISO 8601 with offset, or local time read in timeZone (IANA). Returns approveUrl: the post publishes only after a workspace owner approves there, unless the workspace auto-approves (then scheduled: true and no approveUrl). Say "scheduled" only when scheduled is true. Pass on a warning in the result to the user. Pass additional: true for every extra plan, also for the same post on another network; otherwise the new plan REPLACES your previous plan that is still awaiting approval.`,
       inputSchema: {
         workspaceId: workspaceIdArg,
         provider: z.string(),
+        // Clients cut off a tool's description after about 2000 characters, so the long list stands here.
         steps: z
           .array(z.object({ id: z.string().max(64).optional(), op: z.string(), args: z.record(z.string(), z.unknown()) }))
           .min(1)
-          .max(10),
+          .max(10)
+          .describe(`The ops of each provider, with their args. ${planNetworks.map((n) => `${n}: ${PLAN_STEPS[n]}`).join('. ')}.`),
         summary: z.string().max(500).optional(),
         publishAt: z.string(),
         timeZone: z.string(),
@@ -821,7 +863,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       return ok({
         ...view,
         ...(replacedPlanId ? { replacedPlanId } : {}),
-        ...loginWarning(plan),
+        ...warningsOf(plan),
         message: plan.status === 'approved'
           ? 'Scheduled (this workspace auto-approves).'
           : 'Waiting for approval: it publishes at publishAt only after an owner approves at approveUrl.',

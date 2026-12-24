@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { ConnectionError, type AppContext } from '../context.js';
+import { videoFacts } from '../media/mp4.js';
 import type { MediaRecord } from '../media/store.js';
-import { PlanError, requireReadyMedia } from '../plans/common.js';
+import { PlanError, checkStoryLength, requireReadyMedia } from '../plans/common.js';
 import { parseDateTimeInZone } from '../time.js';
 import { getChannel, listChannels } from './store.js';
 import { ACCOUNT_ARGS, LABELS, type Channel, type LoginId, type OtherNetwork } from './types.js';
@@ -47,6 +48,9 @@ export const OP_ARGS = {
       coverMediaId: mediaId.optional(),
       format: z.enum(['reel', 'video']).optional().describe('"reel" (default): 9:16, 3-90 seconds. "video": any other shape or length.'),
     })
+    .strict(),
+  page_publish_story: z
+    .object({ pageId: z.string().optional(), mediaId: mediaId.describe('One photo (up to 4 MB) or one video (3-60 seconds, at least 540x960), 9:16.') })
     .strict(),
   x_create_post: z
     .object({
@@ -104,6 +108,7 @@ export type NetworkStep = { [K in NetworkOp]: { id: string; op: K; args: OpArgsO
 export const OPS: Record<NetworkOp, { network: OtherNetwork }> = {
   page_create_post: { network: 'meta_pages' },
   page_publish_video: { network: 'meta_pages' },
+  page_publish_story: { network: 'meta_pages' },
   x_create_post: { network: 'x' },
   youtube_upload_video: { network: 'youtube' },
   linkedin_create_post: { network: 'linkedin_pages' },
@@ -202,6 +207,15 @@ const CHECKS: Checks = {
     requireReadyMedia(ctx, c.workspaceId, a.mediaId, 'video', role);
     if (a.coverMediaId) requireReadyMedia(ctx, c.workspaceId, a.coverMediaId, 'image', `${role} cover`);
   },
+  page_publish_story(ctx, c, a, role) {
+    const rec = requireReadyMedia(ctx, c.workspaceId, a.mediaId, 'any', role);
+    if (rec.kind === 'image') return checkSize(rec, 4, 'Facebook', role);
+    checkStoryLength(ctx, rec, 'Facebook', role);
+    const { width, height } = videoFacts(ctx.media.filePath(rec)) ?? {};
+    if (width && height && (width < 540 || height < 960)) {
+      throw new PlanError('video_too_small', `${role}: the video is ${width}x${height}; Facebook needs at least 540x960 for a story.`);
+    }
+  },
   x_create_post(ctx, c, a, role) {
     if (!a.text?.trim() && !a.mediaIds) throw new PlanError('invalid_args', `${role}: give text or mediaIds.`, { why: 'empty' });
     const length = xLength(a.text ?? '');
@@ -285,6 +299,8 @@ export function describeStep(step: NetworkStep): { text: string | undefined; med
       add('format', step.args.format ?? 'reel');
       add('title', step.args.title);
       return { text: step.args.description, mediaIds: [step.args.mediaId], coverId: step.args.coverMediaId, details };
+    case 'page_publish_story':
+      return { text: undefined, mediaIds: [step.args.mediaId], details };
     case 'x_create_post':
       alts(step.args.altTexts);
       add('madeWithAi', step.args.madeWithAi);

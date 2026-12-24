@@ -56,6 +56,11 @@ export async function createReelContainer(
   });
 }
 
+/** A story takes no caption and no alt text, and Instagram offers no stickers here. */
+export async function createStoryContainer(graph: GraphClient, token: string, igUserId: string, o: { url: string; kind: 'image' | 'video' }): Promise<string> {
+  return createContainer(graph, token, igUserId, { media_type: 'STORIES', [o.kind === 'video' ? 'video_url' : 'image_url']: o.url });
+}
+
 export async function createCarouselContainer(
   graph: GraphClient,
   token: string,
@@ -73,7 +78,7 @@ export async function waitForContainer(
   graph: GraphClient,
   token: string,
   containerId: string,
-  o: ContainerWaitOptions,
+  o: ContainerWaitOptions & { isStory?: boolean },
 ): Promise<void> {
   const deadline = Date.now() + o.timeoutMs;
   let delay = o.pollMs;
@@ -92,7 +97,9 @@ export async function waitForContainer(
       throw new PublishError(
         code === 'ERROR' ? 'container_error' : 'container_expired',
         `Instagram could not process the media (${code}${r.status ? `: ${r.status}` : ''}). ` +
-          'Check the file against Instagram specs (JPEG images; MP4/MOV H.264 or HEVC video, 3 s to 15 min, up to 300 MB).',
+          (o.isStory
+            ? 'Check the file against what Instagram takes as a story (JPEG images; MP4/MOV H.264 or HEVC video, 3 to 60 s, up to 100 MB).'
+            : 'Check the file against Instagram specs (JPEG images; MP4/MOV H.264 or HEVC video, 3 s to 15 min, up to 300 MB).'),
         { containerId, statusCode: code, status: r.status ?? null },
       );
     }
@@ -119,6 +126,20 @@ export interface PublishedMedia {
   note?: string;
 }
 
+/** How to find a post again whose publishing got no answer: by its caption, or as the only new story. */
+export type FindAgain = { caption: string | undefined } | { storyBesides: string[] };
+
+async function findPublished(graph: GraphClient, token: string, igUserId: string, by: FindAgain, since: number): Promise<string | undefined> {
+  if ('caption' in by) {
+    const recent = await graph.get<any>(`${igUserId}/media`, { fields: 'id,caption,timestamp', limit: 10 }, token);
+    return (recent.data ?? []).find((m: any) => (m.caption ?? '') === (by.caption ?? ''))?.id;
+  }
+  const { data } = await graph.get<any>(`${igUserId}/stories`, { fields: 'id,timestamp' }, token);
+  // A minute more, because Instagram's clock may be a little behind.
+  const fresh = (data ?? []).filter((m: any) => Date.parse(m.timestamp) >= since - 60_000 && !by.storyBesides.includes(String(m.id)));
+  return fresh.length === 1 ? fresh[0].id : undefined;
+}
+
 /**
  * media_publish. If the call's outcome is uncertain (network error, 5xx, codes 1 and 2), the container's status decides:
  * PUBLISHED means it went out, so we never report a false failure that could lead to a double post.
@@ -128,8 +149,9 @@ export async function publishContainer(
   token: string,
   igUserId: string,
   containerId: string,
-  caption: string | undefined,
+  by: FindAgain,
 ): Promise<PublishedMedia> {
+  const startedAt = Date.now();
   try {
     const r = await graph.post<any>(`${igUserId}/media_publish`, { creation_id: containerId }, token);
     return await describeMedia(graph, token, String(r.id));
@@ -145,9 +167,8 @@ export async function publishContainer(
     if (status === 'PUBLISHED') {
       // The post is live. Finding its id is a bonus, so a failed lookup must not turn into a failed publish.
       try {
-        const recent = await graph.get<any>(`${igUserId}/media`, { fields: 'id,caption,timestamp', limit: 10 }, token);
-        const match = (recent.data ?? []).find((m: any) => (m.caption ?? '') === (caption ?? ''));
-        if (match) return await describeMedia(graph, token, String(match.id));
+        const id = await findPublished(graph, token, igUserId, by, startedAt);
+        if (id) return await describeMedia(graph, token, String(id));
       } catch {
         /* reported below without an id */
       }

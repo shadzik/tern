@@ -277,17 +277,19 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 | `meta_page_list` | Facebook-Seiten mit den IDs ihrer Instagram-Konten |
 | **Instagram** | |
 | `meta_ig_list_media` | Beiträge mit Caption, Typ, Permalink, Zählern, Reel-Länge (`durationSec`) und Medienlinks |
+| `meta_ig_list_stories` | Die Stories, die gerade zu sehen sind. Instagram nennt ihre Zahlen nur 24 Stunden lang; Tern bewahrt die der Stories auf, die es selbst veröffentlicht hat |
 | `meta_ig_media_insights` | Metriken pro Beitrag (bis zu 25 Beiträge). Nicht unterstützte Metriken werden pro Beitrag übersprungen; eine ungültige ID lässt nicht den ganzen Batch scheitern |
 | `meta_ig_account_insights` | Tägliche oder Gesamtmetriken des Kontos. Zeiträume über 30 Tage werden automatisch aufgeteilt; das Enddatum ist exklusiv |
 | `meta_ig_list_comments` | Kommentare mit Antworten (bis zu 200 pro Kommentar) |
 | `meta_ig_business_discovery` | Öffentliche Kennzahlen und neueste Beiträge eines anderen Business- oder Creator-Kontos |
 | `meta_ig_reply_comment`, `meta_ig_set_comment_hidden`, `meta_ig_delete_comment` | Öffentlich antworten, verbergen oder löschen; braucht `confirm: true` |
 | `meta_ig_publish_image`, `meta_ig_publish_carousel`, `meta_ig_publish_reel` | Sofort veröffentlichen; braucht `confirm: true` und einen Inhaber des Workspace (Mitglieder nur bei automatischer Freigabe); gibt den Permalink zurück |
+| `meta_ig_publish_story` | Bis zu 10 Bilder oder Videos der Reihe nach als Stories veröffentlichen. Sticker, Links und Musik gibt es nur in der App |
 | `meta_ig_delete_media` | Einen Beitrag löschen; nur mit `INSTAGRAM_DELETE_POSTS=true` |
 | **Facebook-Seiten** | |
 | `meta_page_posts`, `meta_page_post_insights`, `meta_page_insights` | Beiträge, Zahlen pro Beitrag, tägliche Zahlen der Seite |
 | `meta_page_list_comments`, `meta_page_reply_comment`, `meta_page_set_comment_hidden`, `meta_page_delete_comment` | Kommentare lesen, beantworten, verbergen und löschen |
-| `meta_page_create_post`, `meta_page_publish_video` | Text, einen Link, Fotos, ein Reel oder ein Video veröffentlichen |
+| `meta_page_create_post`, `meta_page_publish_video`, `meta_page_publish_story` | Text, einen Link, Fotos, ein Reel, ein Video oder Stories veröffentlichen |
 | `meta_page_update_post`, `meta_page_delete_post` | Den Text eines Beitrags ändern oder den Beitrag löschen |
 | **X** | |
 | `x_list_accounts`, `x_list_posts`, `x_list_mentions`, `x_list_replies` | Follower, Beiträge mit ihren Zahlen, Erwähnungen, Antworten der letzten 7 Tage |
@@ -353,7 +355,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 474 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 486 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Auf Tern aufbauen
 
@@ -367,7 +369,8 @@ Tern hat zwei Zeichen. Der Haken, eine herabstoßende Seeschwalbe, die zugleich 
 
 - **Noch nicht mit den echten Netzwerken getestet.** Dafür braucht es deine Entwickler-Apps. Der Code folgt der Dokumentation der Netzwerke, Stand Dezember 2026. Für eine erste Prüfung im Live-Betrieb, je Netzwerk: `tern_list_connections`, dann ein Lesezugriff, dann eine Veröffentlichung auf einem Testkonto.
 - **Nur Facebook Login.** Das Instagram-Konto muss mit einer Facebook-Seite verknüpft sein. Instagram Login (ohne Seite) ist nicht implementiert; dort fehlen außerdem Business Discovery und `media_product_type`.
-- **Nicht unterstützt:** Stories, DMs, Hashtag-Suche, Threads und Umfragen auf X und alles auf TikTok. Bei LinkedIn und X Ads fügst du die Anzeigen selbst in deren Werbeanzeigenmanagern hinzu.
+- **Stories haben keine Sticker.** Weder Instagram noch Facebook lässt andere Programme Umfragen, Links, Musik oder Erwähnungen in eine Story einfügen. Veröffentliche so ein Bild in der App.
+- **Nicht unterstützt:** DMs, Hashtag-Suche, Threads und Umfragen auf X und alles auf TikTok. Bei LinkedIn und X Ads fügst du die Anzeigen selbst in deren Werbeanzeigenmanagern hinzu.
 - **Reddit und die Werbebibliothek** hängen davon ab, dass Reddit deine App freigibt und Meta deine Identität bestätigt. Die Skills kommen damit zurecht, wenn sie fehlen.
 - **Grenzen der Netzwerke:** keine Zahlen pro Beitrag bei LinkedIn und im Google Unternehmensprofil, keine lesbaren Daten aus persönlichen LinkedIn-Profilen, und Antworten auf X nur an Personen, die dich erwähnt oder zitiert haben.
 - **`follower_count`.** Ottos Skills verwenden diese Kontometrik, sie taucht aber nicht mehr in Metas Metriktabelle auf. Tern reicht sie trotzdem weiter und führt sie unter `errors` auf, wenn Meta sie ablehnt.

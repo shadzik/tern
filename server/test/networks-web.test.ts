@@ -6,6 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it } from 'vitest';
 import { Db } from '../src/db.js';
 import { createMcpServer } from '../src/mcp/tools.js';
+import { OPS } from '../src/networks/ops.js';
 import { saveConnection } from '../src/networks/store.js';
 import { NETWORKS, SOURCES, type OtherNetwork } from '../src/networks/types.js';
 import { MediaError } from '../src/media/store.js';
@@ -226,7 +227,7 @@ describe('what Claude is told', () => {
   it('lists the tools of the networks that are set up, and no others', async () => {
     const all = await listed(ENV);
     const count = (tools: Array<{ name: string }>, prefix: string) => tools.filter((x) => x.name.startsWith(prefix)).length;
-    expect(['meta_page_', 'x_', 'youtube_', 'linkedin_page_', 'linkedin_profile_', 'gbp_'].map((p) => count(all.tools, p))).toEqual([12, 7, 15, 7, 1, 11]);
+    expect(['meta_page_', 'x_', 'youtube_', 'linkedin_page_', 'linkedin_profile_', 'gbp_'].map((p) => count(all.tools, p))).toEqual([13, 7, 15, 7, 1, 11]);
     const { X_CLIENT_ID, X_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = ENV;
     const some = await listed({ X_CLIENT_ID, X_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET });
     expect(['x_', 'youtube_', 'linkedin_', 'gbp_'].map((p) => count(some.tools, p))).toEqual([7, 15, 0, 0]);
@@ -234,6 +235,15 @@ describe('what Claude is told', () => {
     expect([all, await listed({ ...ENV, INSTAGRAM_DELETE_POSTS: 'true' })].map((l) => count(l.tools, 'meta_ig_delete_media'))).toEqual([0, 1]);
     expect(some.instructions).toContain('YouTube');
     expect(some.instructions).not.toContain('LinkedIn profile');
+    // How to schedule for each of them stands at the steps, because clients cut off long descriptions of tools.
+    const plan = (l: typeof all) => {
+      const { description, inputSchema } = l.tools.find((x) => x.name === 'channel_submit_plan')!;
+      return { networks: description!, ops: (inputSchema.properties!['steps'] as { description: string }).description };
+    };
+    for (const op of ['ig_publish_image', 'ig_publish_story', ...Object.keys(OPS)]) expect(plan(all).ops).toContain(`${op} (`);
+    expect(plan(all).networks).toContain('gbp');
+    expect(plan(some).ops).toContain('youtube_upload_video');
+    expect(plan(some).ops + plan(some).networks).not.toContain('linkedin');
   });
 
   it('asks for a yes before it acts in public or deletes something', async () => {

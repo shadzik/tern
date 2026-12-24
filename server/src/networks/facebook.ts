@@ -237,21 +237,58 @@ export async function publishPagePost(ctx: AppContext, page: Channel, a: OpArgsO
   });
 }
 
+/** The first two of three steps for reels and stories: Facebook opens a video and downloads the file. Nothing is public yet. */
+async function sendVideo(ctx: AppContext, token: string, edge: string, url: string): Promise<string> {
+  const id = String((await ctx.graph.post<any>(edge, { upload_phase: 'start' }, token, { retry: true })).video_id);
+  // The address Facebook gives lacks the version that its documentation asks for.
+  await callApi(ctx.fetch, 'meta_pages', {
+    method: 'POST',
+    url: `https://rupload.facebook.com/video-upload/${ctx.cfg.meta.graphVersion}/${encodeURIComponent(id)}`,
+    headers: { authorization: `OAuth ${token}`, file_url: url },
+    timeoutMs: 300_000,
+  });
+  return id;
+}
+
+export async function publishPageStory(ctx: AppContext, page: Channel, a: OpArgsOf<'page_publish_story'>): Promise<Published> {
+  const rec = readyMedia(ctx, page.workspaceId, a.mediaId);
+  const url = ctx.media.publishUrl(rec);
+  return withPage(ctx, page, async (token) => {
+    let answer: any;
+    let note: string | undefined;
+    if (rec.kind === 'image') {
+      // Not public yet, and Facebook drops unused ones after a day, so asking twice does no harm.
+      const photo = await ctx.graph.post<any>(`${page.id}/photos`, { url, published: false }, token, { retry: true, timeoutMs: 120_000 });
+      answer = await goPublic('Facebook', () => ctx.graph.post<any>(`${page.id}/photo_stories`, { photo_id: String(photo.id) }, token));
+    } else {
+      const id = await sendVideo(ctx, token, `${page.id}/video_stories`, url);
+      answer = await goPublic('Facebook', () => ctx.graph.post<any>(`${page.id}/video_stories`, { upload_phase: 'finish', video_id: id }, token, { timeoutMs: 120_000 }));
+      if (!(await videoIsLive(ctx, token, id, 'story'))) note = STILL_PROCESSING;
+    }
+    const postId = str(answer.post_id) ?? (typeof answer.post_id === 'number' ? String(answer.post_id) : null);
+    return { postId, permalink: postId ? await storyLink(ctx, token, page.id, postId) : null, ...(note ? { note } : {}) };
+  });
+}
+
+/** The address of a story that is out. Only the Page's list of stories has it. */
+async function storyLink(ctx: AppContext, token: string, pageId: string, postId: string): Promise<string | null> {
+  try {
+    const { data } = await ctx.graph.get<any>(`${pageId}/stories`, { limit: 25 }, token);
+    return absolute((data ?? []).find((s: any) => String(s.post_id) === postId)?.url);
+  } catch {
+    return null; // The story is out; its link is a bonus.
+  }
+}
+
+const STILL_PROCESSING = 'Facebook accepted the video and is still processing it: it appears on the Page when that is done.';
+
 export async function publishPageVideo(ctx: AppContext, page: Channel, a: OpArgsOf<'page_publish_video'>): Promise<Published> {
   const url = ctx.media.publishUrl(readyMedia(ctx, page.workspaceId, a.mediaId));
   const asReel = a.format !== 'video';
   return withPage(ctx, page, async (token) => {
     let id: string;
     if (asReel) {
-      const start = await ctx.graph.post<any>(`${page.id}/video_reels`, { upload_phase: 'start' }, token, { retry: true });
-      id = String(start.video_id);
-      // The address Facebook gives lacks the version that its documentation asks for.
-      await callApi(ctx.fetch, 'meta_pages', {
-        method: 'POST',
-        url: `https://rupload.facebook.com/video-upload/${ctx.cfg.meta.graphVersion}/${encodeURIComponent(id)}`,
-        headers: { authorization: `OAuth ${token}`, file_url: url },
-        timeoutMs: 300_000,
-      });
+      id = await sendVideo(ctx, token, `${page.id}/video_reels`, url);
       await goPublic('Facebook', () =>
         ctx.graph.post<any>(
           `${page.id}/video_reels`,
@@ -268,9 +305,7 @@ export async function publishPageVideo(ctx: AppContext, page: Channel, a: OpArgs
       id = String(r.id);
     }
     const notes: string[] = [];
-    if (!(await videoIsLive(ctx, token, id, asReel))) {
-      notes.push('Facebook accepted the video and is still processing it: it appears on the Page when that is done.');
-    }
+    if (!(await videoIsLive(ctx, token, id, asReel ? 'reel' : 'video'))) notes.push(STILL_PROCESSING);
     if (a.coverMediaId) {
       try {
         const cover = readyMedia(ctx, page.workspaceId, a.coverMediaId);
@@ -289,7 +324,7 @@ export async function publishPageVideo(ctx: AppContext, page: Channel, a: OpArgs
 }
 
 /** Waits until Facebook has processed a video it accepted. False when it doesn't say so in time; an error when it refuses the file. */
-function videoIsLive(ctx: AppContext, token: string, id: string, isReel: boolean): Promise<boolean> {
+function videoIsLive(ctx: AppContext, token: string, id: string, kind: 'reel' | 'story' | 'video'): Promise<boolean> {
   return poll(ctx, async () => {
     let s: any;
     try {
@@ -297,17 +332,20 @@ function videoIsLive(ctx: AppContext, token: string, id: string, isReel: boolean
     } catch (err) {
       if (!(err instanceof MetaApiError)) throw err;
       if (err.transient || err.isRateLimit) return undefined;
-      // The status is only documented for reels. Facebook not telling it doesn't undo the publishing.
-      return !isReel;
+      // The status is only documented for reels and stories. Facebook not telling it doesn't undo the publishing.
+      return kind === 'video';
     }
     const failed = [s.uploading_phase, s.processing_phase, s.publishing_phase].find((p) => p?.status === 'error');
     if (failed || ['error', 'upload_failed', 'expired'].includes(s.video_status)) {
       const why = failed?.error?.message ?? failed?.errors?.[0]?.message ?? s.video_status ?? 'error';
-      const advice = 'A reel needs 9:16, 3 to 90 seconds and at least 540x960 pixels; pass format "video" for anything else.';
+      const advice =
+        kind === 'story'
+          ? 'A story needs 9:16, 3 to 60 seconds and at least 540x960 pixels.'
+          : 'A reel needs 9:16, 3 to 90 seconds and at least 540x960 pixels; pass format "video" for anything else.';
       throw mediaRefused('Facebook', 'video', String(why), advice, { postId: id });
     }
     // The documentation spells the last state both ways.
-    const done = isReel ? ['complete', 'completed'].includes(s.publishing_phase?.status) : s.video_status === 'ready';
+    const done = kind !== 'video' ? ['complete', 'completed'].includes(s.publishing_phase?.status) : s.video_status === 'ready';
     return done ? true : undefined;
   });
 }

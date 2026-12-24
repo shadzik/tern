@@ -318,10 +318,12 @@ export const de: Texts = {
   },
   postType: {
     ig_publish_reel: 'Instagram-Reel',
+    ig_publish_story: 'Instagram-Story',
     ig_publish_carousel: 'Instagram-Karussell',
     ig_publish_image: 'Instagram-Bildbeitrag',
     page_create_post: 'Facebook-Beitrag',
     page_publish_video: 'Facebook-Reel',
+    page_publish_story: 'Facebook-Story',
     x_create_post: 'X-Beitrag',
     youtube_upload_video: 'YouTube-Video',
     linkedin_create_post: 'LinkedIn-Beitrag',
@@ -537,6 +539,7 @@ export const de: Texts = {
     caption: 'Bildunterschrift',
     noCaption: 'Keine Bildunterschrift',
     text: 'Text',
+    storyText: 'Eine Story hat keinen eigenen Text. Zu sehen ist genau das hier, 24 Stunden lang.',
     noText: 'Kein Text',
     detail: {
       format: 'Format',
@@ -736,6 +739,8 @@ export const de: Texts = {
     hintLater: 'Das Ratenlimit von Meta ist erreicht. Versuche es später noch einmal.',
     badFile: (reason) =>
       `Instagram konnte die Datei nicht verarbeiten (${reason}). Prüfe, ob sie zu den Vorgaben von Instagram passt: Bilder als JPEG; Videos als MP4 oder MOV mit H.264 oder HEVC, 3 Sekunden bis 15 Minuten lang, höchstens 300 MB.`,
+    badStory: (reason) =>
+      `Instagram konnte die Datei nicht verarbeiten (${reason}). Prüfe, ob sie zu dem passt, was Instagram als Story annimmt: Bilder als JPEG; Videos als MP4 oder MOV mit H.264 oder HEVC, 3 bis 60 Sekunden lang, höchstens 100 MB.`,
     noAnswer: (seconds, reason) => `Instagram hat ${seconds} Sekunden lang nicht gemeldet, ob die Datei bereit ist („${reason}“). Es wurde nichts veröffentlicht.`,
     stillProcessing: (seconds) => `Instagram war nach ${seconds} Sekunden noch nicht mit der Datei fertig. Es wurde nichts veröffentlicht.`,
     uncertain: (reason) => `Es ist unklar, ob der Beitrag erschienen ist („${reason}“). Sieh im Instagram-Profil nach, bevor du es noch einmal versuchst, damit nichts doppelt erscheint.`,

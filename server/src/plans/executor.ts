@@ -7,10 +7,12 @@ import {
   createCarouselContainer,
   createImageContainer,
   createReelContainer,
+  createStoryContainer,
   createVideoCarouselItem,
   getPublishingLimit,
   publishContainer,
   waitForContainer,
+  type FindAgain,
 } from '../meta/publish.js';
 import { ApiError } from '../networks/http.js';
 import { publishStep } from '../networks/index.js';
@@ -19,6 +21,7 @@ import { forgetYouTube, withdrawGoogle } from '../networks/withdraw.js';
 import { keepYouTube } from '../networks/youtube-upkeep.js';
 import { getIgAccount } from '../repo.js';
 import { PlanError, accountOf, isIgStep, networkOf, validateStep, type IgStep, type Plan, type PlanService, type Step, type StepResult } from './service.js';
+import { keepStoryNumbers } from './story-numbers.js';
 
 /** How long the activity log remembers the network address that somebody signed in from. */
 export const KEEP_IP_DAYS = 90;
@@ -98,7 +101,7 @@ export class PlanExecutor {
         // Re-validate at publish time: media or accounts may have changed since approval.
         const step = validateStep(this.ctx, plan.workspaceId, plan.provider, raw, 0);
         step.id = raw.id;
-        const r = isIgStep(step) ? await this.publishInstagram(plan, step) : await this.publishOther(plan, step);
+        const r = isIgStep(step) ? await this.publishInstagram(plan, step, results) : await this.publishOther(plan, step);
         results.push(r);
       } catch (err) {
         failure = errorMessage(err, plan.provider);
@@ -130,13 +133,13 @@ export class PlanExecutor {
     return { ...resultFor(step), status: 'published', postId, permalink, timestamp: new Date().toISOString(), ...(note ? { note } : {}) };
   }
 
-  private async publishInstagram(plan: Plan, step: IgStep): Promise<StepResult> {
+  private async publishInstagram(plan: Plan, step: IgStep, before: StepResult[]): Promise<StepResult> {
     const account = getIgAccount(this.ctx.db, plan.workspaceId, step.args.igAccountId);
     if (!account) throw new PlanError('account_not_found', `Instagram account ${step.args.igAccountId} is no longer connected.`);
     const token = tokenForAccount(this.ctx, account);
     const graph = this.ctx.graph;
     const ig = account.igUserId;
-    const wait = { pollMs: this.ctx.cfg.containerPollMs, timeoutMs: this.ctx.cfg.containerTimeoutSeconds * 1000 };
+    const wait = { pollMs: this.ctx.cfg.containerPollMs, timeoutMs: this.ctx.cfg.containerTimeoutSeconds * 1000, isStory: step.op === 'ig_publish_story' };
     const mediaUrl = (id: string) => {
       const rec = this.ctx.media.get(plan.workspaceId, id);
       if (!rec || rec.status !== 'ready') throw new MediaError('media_not_ready', `Media ${id} is not ready.`);
@@ -153,13 +156,15 @@ export class PlanExecutor {
       }
 
       let containerId: string;
-      let caption: string | undefined;
-      if (step.op === 'ig_publish_image') {
-        caption = step.args.caption;
+      const caption = step.op === 'ig_publish_story' ? undefined : step.args.caption;
+      const findAgain: FindAgain = step.op === 'ig_publish_story' ? { storyBesides: before.flatMap((r) => r.mediaId ?? []) } : { caption };
+      if (step.op === 'ig_publish_story') {
+        const { rec, url } = mediaUrl(step.args.mediaId);
+        containerId = await createStoryContainer(graph, token, ig, { url, kind: rec.kind });
+      } else if (step.op === 'ig_publish_image') {
         const imageUrl = step.args.mediaId ? mediaUrl(step.args.mediaId).url : step.args.imageUrl!;
         containerId = await createImageContainer(graph, token, ig, { imageUrl, caption, altText: step.args.altText });
       } else if (step.op === 'ig_publish_carousel') {
-        caption = step.args.caption;
         const children: string[] = [];
         if (step.args.mediaIds) {
           for (const id of step.args.mediaIds) {
@@ -178,7 +183,6 @@ export class PlanExecutor {
         for (const child of children) await waitForContainer(graph, token, child, wait);
         containerId = await createCarouselContainer(graph, token, ig, { children, caption });
       } else {
-        caption = step.args.caption;
         const video = mediaUrl(step.args.mediaId);
         const coverUrl = step.args.coverMediaId ? mediaUrl(step.args.coverMediaId).url : undefined;
         containerId = await createReelContainer(graph, token, ig, {
@@ -196,7 +200,7 @@ export class PlanExecutor {
         if (err instanceof PublishError) err.detail['containerId'] ??= containerId;
         throw err;
       }
-      const published = await publishContainer(graph, token, ig, containerId, caption);
+      const published = await publishContainer(graph, token, ig, containerId, findAgain);
       const result: StepResult = {
         ...resultFor(step),
         status: 'published',
@@ -358,6 +362,7 @@ export class Scheduler {
     this.ctx.notices.remindOfEnds();
     await this.ctx.media.cleanupStale();
     await this.ctx.media.removeDeleted();
+    await keepStoryNumbers(this.ctx, { stopping: () => this.stopping });
     await withdrawGoogle(this.ctx);
     await keepYouTube(this.ctx, { runningSince: this.runningSince, stopping: () => this.stopping });
   }

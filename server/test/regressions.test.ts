@@ -34,7 +34,7 @@ describe('publishing never reports a live post as failed', () => {
     res.end('{"id":"55","permalink":"https://www.instagram.com/p/x/"}');
   };
   const publish = async (handler: http.RequestListener) =>
-    publishContainer(new GraphClient({ baseUrl: await rawServer(handler), version: 'v27.0', appSecret: 's' }), 't', '1', '2', 'c');
+    publishContainer(new GraphClient({ baseUrl: await rawServer(handler), version: 'v27.0', appSecret: 's' }), 't', '1', '2', { caption: 'c' });
 
   it('when the reply is cut off half way', async () => {
     const r = await publish(live((res) => {

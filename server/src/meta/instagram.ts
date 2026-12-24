@@ -88,6 +88,26 @@ export async function listMedia(
   return items.map((m) => toMediaRow(m, opts.includeMediaUrl));
 }
 
+/** The stories that are up right now. Instagram leaves out live videos and stories that share somebody else's. */
+export async function listStories(graph: GraphClient, token: string, igUserId: string) {
+  const items = await graph.paginate<any>(`${igUserId}/stories`, { fields: 'id,media_type,media_product_type,permalink,timestamp,media_url,thumbnail_url', limit: 50 }, token, 200);
+  return items.map((m) => {
+    const at = Date.parse(m.timestamp);
+    return {
+      id: String(m.id),
+      mediaType: str(m.media_type),
+      timestamp: str(m.timestamp),
+      goneAt: Number.isFinite(at) ? new Date(at + STORY_HOURS * 3600_000).toISOString() : null,
+      permalink: str(m.permalink),
+      mediaUrl: str(m.media_url),
+      thumbnailUrl: str(m.thumbnail_url),
+    };
+  });
+}
+
+/** How long a story and its numbers last. */
+export const STORY_HOURS = 24;
+
 export interface Profile {
   igAccountId: string;
   username: string | null;
@@ -222,7 +242,9 @@ export async function mediaInsights(
         fatal ??= err;
         return;
       }
-      if (err instanceof MetaApiError) {
+      if (err instanceof MetaApiError && err.code === 10 && /not enough viewers/i.test(err.message)) {
+        errors.push({ mediaId, error: 'not_enough_viewers', code: 10, message: 'Instagram tells no numbers for a story that fewer than 5 people have seen.' });
+      } else if (err instanceof MetaApiError) {
         errors.push({ mediaId, error: 'meta_api_error', code: err.code, message: err.message });
       } else {
         errors.push({ mediaId, error: 'internal_error', message: err instanceof Error ? err.message : String(err) });

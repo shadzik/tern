@@ -319,10 +319,12 @@ export const pl: Texts = {
   },
   postType: {
     ig_publish_reel: 'Rolka (Instagram)',
+    ig_publish_story: 'Relacja (Instagram)',
     ig_publish_carousel: 'Karuzela (Instagram)',
     ig_publish_image: 'Post ze zdjęciem (Instagram)',
     page_create_post: 'Post (Facebook)',
     page_publish_video: 'Rolka (Facebook)',
+    page_publish_story: 'Relacja (Facebook)',
     x_create_post: 'Post (X)',
     youtube_upload_video: 'Film (YouTube)',
     linkedin_create_post: 'Post (LinkedIn)',
@@ -538,6 +540,7 @@ export const pl: Texts = {
     caption: 'Opis',
     noCaption: 'Bez opisu',
     text: 'Tekst',
+    storyText: 'Relacja nie ma własnego tekstu. Widać dokładnie to, przez 24 godziny.',
     noText: 'Bez tekstu',
     detail: {
       format: 'Format',
@@ -737,6 +740,8 @@ export const pl: Texts = {
     hintLater: 'Osiągnięto limit zapytań Meta. Spróbuj później.',
     badFile: (reason) =>
       `Instagram nie mógł przetworzyć pliku (${reason}). Sprawdź, czy plik spełnia wymagania Instagrama: zdjęcia JPEG; filmy MP4 lub MOV w formacie H.264 albo HEVC, od 3 sekund do 15 minut, najwyżej 300 MB.`,
+    badStory: (reason) =>
+      `Instagram nie mógł przetworzyć pliku (${reason}). Sprawdź, czy plik spełnia wymagania Instagrama dla relacji: zdjęcia JPEG; filmy MP4 lub MOV w formacie H.264 albo HEVC, od 3 do 60 sekund, najwyżej 100 MB.`,
     noAnswer: (seconds, reason) => `Instagram nie potwierdził gotowości pliku w wyznaczonym czasie: ${seconds} s („${reason}”). Nic nie opublikowano.`,
     stillProcessing: (seconds) => `Instagram nie przetworzył pliku w wyznaczonym czasie: ${seconds} s. Nic nie opublikowano.`,
     uncertain: (reason) => `Nie wiadomo, czy post się ukazał („${reason}”). Zanim spróbujesz ponownie, sprawdź profil na Instagramie, aby nic nie ukazało się dwa razy.`,

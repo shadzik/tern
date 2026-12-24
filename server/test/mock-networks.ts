@@ -349,6 +349,13 @@ export function fakeNetworks() {
           if (p['upload_phase'] !== 'finish' || p['video_id'] !== '70900' || p['video_state'] !== 'PUBLISHED') return says(100, 'finish');
           state.pagePost = p;
           return json({ success: true });
+        case '700/photo_stories':
+          return p['photo_id']?.startsWith('7080') && only(p, ['photo_id', 'access_token', 'appsecret_proof']).length === 0 ? json({ success: true, post_id: 811 }) : says(100, 'photo_id');
+        case '700/video_stories':
+          if (p['upload_phase'] === 'start') return json({ video_id: '70900', upload_url: 'https://rupload.facebook.com/video-upload/70900' });
+          return p['upload_phase'] === 'finish' && p['video_id'] === '70900' && only(p, ['upload_phase', 'video_id', 'access_token', 'appsecret_proof']).length === 0
+            ? json({ success: true, post_id: '812' })
+            : says(100, 'finish');
         case '700/videos':
           state.pagePost = p;
           return p['file_url'] ? json({ id: '70901' }) : says(389, 'file_url');
@@ -364,6 +371,9 @@ export function fakeNetworks() {
       return undefined;
     }
     if (c.path === '700') return json({ id: '700', name: 'Tennis Page', followers_count: 260, link: 'https://www.facebook.com/tennispage' });
+    if (c.path === '700/stories') {
+      return json({ data: [{ post_id: '812', status: 'PUBLISHED', media_type: 'video', url: 'https://facebook.com/stories/700/812' }, { post_id: 811, status: 'PUBLISHED', media_type: 'photo', url: 'https://facebook.com/stories/700/811' }] });
+    }
     if (c.path === '700/published_posts') {
       return json({ data: [{ id: '700_801', message: 'Hello', created_time: '2026-12-10T10:00:00+0000', permalink_url: 'https://www.facebook.com/700/posts/801', reactions: { summary: { total_count: 5 } }, comments: { summary: { total_count: 2 } } }, { id: '700_700', created_time: '2026-10-10T10:00:00+0000' }] });
     }

@@ -194,6 +194,28 @@ FIXES: list[tuple[str, str, str]] = [
     ('search-and-social',
      '- `gbp_search_keywords`: monthly searches that showed the business profile.',
      '- `gbp_search_keywords`: searches that showed the business profile, over the last three full months unless you pass `startMonth` and `endMonth`; rare ones have `fewerThan` instead of a number.'),
+    ('story-sequence',
+     "Read-only. Tern can't post Stories, so the owner posts the frames in the Instagram app. Text-only or graphic frames can be built in code (HTML/CSS, 1080x1920) and rendered to PNG if the owner wants them; photos and video come from the owner's camera roll.",
+     "Tern can publish the frames that carry no sticker (section 5). Instagram lets no program add a poll, question box, quiz, link, music or mention, so frames with a sticker are posted by hand in the Instagram app. Text-only or graphic frames can be built in code (HTML/CSS, 1080x1920) and rendered to PNG if the owner wants them; photos and video come from the owner's camera roll."),
+    ('story-sequence',
+     "- Story analytics (taps forward, exits, replies, sticker taps) are **not** available through Tern. Ask for screenshots of the last sequence's insights from the app if the owner wants this one compared.",
+     "- The last sequences: `tern_schedule_list` with `status: \"past\"`; every Story published through Tern keeps its numbers in `results[].insights` (`views`, `reach`, `replies`, `navigation` with taps forward, back and exits). For Stories that are up right now: `meta_ig_list_stories`, then `meta_ig_media_insights` with their ids. Say at which frame the last sequence lost most people (the biggest drop in `reach` from one frame to the next, or the most `tap_exit`), and change that spot this time.\n- Stories posted by hand are gone from Tern's view after 24 hours, and votes, answers and link taps are only in the app: ask for a screenshot if the owner wants those compared."),
+    ('story-sequence',
+     "Your followers: <n>. Story reach isn't available through Tern; compare with your last sequence's screenshot.",
+     "Your followers: <n>. Last sequence: <reach of frame 1> people saw the first frame, <reach of the last frame> the last one (or: no numbers yet)."),
+    ('story-sequence',
+     'Measure tomorrow: <the one number for this goal>. Screenshot story insights and paste them here next time to compare sequences.\n```\n',
+     """Measure tomorrow: <the one number for this goal>. Tern keeps the numbers of the frames it publishes; for frames posted by hand, screenshot the insights within 24 hours.
+```
+
+## 5. Publish
+
+Say for each frame who posts it: Tern (no sticker) or the owner (sticker, link, music, mention). The order counts, so offer two ways:
+- **Everything by hand**, when a sticker frame sits in the middle: hand over the finished files, numbered, with the sticker wording.
+- **Through Tern**, when the frames without stickers form one block, or the owner agrees to leave the stickers out ("reply with <word>" written on the frame starts DMs without a sticker). Upload the files (`media_create_upload` → upload → `media_complete`), show them in order, and after the yes: `channel_submit_plan` (provider `meta_ig`, one `ig_publish_story` step per frame, up to 10, `publishAt` with offset, `timeZone`) for a time, or `meta_ig_publish_story` (`mediaIds` in order, `confirm: true`) for right now. For the Facebook Page too: a second plan with provider `meta_pages` and `page_publish_story` steps.
+
+Before sending: every file is 1080x1920, videos last 3 to 60 seconds, and the text on the frame is readable without a caption, because Stories have none.
+"""),
 ]
 
 for skill, old, new in FIXES:

@@ -5,7 +5,7 @@ import type { AppContext } from '../context.js';
 import { resolveChannel } from '../networks/ops.js';
 import { LABELS, type Channel, type LoginId, type NetworkId } from '../networks/types.js';
 import type { PlanExecutor } from '../plans/executor.js';
-import { networkOf, validateStep, type Plan, type PlanService } from '../plans/service.js';
+import { validateStep, type Plan, type PlanService } from '../plans/service.js';
 import { getRole, getWorkspace, listMemberships } from '../repo.js';
 import { ToolError, ok, run, type Caller } from './util.js';
 
@@ -102,21 +102,27 @@ export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
     return ok(payload);
   };
 
-  /** Publishes one post at once: checks that the caller may, and that the user said yes, then waits for the result for a while. */
+  /**
+   * Publishes at once: checks that the caller may, and that the user said yes, then waits for the result for a while.
+   * `split` turns the arguments into those of several posts that go out one after another.
+   */
   const publishNow = async (
     provider: NetworkId,
     op: string,
     { workspaceId, confirm, ...given }: { workspaceId?: string; confirm?: boolean } & Record<string, unknown>,
     what: string,
+    split: (args: Record<string, unknown>) => Array<Record<string, unknown>> = (args) => [args],
   ): Promise<CallToolResult> => {
     const wsId = workspaceFor(workspaceId);
     requirePublisher(wsId);
     requireConfirm(confirm, `Publishing ${what}`);
-    const args = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
-    const step = validateStep(ctx, wsId, provider, { id: 'step-1', op, args }, 0);
+    const steps = split(given).map((all, i) => {
+      const args = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined));
+      return validateStep(ctx, wsId, provider, { id: `step-${i + 1}`, op, args }, i);
+    });
     const name = what.replace(/^an? /, '');
     const summary = `${name[0]!.toUpperCase()}${name.slice(1)} (published from chat)`;
-    const plan = plans.createDirect({ workspaceId: wsId, userId: caller.userId, clientId: caller.clientId, step, summary });
+    const plan = plans.createDirect({ workspaceId: wsId, userId: caller.userId, clientId: caller.clientId, steps, summary });
     const runP = executor.run(plan.id);
     if (!runP) throw new ToolError('internal_error', 'Could not start publishing.');
     let timer: NodeJS.Timeout | undefined;
@@ -130,7 +136,7 @@ export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
         jobId: plan.id,
         status: 'publishing',
         published: false,
-        message: `${LABELS[networkOf(step)]} is still processing the media. Call tern_publish_status with this jobId in a minute; do not publish again.`,
+        message: `${LABELS[provider]} is still processing the media. Call tern_publish_status with this jobId in a minute; do not publish again.`,
       });
     }
     return publishResult(done);
@@ -140,7 +146,10 @@ export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
   const audit = (channel: Channel, action: string, detail: Record<string, unknown>) =>
     ctx.db.audit(channel.workspaceId, caller.userId, `${channel.network}.${action}`, { account: channel.id, ...detail });
 
-  return { ctx, plans, tool, workspaces, workspaceFor, channelFor, requirePublisher, requireOwner, requireConfirm, publishNow, publishResult, audit };
+  /** The frames of a sequence of stories, in order. */
+  const eachFrame = ({ mediaIds, ...rest }: Record<string, unknown>) => (mediaIds as string[]).map((mediaId) => ({ ...rest, mediaId }));
+
+  return { ctx, plans, tool, workspaces, workspaceFor, channelFor, requirePublisher, requireOwner, requireConfirm, publishNow, eachFrame, publishResult, audit };
 }
 
 export type Kit = ReturnType<typeof createKit>;

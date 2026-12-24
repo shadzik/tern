@@ -17,7 +17,7 @@ import { vercelLogin } from '../services/vercel.js';
 import { wordpressLogin } from '../services/wordpress.js';
 import { discoverXAds } from '../services/x-ads.js';
 import { discoverBusinessProfiles, publishLocalPost } from './business.js';
-import { finishFacebookLogin, publishPagePost, publishPageVideo } from './facebook.js';
+import { finishFacebookLogin, publishPagePost, publishPageStory, publishPageVideo } from './facebook.js';
 import { discoverLinkedInPages, discoverLinkedInProfile, publishLinkedInPost } from './linkedin.js';
 import { exchangeCode, loginApp, missingScopes, needsAllScopes, redirectUri, startLogin, type PlainNetwork } from './oauth.js';
 import { OPS, stepAccount, type NetworkStep } from './ops.js';
@@ -108,6 +108,8 @@ export function publishStep(ctx: AppContext, workspaceId: string, step: NetworkS
       return publishPagePost(ctx, channel, step.args);
     case 'page_publish_video':
       return publishPageVideo(ctx, channel, step.args);
+    case 'page_publish_story':
+      return publishPageStory(ctx, channel, step.args);
     case 'x_create_post':
       return publishXPost(ctx, channel, step.args);
     case 'youtube_upload_video':

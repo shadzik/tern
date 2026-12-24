@@ -20,6 +20,8 @@ export const MEDIA_LIMITS = {
   videoMaxBytes: 1024 * 1024 * 1024,
   /** Instagram Reels: up to 300 MB. */
   instagramVideoMaxBytes: 300 * 1024 * 1024,
+  /** Instagram Stories: up to 100 MB. */
+  instagramStoryMaxBytes: 100 * 1024 * 1024,
   singlePutMaxBytes: 32 * 1024 * 1024,
   partSize: 16 * 1024 * 1024,
   instagramImageMaxBytes: 8 * 1024 * 1024,

@@ -21,7 +21,7 @@ const postIdArg = z.string().regex(/^\d+(_\d+)?$/, 'must be a post id from meta_
 const commentIdArg = z.string().regex(/^\d+(_\d+)*$/, 'must be a comment id from meta_page_list_comments');
 const metricsArg = z.array(z.string().regex(/^[a-z_]+$/)).min(1).max(15).optional();
 
-export function registerFacebookTools({ ctx, tool, channelFor, requireOwner, requirePublisher, requireConfirm, publishNow, audit }: Kit): void {
+export function registerFacebookTools({ ctx, tool, channelFor, requireOwner, requirePublisher, requireConfirm, publishNow, eachFrame, audit }: Kit): void {
   const pageFor = (a: { workspaceId?: string; pageId?: string }) => channelFor(a.workspaceId, 'meta_pages', a.pageId);
 
   tool(
@@ -233,5 +233,22 @@ export function registerFacebookTools({ ctx, tool, channelFor, requireOwner, req
       annotations: WRITE,
     },
     async (a) => publishNow('meta_pages', 'page_publish_video', a, a.format === 'video' ? 'a Facebook video' : 'a Facebook reel'),
+  );
+
+  tool(
+    'meta_page_publish_story',
+    {
+      title: 'Publish Facebook stories now',
+      description:
+        'Publishes 1-10 stories on a Facebook Page immediately, one after another in the order of mediaIds. Owners only, unless the workspace auto-approves (others: channel_submit_plan). Each is a photo (up to 4 MB), or a video of 3-60 s with at least 540x960, from the media library; 9:16 fills the screen. No caption, links or stickers: Facebook has none for this. Requires confirm: true after the user approved the exact frames. If the result says status "publishing", poll tern_publish_status. If a frame fails, the ones after it are not published.',
+      inputSchema: {
+        workspaceId: workspaceIdArg,
+        pageId: pageIdArg,
+        mediaIds: z.array(z.string()).min(1).max(10).describe('In the order in which people see them.'),
+        confirm: confirmArg,
+      },
+      annotations: WRITE,
+    },
+    async (a) => publishNow('meta_pages', 'page_publish_story', a, a.mediaIds.length > 1 ? `${a.mediaIds.length} Facebook stories` : 'a Facebook story', eachFrame),
   );
 }

@@ -70,6 +70,7 @@ export class Translation {
       const hint = m[3]?.includes('must') ? s.hintReconnect : m[3]?.includes('missing') ? s.hintPermission(/\((\w+)\)/.exec(m[3])![1]!) : m[3] ? s.hintLater : '';
       return `${s.metaError(m[1], m[2]!)} ${hint}`.trim();
     }
+    if ((m = /^Instagram could not process the media \(([^]*?)\)\. Check the file against what Instagram takes as a story/.exec(text))) return s.badStory(m[1]!);
     if ((m = /^Instagram could not process the media \(([^]*?)\)\. Check the file/.exec(text))) return s.badFile(m[1]!);
     if ((m = /^Instagram did not say whether the media was ready within (\d+) s \(([^]*)\)\. Nothing/.exec(text))) return s.noAnswer(m[1]!, m[2]!);
     if ((m = /^Instagram was still processing the media after (\d+) s\./.exec(text))) return s.stillProcessing(m[1]!);

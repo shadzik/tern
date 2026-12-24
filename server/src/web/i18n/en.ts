@@ -317,10 +317,12 @@ export const en = {
   },
   postType: {
     ig_publish_reel: 'Instagram reel',
+    ig_publish_story: 'Instagram story',
     ig_publish_carousel: 'Instagram carousel',
     ig_publish_image: 'Instagram image post',
     page_create_post: 'Facebook post',
     page_publish_video: 'Facebook reel',
+    page_publish_story: 'Facebook story',
     x_create_post: 'Post on X',
     youtube_upload_video: 'YouTube video',
     linkedin_create_post: 'LinkedIn post',
@@ -538,6 +540,7 @@ export const en = {
     caption: 'Caption',
     noCaption: 'No caption',
     text: 'Text',
+    storyText: 'A story has no text of its own. People see exactly this, for 24 hours.',
     noText: 'No text',
     detail: {
       format: 'Format',
@@ -735,6 +738,7 @@ export const en = {
     hintPermission: (name: string) => string;
     hintLater: string;
     badFile: (reason: string) => string;
+    badStory: (reason: string) => string;
     noAnswer: (seconds: string, reason: string) => string;
     stillProcessing: (seconds: string) => string;
     uncertain: (reason: string) => string;

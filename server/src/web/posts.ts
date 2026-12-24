@@ -12,7 +12,14 @@ import type { Texts } from './i18n/index.js';
 export const versionField = (p: Plan) => html`<input type="hidden" name="version" value="${p.updatedAt}">`;
 
 export const stepType = (t: Texts, st: Step) => (st.op === 'page_publish_video' && st.args.format === 'video' ? t.facebookVideo : t.postType[st.op]);
-export const postTypes = (t: Texts, p: Plan) => p.steps.map((st) => stepType(t, st)).join(', ');
+export const isStory = (st: Step) => st.op === 'ig_publish_story' || st.op === 'page_publish_story';
+
+/** The kinds of post in a plan. A sequence of stories is one kind with a number, not a long list. */
+export function postTypes(t: Texts, p: Plan): string {
+  const counts = new Map<string, number>();
+  for (const st of p.steps) counts.set(stepType(t, st), (counts.get(stepType(t, st)) ?? 0) + 1);
+  return [...counts].map(([type, n]) => (n > 1 ? `${n} × ${type}` : type)).join(', ');
+}
 
 /** What a step shows: its files, its cover and all other details. */
 export function contentOf(st: Step): { text: string | undefined; mediaIds: string[]; coverId?: string; details: Array<[DetailName, string | boolean]> } {
@@ -21,7 +28,7 @@ export function contentOf(st: Step): { text: string | undefined; mediaIds: strin
   const details: Array<[DetailName, string | boolean]> = [];
   if (st.op === 'ig_publish_image' && st.args.altText) details.push(['altTexts', st.args.altText]);
   if (st.op === 'ig_publish_reel' && st.args.shareToFeed === false) details.push(['inFeed', false]);
-  return { text: st.args.caption, mediaIds, coverId: st.op === 'ig_publish_reel' ? st.args.coverMediaId : undefined, details };
+  return { text: st.op === 'ig_publish_story' ? undefined : st.args.caption, mediaIds, coverId: st.op === 'ig_publish_reel' ? st.args.coverMediaId : undefined, details };
 }
 
 export const statusName = (t: Texts, status: string) => t.status[status as keyof Texts['status']] ?? status;

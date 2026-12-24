@@ -8,11 +8,11 @@ import { OPS, describeStep, isNetworkOp, opsOf, stepAccount, validateNetworkStep
 import { ACCOUNT_ARGS, LABELS, NETWORKS, SOURCES, type NetworkId } from '../networks/types.js';
 import { getIgAccount, getRole, getWorkspace, listIgAccounts, type IgAccount } from '../repo.js';
 import { formatInZone, humanInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
-import { PlanError, requireReadyMedia } from './common.js';
+import { PlanError, checkStoryLength, requireReadyMedia } from './common.js';
 
 export { PlanError } from './common.js';
 
-const IG_OPS = ['ig_publish_image', 'ig_publish_carousel', 'ig_publish_reel'] as const;
+const IG_OPS = ['ig_publish_image', 'ig_publish_carousel', 'ig_publish_reel', 'ig_publish_story'] as const;
 export type IgOp = (typeof IG_OPS)[number];
 export type Op = Step['op'];
 
@@ -58,19 +58,22 @@ export const OpArgs = {
     })
     .strict()
     .refine((a) => !(a.coverMediaId && a.thumbOffsetMs !== undefined), 'give coverMediaId or thumbOffsetMs, not both'),
+  ig_publish_story: z.object({ igAccountId: accountId, mediaId }).strict(),
 } as const;
 
 export type StepArgs = {
   ig_publish_image: z.infer<(typeof OpArgs)['ig_publish_image']>;
   ig_publish_carousel: z.infer<(typeof OpArgs)['ig_publish_carousel']>;
   ig_publish_reel: z.infer<(typeof OpArgs)['ig_publish_reel']>;
+  ig_publish_story: z.infer<(typeof OpArgs)['ig_publish_story']>;
 };
 
 /** A validated Instagram step. `igAccountId` is always resolved before a plan is stored. */
 export type IgStep =
   | { id: string; op: 'ig_publish_image'; args: StepArgs['ig_publish_image'] & { igAccountId: string } }
   | { id: string; op: 'ig_publish_carousel'; args: StepArgs['ig_publish_carousel'] & { igAccountId: string } }
-  | { id: string; op: 'ig_publish_reel'; args: StepArgs['ig_publish_reel'] & { igAccountId: string } };
+  | { id: string; op: 'ig_publish_reel'; args: StepArgs['ig_publish_reel'] & { igAccountId: string } }
+  | { id: string; op: 'ig_publish_story'; args: StepArgs['ig_publish_story'] & { igAccountId: string } };
 
 export type Step = IgStep | NetworkStep;
 export const isIgStep = (step: Step): step is IgStep => !isNetworkOp(step.op);
@@ -103,6 +106,10 @@ export interface StepResult {
   containerId?: string;
   error?: string;
   note?: string;
+  /** The numbers of a story, read shortly before Instagram stops telling them. */
+  insights?: Record<string, unknown>;
+  insightsAt?: string;
+  insightsNote?: string;
 }
 
 export interface Plan {
@@ -191,13 +198,11 @@ function checkFeedImage(rec: MediaRecord, role: string): void {
 }
 
 /** What Instagram takes. The library also holds bigger videos, for the networks that allow them. */
-function checkIgVideo(rec: MediaRecord, role: string): void {
-  if (rec.kind === 'video' && (rec.byteSize ?? 0) > MEDIA_LIMITS.instagramVideoMaxBytes) {
+function checkIgVideo(rec: MediaRecord, role: string, max = MEDIA_LIMITS.instagramVideoMaxBytes): void {
+  if (rec.kind === 'video' && (rec.byteSize ?? 0) > max) {
     const mb = (n: number) => Math.round(n / 1024 / 1024);
-    throw new PlanError(
-      'file_too_big',
-      `${role}: the video is ${mb(rec.byteSize!)} MB; Instagram takes up to ${mb(MEDIA_LIMITS.instagramVideoMaxBytes)} MB.`,
-    );
+    const what = max === MEDIA_LIMITS.instagramStoryMaxBytes ? 'Instagram takes stories' : 'Instagram takes';
+    throw new PlanError('file_too_big', `${role}: the video is ${mb(rec.byteSize!)} MB; ${what} up to ${mb(max)} MB.`);
   }
 }
 
@@ -227,7 +232,14 @@ export function validateStep(
   }
   const args = parsed.data;
   const account = resolveAccount(ctx, workspaceId, args.igAccountId);
-  const problems = captionProblems(args.caption);
+  if (op === 'ig_publish_story') {
+    const a = args as StepArgs['ig_publish_story'];
+    const rec = requireReadyMedia(ctx, workspaceId, a.mediaId, 'any', `Step ${stepId}`);
+    checkIgVideo(rec, `Step ${stepId}`, MEDIA_LIMITS.instagramStoryMaxBytes);
+    checkStoryLength(ctx, rec, 'Instagram', `Step ${stepId}`);
+    return { id: stepId, op, args: { ...a, igAccountId: account.igUserId } };
+  }
+  const problems = captionProblems((args as { caption?: string }).caption);
   if (problems.length > 0) throw new PlanError('invalid_caption', `Step ${stepId}: ${problems.join(' ')}`);
 
   if (op === 'ig_publish_image') {
@@ -397,7 +409,7 @@ export class PlanService {
   }
 
   /** A pre-approved plan for an immediate publish (the tool call carried `confirm: true`). */
-  createDirect(input: { workspaceId: string; userId: string; clientId: string | null; step: Step; summary: string }): Plan {
+  createDirect(input: { workspaceId: string; userId: string; clientId: string | null; steps: Step[]; summary: string }): Plan {
     const id = newId('plan');
     const now = Date.now();
     this.ctx.db.run(
@@ -406,8 +418,8 @@ export class PlanService {
        VALUES (?, ?, ?, ?, ?, ?, 'UTC', 'approved', 'direct', ?, ?, ?, ?, ?, ?)`,
       id,
       input.workspaceId,
-      networkOf(input.step),
-      JSON.stringify([input.step]),
+      networkOf(input.steps[0]!),
+      JSON.stringify(input.steps),
       input.summary.slice(0, 500),
       now,
       input.userId,
@@ -417,7 +429,7 @@ export class PlanService {
       now,
       now,
     );
-    this.ctx.db.audit(input.workspaceId, input.userId, 'publish.direct', { planId: id, op: input.step.op });
+    this.ctx.db.audit(input.workspaceId, input.userId, 'publish.direct', { planId: id, op: input.steps[0]!.op });
     return this.get(id)!;
   }
 
@@ -701,7 +713,7 @@ export function planView(ctx: AppContext, p: Plan): Record<string, unknown> {
     timeZone: p.timeZone,
     steps: p.steps.map((s) =>
       isIgStep(s)
-        ? { id: s.id, op: s.op, igAccountId: s.args.igAccountId, caption: s.args.caption ?? null }
+        ? { id: s.id, op: s.op, igAccountId: s.args.igAccountId, ...(s.op === 'ig_publish_story' ? { mediaId: s.args.mediaId } : { caption: s.args.caption ?? null }) }
         : { id: s.id, op: s.op, [ACCOUNT_ARGS[OPS[s.op].network]]: stepAccount(s), ...stepText(s) },
     ),
   };
