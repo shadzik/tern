@@ -296,8 +296,10 @@ export class Scheduler {
   }
 
   private async work(): Promise<void> {
-    this.returnMissed();
-    const runs = this.startDue();
+    // Nobody could do anything about a post that is late because it has to wait, so that is only looked at afterwards.
+    const held = this.ctx.extensions.holdPosts();
+    if (!held) this.returnMissed();
+    const runs = held ? [] : this.startDue();
     if (Date.now() - this.lastCleanup > 3600_000) {
       this.lastCleanup = Date.now();
       await this.cleanup();
@@ -352,7 +354,7 @@ export class Scheduler {
     await run.catch((err) => this.ctx.log.error('plan run crashed', { planId, err: String(err) }));
     this.active.delete(planId);
     // Its place and its account are free now: start whatever was waiting for them.
-    await Promise.all(this.startDue());
+    if (!this.ctx.extensions.holdPosts()) await Promise.all(this.startDue());
   }
 
   private async cleanup(): Promise<void> {

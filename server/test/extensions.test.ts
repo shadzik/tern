@@ -402,6 +402,54 @@ describe('a check before each post', () => {
   });
 });
 
+describe('posts that have to wait', () => {
+  it('go out afterwards, and back to an owner if that took too long', async () => {
+    let held = true;
+    const ears = listener({ holdPosts: () => held });
+    const t = await startTern({ extensions: [{ name: 'other' }, ears.extension] });
+    const rec = await t.image();
+    const soon = await t.plan(rec.id, { dueInMs: -1000 });
+    const late = await t.plan(rec.id, { dueInMs: -3 * HOUR });
+    await t.tern.scheduler.tick();
+    // Nothing happens to the late one either: nobody could approve it now.
+    expect([t.status(soon), t.status(late)]).toEqual(['approved', 'approved']);
+    expect(await ears.heard('plan.missed')).toEqual([]);
+    // What somebody does at that moment goes on.
+    const direct = await (await t.tools(t.owner.id))('meta_ig_publish_image', { igAccountId: IG_A, mediaId: rec.id, caption: 'x', confirm: true });
+    expect(direct).toMatchObject({ ok: true, published: true });
+
+    held = false;
+    await t.tern.scheduler.tick();
+    expect([t.status(soon), t.status(late)]).toEqual(['published', 'pending_approval']);
+    expect(t.meta.published()).toHaveLength(2);
+  });
+
+  it('wait too if they are next in line when it starts', async () => {
+    let held = false;
+    const t = await startTern({ extensions: [{ name: 'other', holdPosts: () => held, beforePublish: () => void (held = true) }] });
+    const rec = await t.image();
+    const first = await t.plan(rec.id, { dueInMs: -2000 });
+    const second = await t.plan(rec.id, { dueInMs: -1000 });
+    await t.tern.scheduler.tick();
+    expect([t.status(first), t.status(second)]).toEqual(['published', 'approved']);
+  });
+
+  it('wait if the extension fails, and everything else goes on', async () => {
+    let broken = true;
+    const ears = listener({ holdPosts: () => { if (broken) throw new Error('no idea'); return false; } });
+    const t = await startTern({ extensions: [ears.extension], log: ears.log });
+    const id = await t.plan((await t.image()).id, { dueInMs: -1000 });
+    t.ctx.db.run("INSERT INTO web_sessions (id_hash, user_id, csrf_token, created_at, expires_at) VALUES ('old', ?, 'x', 1, 2)", t.owner.id);
+    await t.tern.scheduler.tick();
+    expect(t.status(id)).toBe('approved');
+    expect(ears.problems).toEqual([['extension failed on the scheduled posts, so they wait', { extension: 'ears', err: 'Error: no idea' }]]);
+    expect(t.ctx.db.get("SELECT 1 FROM web_sessions WHERE id_hash = 'old'")).toBeUndefined();
+    broken = false;
+    await t.tern.scheduler.tick();
+    expect(t.status(id)).toBe('published');
+  });
+});
+
 describe('deleting a workspace or an account', () => {
   it('shows what else goes with it, before anything is deleted', async () => {
     const seen: string[] = [];

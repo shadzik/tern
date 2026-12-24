@@ -168,6 +168,12 @@ export interface Extension {
   mayEmail?(userId: string, ctx: AppContext): boolean;
   /** Runs before each post goes out, scheduled or not. Throw a PlanError to stop it: the post fails with that message. */
   beforePublish?(plan: Plan, ctx: AppContext): void | Promise<void>;
+  /**
+   * Whether scheduled posts wait for now, for example during maintenance. While this returns true, Tern starts none of them. After
+   * that, they go out at once; whichever is more than an hour late by then goes back to the owners, who can approve it again. It is
+   * asked every few seconds, so it has to be quick. Posts that somebody publishes right away don't wait. If it fails, they all wait.
+   */
+  holdPosts?(ctx: AppContext): boolean;
   /** Hears what the use of X and the making of a picture cost, right after it. An error here is logged and stops nothing. */
   onCharge?(charge: Charge, ctx: AppContext): void;
   /** Hears about everything that is written to the activity log, once it is saved. An error here is logged and stops nothing. */
@@ -301,6 +307,17 @@ export class Extensions {
 
   async beforePublish(plan: Plan): Promise<void> {
     for (const e of this.list) await e.beforePublish?.(plan, this.ctx());
+  }
+
+  holdPosts(): boolean {
+    return this.list.some((e) => {
+      try {
+        return e.holdPosts?.(this.ctx()) ?? false;
+      } catch (err) {
+        this.ctx().log.error('extension failed on the scheduled posts, so they wait', { extension: e.name, err: String(err) });
+        return true;
+      }
+    });
   }
 
   /** Tells the extensions afterwards, so that they can neither delay nor break what just happened. */
