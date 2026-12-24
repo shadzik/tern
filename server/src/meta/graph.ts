@@ -39,7 +39,7 @@ export class MetaApiError extends Error {
 
   /** Token expired, revoked, or the user changed their password: the connection must be redone. */
   get isAuthError(): boolean {
-    return this.code === 190 || this.code === 102;
+    return AUTH_CODES.has(this.code ?? -1);
   }
 
   get isRateLimit(): boolean {
@@ -47,7 +47,7 @@ export class MetaApiError extends Error {
   }
 
   get isPermissionError(): boolean {
-    return this.code === 10 || (this.code !== undefined && this.code >= 200 && this.code <= 299);
+    return isPermissionCode(this.code ?? -1);
   }
 
   toJSON(): Record<string, unknown> {
@@ -71,9 +71,11 @@ export interface GraphClientOptions {
   timeoutMs?: number;
 }
 
-const TRANSIENT_CODES = new Set([1, 2]);
+export const AUTH_CODES = new Set([102, 190]);
+export const isPermissionCode = (code: number): boolean => code === 10 || (code >= 200 && code <= 299);
+export const TRANSIENT_CODES = new Set([1, 2]);
 /** Those from 80000 on are limits per ad account, Page or Instagram account. */
-const RATE_LIMIT_CODES = new Set([4, 17, 32, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80006, 80008, 80014]);
+export const RATE_LIMIT_CODES = new Set([4, 17, 32, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80006, 80008, 80014]);
 
 export class GraphClient {
   readonly baseUrl: string;

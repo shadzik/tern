@@ -297,6 +297,7 @@ export const de: Texts = {
   network: {
     meta_ig: 'Instagram',
     meta_pages: 'Facebook',
+    threads: 'Threads',
     x: 'X',
     youtube: 'YouTube',
     linkedin_pages: 'LinkedIn-Seite',
@@ -324,6 +325,7 @@ export const de: Texts = {
     page_create_post: 'Facebook-Beitrag',
     page_publish_video: 'Facebook-Reel',
     page_publish_story: 'Facebook-Story',
+    threads_create_post: 'Threads-Beitrag',
     x_create_post: 'X-Beitrag',
     youtube_upload_video: 'YouTube-Video',
     linkedin_create_post: 'LinkedIn-Beitrag',
@@ -375,6 +377,13 @@ export const de: Texts = {
     dataTitle: 'Was Tern vergisst',
     data: 'Tern löscht, was es von YouTube gespeichert hat: den Namen und die Zahlen des Kanals und die Links zu den Videos, die du aus diesem Workspace veröffentlicht hast. Die Videos selbst bleiben auf YouTube.',
     scheduled: (n) => `Geplante Videos für diesen Kanal: ${n}. Sie können nur erscheinen, wenn der Kanal bis dahin wieder verbunden ist.`,
+  },
+
+  deletion: {
+    title: 'Löschung deiner Daten aus Threads',
+    text: 'Wenn du Tern bei Threads entfernst und verlangst, dass deine Daten gelöscht werden, macht Tern das sofort: deine Anmeldung, den Namen und die Zahlen deines Kontos und die Links zu den Beiträgen, die über Tern veröffentlicht wurden. Beiträge, die noch nicht draußen waren, werden abgesagt.',
+    stays: 'Was die Mitglieder eines Workspace in Tern geschrieben haben, bleibt dort, aber ohne dein Konto. Deine Beiträge bei Threads bleiben bei Threads.',
+    code: 'Bestätigungscode:',
   },
 
   workspaces: {
@@ -551,6 +560,8 @@ export const de: Texts = {
       altTexts: 'Bildbeschreibungen',
       inFeed: 'Auch im Feed',
       madeWithAi: 'Als mit KI erstellt gekennzeichnet',
+      topicTag: 'Thema',
+      replyControl: 'Wer antworten darf',
       privacy: 'Sichtbarkeit',
       madeForKids: 'Speziell für Kinder',
       synthetic: 'Als verändert oder mit KI erstellt gekennzeichnet',
@@ -565,6 +576,7 @@ export const de: Texts = {
       terms: 'Bedingungen',
     },
     privacy: { public: 'Öffentlich', unlisted: 'Nicht gelistet', private: 'Privat' },
+    replyControl: { everyone: 'Alle', followers_only: 'Follower', accounts_you_follow: 'Profile, denen du folgst', mentioned_only: 'Nur im Beitrag Erwähnte' },
     button: { BOOK: 'Buchen', ORDER: 'Online bestellen', SHOP: 'Kaufen', LEARN_MORE: 'Weitere Informationen', SIGN_UP: 'Registrieren', CALL: 'Jetzt anrufen' },
     yes: 'Ja',
     no: 'Nein',
@@ -588,7 +600,7 @@ export const de: Texts = {
     saveApprove: 'Speichern und freigeben',
     upTo: (n) => `Bis zu ${n} Zeichen`,
     tagsHelp: 'Trenne sie mit Kommas.',
-    altText: (n, all) => (all === 1 ? 'Bildbeschreibung' : `Beschreibung von Bild ${n}`),
+    altText: (n, all, video) => (all === 1 ? (video ? 'Videobeschreibung' : 'Bildbeschreibung') : `Beschreibung von ${video ? 'Video' : 'Bild'} ${n}`),
     buttonUrl: 'Link der Schaltfläche',
     eventStart: 'Beginn',
     eventEnd: 'Ende',
@@ -609,6 +621,8 @@ export const de: Texts = {
       hashtags: (count, max) => `Instagram erlaubt ${max} Hashtags, das hier sind ${count}.`,
       mentions: (count, max) => `Instagram erlaubt ${max} Erwähnungen mit @, das hier sind ${count}.`,
       tags: (count, max) => `Zusammen sind die Tags zu lang: ${count} Zeichen, YouTube erlaubt ${max}.`,
+      links: (count, max) => `Threads erlaubt ${max} verschiedene Links in einem Beitrag, hier sind es ${count}.`,
+      topic: 'Ein Thema darf weder einen Punkt noch & enthalten.',
     },
   },
 
@@ -659,6 +673,7 @@ export const de: Texts = {
     nothingFoundHelp: {
       meta_pages:
         'Diese Anmeldung hat Tern keine Facebook-Seite gegeben. Verbinde noch einmal, wähle auf der Berechtigungsseite von Facebook mindestens eine Seite aus und achte darauf, dass du dort Inhalte erstellen darfst.',
+      threads: 'Threads hat nicht gesagt, welches Konto das ist. Verbinde noch einmal.',
       x: 'X hat nicht gesagt, welches Konto das ist. Verbinde noch einmal.',
       youtube: 'Dieses Google-Konto hat keinen YouTube-Kanal. Verbinde noch einmal und wähle das Konto, zu dem der Kanal gehört.',
       linkedin_pages: 'Dieses LinkedIn-Konto ist bei keiner Unternehmensseite Administrator. Lass dir diese Rolle auf der Seite geben und verbinde dann noch einmal.',
@@ -763,9 +778,10 @@ export const de: Texts = {
     otherUncertain: (network, reason) => `Es ist unklar, ob der Beitrag erschienen ist („${reason}“). Sieh erst nach (${network}), bevor du es noch einmal versuchst, damit nichts doppelt erscheint.`,
     refused: (network, file, reason) => `${network} konnte ${file} nicht verarbeiten (${reason}).`,
     noReason: 'ohne Begründung',
-    file: { photo: 'das Foto', video: 'das Video' },
+    file: { photo: 'das Foto', video: 'das Video', post: 'den Beitrag' },
     advice: {
       reel: 'Ein Reel muss im Format 9:16, 3 bis 90 Sekunden lang und mindestens 540x960 Pixel groß sein. Alles andere geht als normales Video.',
+      threads: 'Threads nimmt JPEG- und PNG-Fotos ab 320 Pixel Breite und MP4- oder MOV-Videos bis 5 Minuten mit 23 bis 60 Bildern pro Sekunde.',
       xVideo: 'X nimmt MP4 oder MOV mit H.264 und höchstens 60 Bildern pro Sekunde.',
       hidden: 'Das Video liegt in YouTube Studio, ist aber für niemanden sichtbar.',
       unplayable: 'Das Video liegt in YouTube Studio, lässt sich aber nicht abspielen.',

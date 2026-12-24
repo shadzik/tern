@@ -4,9 +4,10 @@ import type { StepResult } from '../plans/service.js';
 import { listMemberships } from '../repo.js';
 import { ApiError, callApi } from './http.js';
 import { GOOGLE_LOGINS } from './oauth.js';
+import { opsOf } from './ops.js';
 import { checkLogin } from './session.js';
 import { getChannel, toConnection } from './store.js';
-import type { Connection } from './types.js';
+import { ACCOUNT_ARGS, type Connection } from './types.js';
 
 /**
  * What happens when a login goes. YouTube's rules ask for more than deleting the key: Tern has to withdraw the permission at
@@ -117,17 +118,19 @@ export const isWithdrawn = (db: Db, connectionId: string): boolean => db.get('SE
 
 // ---------- In Tern ----------
 
-/** SQL: no login of the workspace reaches this YouTube channel any more. */
-const gone = (workspace: string, channel: string) => `(${channel} IS NOT NULL AND NOT EXISTS (
-  SELECT 1 FROM channels c WHERE c.workspace_id = ${workspace} AND c.network = 'youtube' AND c.external_id = ${channel}))`;
+interface Forgotten {
+  network: 'youtube' | 'threads';
+  /** SQL that says whether an account is one of them. It stands once in each statement, and takes `params`. */
+  gone: (workspace: string, account: string) => string;
+  params: string[];
+  isGone: (workspaceId: string, account: string) => boolean;
+}
 
-/**
- * Removes what came from YouTube, wherever its channel is no longer connected: the ids of channels, videos and comments, and the
- * links. What people wrote themselves stays. A post that has not gone out yet also keeps its channel, because it goes there if
- * somebody connects the channel again; the scheduler calls this every hour, so it is removed once the post is over.
- */
-export function forgetYouTube(db: Db): void {
-  const isGone = (workspaceId: string, channelId: unknown): channelId is string => typeof channelId === 'string' && !getChannel(db, workspaceId, 'youtube', channelId);
+/** Removes what came from a network about such accounts: their ids, those of posts and comments, and the links. What people wrote themselves stays. */
+function forget(db: Db, o: Forgotten): void {
+  const key = ACCOUNT_ARGS[o.network];
+  const ops = opsOf(o.network).map((op) => `'${op}'`).join(', ');
+  const isGone = (workspaceId: string, account: unknown): account is string => typeof account === 'string' && o.isGone(workspaceId, account);
   const withoutId = (text: string, id: string) => text.replaceAll(`: ${id}`, '');
   const cleaned = (workspaceId: string, results: StepResult[]) =>
     results.map((r) => {
@@ -137,15 +140,16 @@ export function forgetYouTube(db: Db): void {
     });
 
   const plans = db.all<{ id: string; workspace_id: string; steps: string; result: string | null; error: string | null }>(
-    `SELECT id, workspace_id, steps, result, error FROM plans p WHERE provider = 'youtube' AND status NOT IN ('pending_approval', 'approved', 'publishing')
-       AND EXISTS (SELECT 1 FROM json_each(p.steps) s WHERE ${gone('p.workspace_id', "json_extract(s.value, '$.args.channelId')")})`,
+    `SELECT id, workspace_id, steps, result, error FROM plans p WHERE provider = '${o.network}' AND status NOT IN ('pending_approval', 'approved', 'publishing')
+       AND EXISTS (SELECT 1 FROM json_each(p.steps) s WHERE ${o.gone('p.workspace_id', `json_extract(s.value, '$.args.${key}')`)})`,
+    ...o.params,
   );
   for (const p of plans) {
     let error = p.error;
     const steps = (JSON.parse(p.steps) as Array<{ args: Record<string, unknown> }>).map((s) => {
-      const { channelId, ...args } = s.args;
-      if (!isGone(p.workspace_id, channelId)) return s;
-      error = error && withoutId(error, channelId);
+      const { [key]: account, ...args } = s.args;
+      if (!isGone(p.workspace_id, account)) return s;
+      error = error && withoutId(error, account);
       return { ...s, args };
     });
     const result = p.result && JSON.stringify(cleaned(p.workspace_id, JSON.parse(p.result)));
@@ -154,14 +158,46 @@ export function forgetYouTube(db: Db): void {
 
   const entries = db.all<{ id: number; workspace_id: string; detail: string }>(
     `SELECT id, workspace_id, detail FROM audit_log a WHERE action IN ('plan.published', 'plan.failed') AND EXISTS (
-       SELECT 1 FROM json_each(a.detail, '$.results') r WHERE json_extract(r.value, '$.op') = 'youtube_upload_video' AND ${gone('a.workspace_id', "json_extract(r.value, '$.accountId')")})`,
+       SELECT 1 FROM json_each(a.detail, '$.results') r WHERE json_extract(r.value, '$.op') IN (${ops}) AND ${o.gone('a.workspace_id', "json_extract(r.value, '$.accountId')")})`,
+    ...o.params,
   );
   for (const e of entries) {
     const detail = JSON.parse(e.detail) as { results: StepResult[] };
     db.run('UPDATE audit_log SET detail = ? WHERE id = ?', JSON.stringify({ ...detail, results: cleaned(e.workspace_id, detail.results) }), e.id);
   }
   db.run(
-    `UPDATE audit_log AS a SET detail = json_remove(detail, '$.account', '$.channels', '$.commentId', '$.replyId')
-     WHERE (action LIKE 'youtube.%' OR (action = 'network.connect' AND json_extract(detail, '$.network') = 'youtube')) AND ${gone('a.workspace_id', "json_extract(a.detail, '$.account')")}`,
+    `UPDATE audit_log AS a SET detail = json_remove(detail, '$.account', '$.channels', '$.commentId', '$.replyId', '$.postId')
+     WHERE (action LIKE '${o.network}.%' OR (action = 'network.connect' AND json_extract(detail, '$.network') = '${o.network}')) AND ${o.gone('a.workspace_id', "json_extract(a.detail, '$.account')")}`,
+    ...o.params,
   );
+}
+
+/**
+ * For YouTube, that is every channel that no login of the workspace reaches any more. A post that has not gone out yet keeps its
+ * channel, because it goes there if somebody connects the channel again; the scheduler calls this every hour, so it is removed
+ * once the post is over.
+ */
+export function forgetYouTube(db: Db): void {
+  forget(db, {
+    network: 'youtube',
+    gone: (workspace, channel) => `(${channel} IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM channels c WHERE c.workspace_id = ${workspace} AND c.network = 'youtube' AND c.external_id = ${channel}))`,
+    params: [],
+    isGone: (workspaceId, channelId) => !getChannel(db, workspaceId, 'youtube', channelId),
+  });
+}
+
+/** Somebody wants their data deleted: their login goes from every workspace, and nothing waits for them any more. */
+export function forgetThreads(db: Db, account: string): void {
+  db.transaction(() => {
+    dropLogins(db, db.all("SELECT * FROM connections WHERE network = 'threads' AND external_id = ?", account).map(toConnection));
+    const canceled = db.all<{ id: string; workspace_id: string }>(
+      `UPDATE plans SET status = 'canceled', updated_at = ? WHERE provider = 'threads' AND status IN ('pending_approval', 'approved')
+         AND EXISTS (SELECT 1 FROM json_each(plans.steps) s WHERE json_extract(s.value, '$.args.threadsAccountId') = ?) RETURNING id, workspace_id`,
+      Date.now(),
+      account,
+    );
+    for (const p of canceled) db.audit(p.workspace_id, null, 'plan.cancel', { planId: p.id });
+    forget(db, { network: 'threads', gone: (_, id) => `${id} = ?`, params: [account], isGone: (_, id) => id === account });
+  });
 }

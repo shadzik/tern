@@ -143,7 +143,7 @@ describe('languages', () => {
     const en = new Map(allTexts(translation('en').t));
     // Names and words that are the same in both languages.
     const services = ['chatgpt_ads', 'ga4', 'github', 'google_ads', 'gsc', 'linkedin_ads', 'meta_ads', 'shopify', 'vercel', 'wordpress', 'x_ads'];
-    const names = [...['meta_ig', 'meta_pages', 'x', 'youtube', ...services].map((n) => `network.${n}`), 'keys.field.github.token', 'keys.field.vercel.token'];
+    const names = [...['meta_ig', 'meta_pages', 'threads', 'x', 'youtube', ...services].map((n) => `network.${n}`), 'keys.field.github.token', 'keys.field.vercel.token'];
     const same = {
       de: [...names, 'account.name', 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'workspaces.name', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags', 'twoFactor.status'],
       pl: [...names, 'menu', 'keys.field.shopify.clientId', 'keys.field.shopify.clientSecret', 'post.detail.format', 'post.detail.link'],

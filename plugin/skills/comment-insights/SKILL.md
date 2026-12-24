@@ -1,6 +1,6 @@
 ---
 name: comment-insights
-description: Pull the comments from the sources you choose (Instagram, Facebook, YouTube, X, LinkedIn, Google reviews, Reddit; only connected ones) through the Tern MCP, cluster them into questions, objections and requests in your audience's own words, and turn the clusters into content ideas and FAQ answers. Use when someone says "what are people asking in my comments", "dig through my comments", "what do people want from me", "what objections do people have", "turn comments into content", or "build an FAQ from my comments".
+description: Pull the comments from the sources you choose (Instagram, Facebook, Threads, YouTube, X, LinkedIn, Google reviews, Reddit; only connected ones) through the Tern MCP, cluster them into questions, objections and requests in your audience's own words, and turn the clusters into content ideas and FAQ answers. Use when someone says "what are people asking in my comments", "dig through my comments", "what do people want from me", "what objections do people have", "turn comments into content", or "build an FAQ from my comments".
 license: MIT
 ---
 
@@ -14,7 +14,7 @@ Read-only on every platform. It never replies, hides or deletes. For replying to
 
 Follow the settings, scope and capability rules in `rules.md` (in this skill's folder) ("How every skill talks to the user"). In short:
 - Read `brand/settings.md` (or your memory of the user's Tern settings) first: workspace, accounts, output mode, `Comment sources`. Ask only what's missing and save the answers. If the workspace has more than one Instagram or Facebook account (`meta_page_list`), ask which one.
-- **Sources (first run, or when `Comment sources` isn't set)**: check `tern_list_connections`, then ask one multiple-choice question listing only the sources this connection can read: Instagram (`meta_ig`), Facebook (`meta_pages`), LinkedIn (`linkedin_pages`), YouTube (`youtube`), X mentions (`x`), Google reviews (`gbp`), Reddit (only if `voc_search_reddit` is in the tool list), plus "All connected" first. Save the answer as `Comment sources`. If the user names sources in the request, use those for this run.
+- **Sources (first run, or when `Comment sources` isn't set)**: check `tern_list_connections`, then ask one multiple-choice question listing only the sources this connection can read: Instagram (`meta_ig`), Facebook (`meta_pages`), LinkedIn (`linkedin_pages`), Threads (`threads`), YouTube (`youtube`), X mentions (`x`), Google reviews (`gbp`), Reddit (only if `voc_search_reddit` is in the tool list), plus "All connected" first. Save the answer as `Comment sources`. If the user names sources in the request, use those for this run.
 - A source with nothing in the window gets one line ("No Facebook comments in this window"), never an empty table or a zero row. Out-of-scope sources aren't mentioned.
 
 Read `brand/audience.md` and `brand/offer.md` if present. Window: the last 90 days of posts, or the last 50 posts per platform, whichever is more. Ask whether to include DMs or sales-call notes the user can paste (Tern can't read DMs).
@@ -28,7 +28,7 @@ Read `brand/audience.md` and `brand/offer.md` if present. Window: the last 90 da
 
 **Facebook Page**: `meta_page_posts` (rowLimit about 1.2 x posts per day x 90, up to 100), then `meta_page_list_comments(postId)` on each post with `commentsCount` above 0 (or `null`). Includes replies.
 
-**YouTube**: `youtube_list_comments` (rowLimit up to 500) for the whole channel. **X**: `x_list_mentions` (rowLimit up to 100; X charges per post read).
+**YouTube**: `youtube_list_comments` (rowLimit up to 500) for the whole channel. **Threads**: `threads_list_replies` for each post with `hasReplies`. **X**: `x_list_mentions` (rowLimit up to 100; X charges per post read).
 
 **LinkedIn Page**: `linkedin_page_posts`, then `linkedin_page_list_comments(postId)`. This can fail with `linkedin_api_403` (the connection lacks comment permission). Then say so and ask the user to paste comments from their top 5 LinkedIn posts.
 

@@ -80,6 +80,7 @@ Without a template:
 - **Alt text** (images and carousel slides): what's in the image plus the primary phrase where it describes it honestly. 1-2 sentences.
 - **YouTube / Shorts**: a title under ~60 characters starting with the primary phrase; the description's first 2 lines say what the video answers.
 - **X**: 280 characters unless the account has X Premium. A link counts as 23 and makes a post sent through Tern more than ten times as expensive: use one only when it earns its place.
+- **Threads**: 500 characters, an emoji counts as about 4. One topic tag instead of hashtags. A question people can answer in one line does more than a slogan.
 - **Hashtags: 3-5, in the caption.** Each earns its place:
 
 | Slot | What | Example (a dog groomer in Leeds) |

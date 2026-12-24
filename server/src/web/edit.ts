@@ -35,7 +35,7 @@ export function editPages(r: Router, ctx: AppContext, plans: PlanService, load: 
   const csrf = requireCsrf(ctx);
 
   const label = (t: Texts, step: Step, f: EditField): string => {
-    if (f.label === 'altText') return t.edit.altText(f.picture!, contentOf(step).mediaIds.length);
+    if (f.label === 'altText') return t.edit.altText(f.picture!, contentOf(step).mediaIds.length, f.video === true);
     if (f.label === 'caption' || f.label === 'text') return t.post[f.label];
     if (f.label === 'buttonUrl' || f.label === 'eventStart' || f.label === 'eventEnd') return t.edit[f.label];
     return t.post.detail[f.label];
@@ -54,7 +54,7 @@ export function editPages(r: Router, ctx: AppContext, plans: PlanService, load: 
     const help = f.kind === 'tags' ? t.edit.tagsHelp : f.kind === 'long' && f.max ? t.edit.upTo(number(f.max)) : undefined;
     const about = [problem ? `${name}-problem` : '', help ? `${name}-help` : ''].filter(Boolean).join(' ');
     const attributes = html`id="${name}" name="${name}"${problem ? raw(' aria-invalid="true"') : ''}${about ? html` aria-describedby="${about}"` : ''}`;
-    const options = f.kind === 'yesNo' ? [['true', t.post.yes], ['false', t.post.no]] : (f.choices ?? []).map((c) => [c, f.label === 'button' ? t.post.button[c as keyof Texts['post']['button']] : t.post.privacy[c as keyof Texts['post']['privacy']]]);
+    const options = f.kind === 'yesNo' ? [['true', t.post.yes], ['false', t.post.no]] : (f.choices ?? []).map((c) => [c, (t.post[f.label as 'button' | 'privacy' | 'replyControl'] as Record<string, string>)[c]]);
     return html`<label for="${name}">${label(t, step, f)}</label>
       ${problem ? html`<p class="wrong" id="${name}-problem">${problemText(t, problem, number)}</p>` : ''}
       ${f.kind === 'long' || f.kind === 'short'

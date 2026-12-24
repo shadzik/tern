@@ -11,7 +11,7 @@ import { ENV, fakeNetworks } from './mock-networks.js';
 import { DAY, IG_A, json, rawServer, startTern } from './support.js';
 
 type Net = ReturnType<typeof fakeNetworks>;
-const OTHERS = ['meta_pages', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp'] as const;
+const OTHERS = ['meta_pages', 'threads', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp'] as const;
 
 async function start(o: { connect?: readonly NetworkId[]; env?: Record<string, string>; timeout?: number; extensions?: Extension[] } = {}) {
   const net: Net = fakeNetworks();
@@ -44,6 +44,7 @@ const ok = (r: any) => {
 describe('logging in at a network', () => {
   const EXPECTED: Record<(typeof OTHERS)[number], { host: string; id: string; name: string; expires: boolean; refresh: boolean }> = {
     meta_pages: { host: 'www.facebook.com', id: '700', name: 'Tennis Page', expires: false, refresh: false },
+    threads: { host: 'threads.com', id: '26300000000000001', name: 'Coach Threads', expires: true, refresh: true },
     x: { host: 'x.com', id: '900', name: 'Coach', expires: true, refresh: true },
     youtube: { host: 'accounts.google.com', id: 'UCcoach', name: 'Coach TV', expires: true, refresh: true },
     linkedin_pages: { host: 'www.linkedin.com', id: '55', name: 'Tennis GmbH', expires: true, refresh: false },
@@ -78,6 +79,9 @@ describe('logging in at a network', () => {
       return { p: login.searchParams, scopes: login.searchParams.get('scope')!.split(/[ ,]/) };
     };
     expect((await scopes('meta_pages')).scopes.sort()).toEqual([...PAGE_SCOPES].sort());
+    const threads = await scopes('threads');
+    expect(threads.p.get('scope')!.split(',')).toEqual(['threads_basic', 'threads_content_publish', 'threads_read_replies', 'threads_manage_replies', 'threads_manage_insights', 'threads_delete']);
+    expect([threads.p.get('client_id'), threads.p.get('redirect_uri')]).toEqual(['4400', `${t.base}/connect/threads/callback`]);
     const x = await scopes('x');
     expect(x.scopes).toContain('offline.access');
     expect([x.p.get('code_challenge_method'), x.p.get('client_id'), x.p.get('redirect_uri')]).toEqual(['S256', 'x-id', `${t.base}/connect/x/callback`]);
@@ -162,14 +166,14 @@ describe('logging in at a network', () => {
     const cookie = await t.login();
     const page = (await t.open(`/app/w/${t.a}`, cookie)).html;
     expect(page).toContain('/connect/facebook');
-    for (const s of ['x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'business_profile']) {
+    for (const s of ['threads', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'business_profile']) {
       expect([s, page.includes(`/connect/${s}"`)]).toEqual([s, false]);
       expect([s, (await fetch(`${t.base}/app/w/${t.a}/connect/${s}`, { redirect: 'manual', headers: { cookie } })).status]).toEqual([s, 500]);
     }
     const call = await t.tools(t.owner.id);
     expect(await call('tern_list_connections')).toMatchObject({
       notConnected: ['meta_pages', 'chatgpt_ads', 'wordpress', 'shopify', 'github', 'vercel'],
-      notAvailable: ['x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp', 'ga4', 'gsc', 'gtm', 'sheets', 'meta_ads', 'google_ads', 'linkedin_ads', 'x_ads'],
+      notAvailable: ['threads', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp', 'ga4', 'gsc', 'gtm', 'sheets', 'meta_ads', 'google_ads', 'linkedin_ads', 'x_ads'],
     });
     expect((await call('channel_submit_plan', { provider: 'x', steps: [{ op: 'x_create_post', args: { text: 'x' } }], publishAt: '2027-01-01T10:00', timeZone: 'UTC' })).error).toBe('provider_not_supported');
   });
@@ -563,6 +567,17 @@ describe('posting', () => {
       ['meta_pages', 'page_create_post', { mediaIds: [huge.id] }, 'file_too_big'],
       ['meta_pages', 'page_create_post', { message: 'a', pageId: '999' }, 'account_not_found'],
       ['meta_pages', 'page_publish_video', { mediaId: photo.id }, 'wrong_media_kind'],
+      ['threads', 'threads_create_post', {}, 'invalid_args'],
+      ['threads', 'threads_create_post', { text: 'x'.repeat(501) }, 'text_too_long'],
+      ['threads', 'threads_create_post', { text: `${'x'.repeat(496)}😀` }, undefined],
+      ['threads', 'threads_create_post', { text: `${'x'.repeat(497)}😀` }, 'text_too_long'],
+      ['threads', 'threads_create_post', { text: 'a', link: 'https://a.example', mediaIds: [photo.id] }, 'invalid_args'],
+      ['threads', 'threads_create_post', { text: 'a', altTexts: ['b'] }, 'invalid_args'],
+      ['threads', 'threads_create_post', { text: 'a', topicTag: 'a.b' }, 'invalid_args'],
+      ['threads', 'threads_create_post', { text: [1, 2, 3, 4, 5].map((i) => `https://a.example/${i}`).join(' '), link: 'https://a.example/6' }, 'too_many_links'],
+      ['threads', 'threads_create_post', { text: [1, 2, 3, 4, 5].map((i) => `https://a.example/${i}`).join(' '), link: 'https://a.example/5' }, undefined],
+      ['threads', 'threads_create_post', { mediaIds: [photo.id, photo.id] }, 'duplicate_media'],
+      ['threads', 'threads_create_post', { mediaIds: [photo.id, video.id] }, undefined],
       ['x', 'x_create_post', {}, 'invalid_args'],
       ['x', 'x_create_post', { text: 'x'.repeat(281) }, 'text_too_long'],
       ['x', 'x_create_post', { text: `${'x'.repeat(256)} https://a.example/${'y'.repeat(100)}` }, undefined],

@@ -71,7 +71,9 @@ async function refresh(ctx: AppContext, conn: Connection, refused: string | unde
     return t.accessToken;
   } catch (err) {
     // Refused for good: Google and LinkedIn say invalid_grant, X invalid_request. Wrong app credentials are the server's problem.
-    if (err instanceof ApiError && !err.wrongApp && (err.kind === 'auth' || err.kind === 'rejected')) {
+    // Threads' login is renewed weeks before it ends, so there an odd answer doesn't mean that it is over.
+    const inTime = conn.network === 'threads' && !refused && (conn.tokenExpiresAt ?? 0) > Date.now();
+    if (err instanceof ApiError && !err.wrongApp && (err.kind === 'auth' || (err.kind === 'rejected' && !inTime))) {
       throw loginFailed(ctx, conn, err.message);
     }
     throw err;

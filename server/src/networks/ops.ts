@@ -6,6 +6,7 @@ import { PlanError, checkStoryLength, requireReadyMedia } from '../plans/common.
 import { parseDateTimeInZone } from '../time.js';
 import { getChannel, listChannels } from './store.js';
 import { ACCOUNT_ARGS, LABELS, type Channel, type LoginId, type OtherNetwork } from './types.js';
+import { THREADS_LINKS, THREADS_POST, threadsLength, threadsLinks } from './threads-text.js';
 import { X_LONG_POST, X_POST, hasLongPosts, xLength } from './x-text.js';
 
 /** The posts Tern can make on networks other than Instagram: their arguments, checks and what an approver has to see. */
@@ -29,6 +30,8 @@ const linkedInPost = {
   videoTitle: z.string().max(400).optional(),
 };
 
+export const THREADS_REPLIES = ['everyone', 'followers_only', 'accounts_you_follow', 'mentioned_only'] as const;
+
 export const OP_ARGS = {
   page_create_post: z
     .object({
@@ -51,6 +54,18 @@ export const OP_ARGS = {
     .strict(),
   page_publish_story: z
     .object({ pageId: z.string().optional(), mediaId: mediaId.describe('One photo (up to 4 MB) or one video (3-60 seconds, at least 540x960), 9:16.') })
+    .strict(),
+  threads_create_post: z
+    .object({
+      threadsAccountId: z.string().optional(),
+      text: z.string().max(2000).optional().describe('Up to 500 characters. An emoji counts as about 4. At most 5 different links in the post.'),
+      link: webUrl.optional().describe('Shown as a link card. Only without mediaIds.'),
+      mediaIds: z.array(mediaId).min(1).max(20).optional().describe('1-20 photos and videos (up to 5 minutes each), also mixed.'),
+      altTexts: z.array(z.string().max(1000)).max(20).optional().describe('One per photo or video, in the same order.'),
+      topicTag: z.string().transform((s) => s.replace(/^#/, '').trim()).pipe(z.string().min(1).max(50).regex(/^[^.&]+$/, 'must not contain "." or "&"')).optional().describe('One topic, without #.'),
+      replyControl: z.enum(THREADS_REPLIES).optional().describe('Who may reply. Default "everyone".'),
+      madeWithAi: z.boolean().optional().describe('Labels the post as containing AI-made media.'),
+    })
     .strict(),
   x_create_post: z
     .object({
@@ -109,6 +124,7 @@ export const OPS: Record<NetworkOp, { network: OtherNetwork }> = {
   page_create_post: { network: 'meta_pages' },
   page_publish_video: { network: 'meta_pages' },
   page_publish_story: { network: 'meta_pages' },
+  threads_create_post: { network: 'threads' },
   x_create_post: { network: 'x' },
   youtube_upload_video: { network: 'youtube' },
   linkedin_create_post: { network: 'linkedin_pages' },
@@ -216,6 +232,28 @@ const CHECKS: Checks = {
       throw new PlanError('video_too_small', `${role}: the video is ${width}x${height}; Facebook needs at least 540x960 for a story.`);
     }
   },
+  threads_create_post(ctx, c, a, role) {
+    const text = a.text ?? '';
+    if (!text.trim() && !a.mediaIds) throw new PlanError('invalid_args', `${role}: give a text or mediaIds.`, { why: 'empty' });
+    const length = threadsLength(text);
+    if (length > THREADS_POST) throw new PlanError('text_too_long', `${role}: the text counts as ${length} characters on Threads; ${THREADS_POST} are allowed.`);
+    if (a.link && a.mediaIds) throw new PlanError('invalid_args', `${role}: give a link card or media, not both. A link can also stand in the text.`);
+    const links = threadsLinks(text, a.link);
+    if (links > THREADS_LINKS) throw new PlanError('too_many_links', `${role}: the post has ${links} different links; Threads allows ${THREADS_LINKS}.`, { why: 'links', count: links, max: THREADS_LINKS });
+    if (a.altTexts && a.altTexts.length > (a.mediaIds?.length ?? 0)) throw new PlanError('invalid_args', `${role}: altTexts has more entries than mediaIds.`);
+    if (new Set(a.mediaIds).size !== (a.mediaIds?.length ?? 0)) throw new PlanError('duplicate_media', `${role}: the same mediaId appears twice.`);
+    for (const id of a.mediaIds ?? []) {
+      const rec = requireReadyMedia(ctx, c.workspaceId, id, 'any', role);
+      if (rec.kind === 'image') {
+        checkSize(rec, 8, 'Threads', role);
+        if ((rec.width ?? 320) < 320) throw new PlanError('image_too_small', `${role}: Threads needs photos at least 320 pixels wide; ${id} has ${rec.width}.`);
+      } else {
+        checkSize(rec, 1024, 'Threads', role);
+        const seconds = videoFacts(ctx.media.filePath(rec))?.seconds ?? 0;
+        if (seconds > 300.5) throw new PlanError('wrong_length', `${role}: the video is ${Math.round(seconds)} s long; Threads takes up to 300 s.`);
+      }
+    }
+  },
   x_create_post(ctx, c, a, role) {
     if (!a.text?.trim() && !a.mediaIds) throw new PlanError('invalid_args', `${role}: give text or mediaIds.`, { why: 'empty' });
     const length = xLength(a.text ?? '');
@@ -270,6 +308,8 @@ export type DetailName =
   | 'altTexts'
   | 'inFeed'
   | 'madeWithAi'
+  | 'topicTag'
+  | 'replyControl'
   | 'privacy'
   | 'madeForKids'
   | 'synthetic'
@@ -301,6 +341,13 @@ export function describeStep(step: NetworkStep): { text: string | undefined; med
       return { text: step.args.description, mediaIds: [step.args.mediaId], coverId: step.args.coverMediaId, details };
     case 'page_publish_story':
       return { text: undefined, mediaIds: [step.args.mediaId], details };
+    case 'threads_create_post':
+      add('link', step.args.link);
+      add('topicTag', step.args.topicTag);
+      add('replyControl', step.args.replyControl);
+      alts(step.args.altTexts);
+      add('madeWithAi', step.args.madeWithAi);
+      return { text: step.args.text, mediaIds: step.args.mediaIds ?? [], details };
     case 'x_create_post':
       alts(step.args.altTexts);
       add('madeWithAi', step.args.madeWithAi);

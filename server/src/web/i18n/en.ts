@@ -296,6 +296,7 @@ export const en = {
   network: {
     meta_ig: 'Instagram',
     meta_pages: 'Facebook',
+    threads: 'Threads',
     x: 'X',
     youtube: 'YouTube',
     linkedin_pages: 'LinkedIn Page',
@@ -323,6 +324,7 @@ export const en = {
     page_create_post: 'Facebook post',
     page_publish_video: 'Facebook reel',
     page_publish_story: 'Facebook story',
+    threads_create_post: 'Post on Threads',
     x_create_post: 'Post on X',
     youtube_upload_video: 'YouTube video',
     linkedin_create_post: 'LinkedIn post',
@@ -376,6 +378,13 @@ export const en = {
     dataTitle: 'What Tern forgets',
     data: 'Tern deletes what it has stored from YouTube: the name and the numbers of the channel, and the links to the videos that you published from this workspace. The videos themselves stay on YouTube.',
     scheduled: (n: string) => `Scheduled videos for this channel: ${n}. They can only go out if the channel is connected again by then.`,
+  },
+
+  deletion: {
+    title: 'Deleting your Threads data',
+    text: 'When you remove Tern on Threads and ask for your data to be deleted, Tern does so at once: your login, the name and the numbers of your account, and the links to the posts that were published from Tern. Posts that were still waiting are canceled.',
+    stays: 'What the members of a workspace wrote in Tern stays there, without your account. Your posts on Threads stay on Threads.',
+    code: 'Confirmation code:',
   },
 
   workspaces: {
@@ -552,6 +561,8 @@ export const en = {
       altTexts: 'Image descriptions',
       inFeed: 'Also shown in the feed',
       madeWithAi: 'Labeled as made with AI',
+      topicTag: 'Topic',
+      replyControl: 'Who can reply',
       privacy: 'Visibility',
       madeForKids: 'Made for kids',
       synthetic: 'Labeled as altered or made with AI',
@@ -566,6 +577,7 @@ export const en = {
       terms: 'Terms',
     },
     privacy: { public: 'Public', unlisted: 'Unlisted', private: 'Private' },
+    replyControl: { everyone: 'Everyone', followers_only: 'Followers', accounts_you_follow: 'Profiles you follow', mentioned_only: 'Only people mentioned in the post' },
     button: { BOOK: 'Book', ORDER: 'Order online', SHOP: 'Buy', LEARN_MORE: 'Learn more', SIGN_UP: 'Sign up', CALL: 'Call now' },
     yes: 'Yes',
     no: 'No',
@@ -589,7 +601,7 @@ export const en = {
     saveApprove: 'Save and approve',
     upTo: (n: string) => `Up to ${n} characters`,
     tagsHelp: 'Separate them with commas.',
-    altText: (n: number, all: number) => (all === 1 ? 'Image description' : `Description of picture ${n}`),
+    altText: (n: number, all: number, video: boolean) => (all === 1 ? (video ? 'Video description' : 'Image description') : `Description of ${video ? 'video' : 'picture'} ${n}`),
     buttonUrl: 'Link of the button',
     eventStart: 'Starts',
     eventEnd: 'Ends',
@@ -610,6 +622,8 @@ export const en = {
       hashtags: (count: string, max: string) => `Instagram allows ${max} hashtags, and these are ${count}.`,
       mentions: (count: string, max: string) => `Instagram allows ${max} mentions with @, and these are ${count}.`,
       tags: (count: string, max: string) => `Together, the tags are too long: ${count} characters, and YouTube allows ${max}.`,
+      links: (count: string, max: string) => `Threads allows ${max} different links in a post, and these are ${count}.`,
+      topic: 'A topic must not contain a period or &.',
     },
   },
 
@@ -659,6 +673,7 @@ export const en = {
     nothingFound: 'Nothing to connect',
     nothingFoundHelp: {
       meta_pages: "This login gave Tern no Facebook Page. Connect again, choose at least one Page on Facebook's permission page, and make sure you may create content for it.",
+      threads: 'Threads did not say which account this is. Connect again.',
       x: 'X did not say which account this is. Connect again.',
       youtube: 'This Google account has no YouTube channel. Connect again and pick the account that the channel belongs to.',
       linkedin_pages: 'This LinkedIn account is not an administrator of any company Page. Ask an administrator of the Page for that role, then connect again.',
@@ -755,8 +770,8 @@ export const en = {
     otherUncertain: (network: string, reason: string) => string;
     refused: (network: string, file: string, reason: string) => string;
     noReason: string;
-    file: { photo: string; video: string };
-    advice: { reel: string; xVideo: string; hidden: string; unplayable: string; nothing: string };
+    file: { photo: string; video: string; post: string };
+    advice: { reel: string; xVideo: string; threads: string; hidden: string; unplayable: string; nothing: string };
     tooSlow: (network: string, seconds: string) => string;
     noUpload: (network: string) => string;
     uploadBroke: (reason: string) => string;

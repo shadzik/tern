@@ -17,6 +17,7 @@ import {
 import { ApiError } from '../networks/http.js';
 import { publishStep } from '../networks/index.js';
 import { LABELS, type NetworkId } from '../networks/types.js';
+import { keepThreads } from '../networks/threads.js';
 import { forgetYouTube, withdrawGoogle } from '../networks/withdraw.js';
 import { keepYouTube } from '../networks/youtube-upkeep.js';
 import { getIgAccount } from '../repo.js';
@@ -363,6 +364,7 @@ export class Scheduler {
     await this.ctx.media.cleanupStale();
     await this.ctx.media.removeDeleted();
     await keepStoryNumbers(this.ctx, { stopping: () => this.stopping });
+    await keepThreads(this.ctx, { stopping: () => this.stopping });
     await withdrawGoogle(this.ctx);
     await keepYouTube(this.ctx, { runningSince: this.runningSince, stopping: () => this.stopping });
   }

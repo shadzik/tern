@@ -1,5 +1,7 @@
 import type { AppContext } from '../context.js';
+import { THREADS_REPLIES } from '../networks/ops.js';
 import { getChannel } from '../networks/store.js';
+import { THREADS_POST, threadsLength } from '../networks/threads-text.js';
 import { X_LONG_POST, X_POST, hasLongPosts, xLength } from '../networks/x-text.js';
 import { captionCounts } from '../meta/publish.js';
 import type { PlanError } from './common.js';
@@ -21,6 +23,8 @@ export type FieldLabel =
   | 'videoTitle'
   | 'inFeed'
   | 'madeWithAi'
+  | 'topicTag'
+  | 'replyControl'
   | 'privacy'
   | 'madeForKids'
   | 'synthetic'
@@ -46,11 +50,13 @@ export interface EditField {
   choices?: readonly string[];
   /** What counts while a choice was never made. */
   standard?: string;
-  /** Which picture it is about, counted from 1. */
+  /** Which file of the post it is about, counted from 1. */
   picture?: number;
+  /** That file is a video. */
+  video?: boolean;
 }
 
-export type EditProblem = { why: 'missing' | 'badUrl' | 'badTime' | 'empty' | 'angle' | 'linkTitle' | 'eventTimes' } | { why: 'tooLong' | 'hashtags' | 'mentions' | 'tags'; count: number; max: number };
+export type EditProblem = { why: 'missing' | 'badUrl' | 'badTime' | 'empty' | 'angle' | 'linkTitle' | 'eventTimes' | 'topic' } | { why: 'tooLong' | 'hashtags' | 'mentions' | 'tags' | 'links'; count: number; max: number };
 
 const PRIVACY = ['public', 'unlisted', 'private'] as const;
 const BUTTONS = ['BOOK', 'ORDER', 'SHOP', 'LEARN_MORE', 'SIGN_UP', 'CALL'] as const;
@@ -87,6 +93,18 @@ export function editFields(ctx: AppContext, workspaceId: string, step: Step): Ed
         { path: 'title', label: 'title', kind: 'line', max: 255 },
         { path: 'description', label: 'text', kind: 'long', max: 63_206 },
       ];
+    case 'threads_create_post': {
+      const { mediaIds } = step.args;
+      return [
+        { path: 'text', label: 'text', kind: 'long', max: THREADS_POST },
+        ...(mediaIds
+          ? mediaIds.map((id, i): EditField => ({ path: `altTexts.${i}`, label: 'altText', kind: 'short', max: 1000, picture: i + 1, video: kindOf(id) === 'video' }))
+          : [{ path: 'link', label: 'link', kind: 'url', max: 2000 } as const]),
+        { path: 'topicTag', label: 'topicTag', kind: 'line', max: 50 },
+        { path: 'replyControl', label: 'replyControl', kind: 'choice', choices: THREADS_REPLIES, standard: 'everyone' },
+        { path: 'madeWithAi', label: 'madeWithAi', kind: 'yesNo', standard: 'false' },
+      ];
+    }
     case 'x_create_post': {
       const channel = getChannel(ctx.db, workspaceId, 'x', accountOf(step));
       return [
@@ -167,13 +185,14 @@ export function withEdits(step: Step, fields: readonly EditField[], sent: (path:
       put(args, f, undefined);
       continue;
     }
-    const length = step.op === 'x_create_post' && f.path === 'text' ? xLength(value) : [...value].length;
+    const length = f.path === 'text' && step.op === 'x_create_post' ? xLength(value) : f.path === 'text' && step.op === 'threads_create_post' ? threadsLength(value) : [...value].length;
     if (f.max !== undefined && length > f.max) problems.set(f.path, { why: 'tooLong', count: length, max: f.max });
     else if (f.kind === 'url' && !(URL.canParse(value) && /^https?:\/\/\S+$/i.test(value))) problems.set(f.path, { why: 'badUrl' });
     else if (f.kind === 'time' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) problems.set(f.path, { why: 'badTime' });
     else if (f.kind === 'yesNo' && value !== 'true' && value !== 'false') problems.set(f.path, { why: 'missing' });
     else if (f.kind === 'tags' && value.split(',').some((x) => [...x.trim()].length > 100)) problems.set(f.path, { why: 'tooLong', count: Math.max(...value.split(',').map((x) => [...x.trim()].length)), max: 100 });
     else if (f.kind === 'choice' && !f.choices!.includes(value)) problems.set(f.path, { why: 'missing' });
+    else if (f.label === 'topicTag' && /[.&]/.test(value)) problems.set(f.path, { why: 'topic' });
     else if (f.label === 'caption') {
       const { hashtags, mentions } = captionCounts(value);
       if (hashtags > 30) problems.set(f.path, { why: 'hashtags', count: hashtags, max: 30 });
@@ -221,8 +240,8 @@ function put(args: Record<string, unknown>, field: EditField, value: unknown): v
 /** The field that a refused step is about, if the check said so. */
 export function problemOf(fields: readonly EditField[], args: Record<string, unknown>, err: PlanError): [string, EditProblem] | undefined {
   const { why, count, max } = err.detail as { why?: string; count?: number; max?: number };
-  const path = { empty: fields[0]!.path, angle: /[<>]/.test(String(args['title'])) ? 'title' : 'description', linkTitle: 'linkTitle', linkMissing: 'link', tags: 'tags', buttonUrl: 'button.url', eventTimes: 'event.end' }[why ?? ''];
+  const path = { empty: fields[0]!.path, angle: /[<>]/.test(String(args['title'])) ? 'title' : 'description', linkTitle: 'linkTitle', linkMissing: 'link', tags: 'tags', buttonUrl: 'button.url', eventTimes: 'event.end', links: 'text' }[why ?? ''];
   if (!path || !fields.some((f) => f.path === path)) return undefined;
-  if (why === 'tags') return [path, { why, count: count!, max: max! }];
+  if (why === 'tags' || why === 'links') return [path, { why, count: count!, max: max! }];
   return [path, { why: why === 'buttonUrl' || why === 'linkMissing' ? 'missing' : (why as 'empty' | 'angle' | 'linkTitle' | 'eventTimes') }];
 }

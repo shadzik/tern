@@ -11,6 +11,7 @@ A few services need no app. For those, an owner pastes a key on the workspace pa
 | Connection | Keys in `.env` | Redirect address to enter in the app |
 |---|---|---|
 | [Instagram and Facebook Pages](#instagram-and-facebook-pages) | `META_APP_ID`, `META_APP_SECRET` | `https://YOUR-HOST/connect/meta/callback` |
+| [Threads](#threads) | `THREADS_APP_ID`, `THREADS_APP_SECRET` | `https://YOUR-HOST/connect/threads/callback` |
 | [X](#x) | `X_CLIENT_ID`, `X_CLIENT_SECRET` | `https://YOUR-HOST/connect/x/callback` |
 | [YouTube](#youtube) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://YOUR-HOST/connect/google/callback` |
 | [Google Business Profile](#google-business-profile) | the same, plus `GOOGLE_BUSINESS_PROFILE=true` | the same |
@@ -56,6 +57,28 @@ Good to know:
 - Facebook shows Page insights only for Pages with 100 or more likes.
 - Meta downloads your photos and videos from your server, so `PUBLIC_BASE_URL` (or `MEDIA_PUBLIC_BASE_URL`) must be reachable from the internet.
 - Deleting Instagram posts is off by default. To allow it, add the permission `instagram_manage_contents` to the app (and to your configuration, if you use one), set `INSTAGRAM_DELETE_POSTS=true`, and reconnect Instagram.
+
+## Threads
+
+Threads belongs to Meta, but it needs an app with the **Threads** use case, and that has an id and a secret of its own. Meta's guide: <https://developers.facebook.com/docs/threads/get-started>.
+
+1. At <https://developers.facebook.com/apps>, create an app and choose the use case **Access the Threads API**.
+2. Tern asks for these permissions, so add them to the use case: `threads_basic`, `threads_content_publish`, `threads_read_replies`, `threads_manage_replies`, `threads_manage_insights`, `threads_delete`.
+3. In the **Settings** of the use case, enter these three addresses:
+   - **Client OAuth Settings** (valid OAuth redirect URIs): `https://YOUR-HOST/connect/threads/callback`
+   - **Deauthorize callback URL**: `https://YOUR-HOST/connect/threads/deauthorize`
+   - **Data Deletion Requests URL**: `https://YOUR-HOST/connect/threads/delete`
+4. On the same page, copy the **Threads App ID** and the **Threads App secret** into `THREADS_APP_ID` and `THREADS_APP_SECRET`. The app also has an ordinary App ID and App secret; those don't work here.
+5. Under **App roles > Roles**, add each Threads account you want to connect as a **Threads Tester**. Its owner then accepts the invitation in Threads, under **Website permissions** in the [account settings](https://www.threads.com/settings/account).
+
+That is enough for your own accounts. To connect accounts of people without a role in the app, Meta has to review it.
+
+Good to know:
+
+- Threads downloads your photos and videos from your server, so `PUBLIC_BASE_URL` (or `MEDIA_PUBLIC_BASE_URL`) must be reachable from the internet.
+- A login lasts 60 days. Tern renews it by itself about once a month, so it goes on for as long as the server runs.
+- An app can answer only under the posts of the account that is connected.
+- When somebody removes your app in Threads, the second address tells Tern that the login has ended. When they ask for their data to be deleted, the third one makes Tern delete the login, the account's name and numbers and the links to its posts, and cancel what was still waiting to go out.
 
 ## X
 

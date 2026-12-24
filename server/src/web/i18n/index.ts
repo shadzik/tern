@@ -30,6 +30,7 @@ const API_ERROR = new RegExp(
 const ADVICE: Array<[string, keyof NonNullable<Texts['stored']>['advice']]> = [
   ['A reel needs 9:16', 'reel'],
   ['It takes MP4 or MOV', 'xVideo'],
+  ['It takes JPEG and PNG', 'threads'],
   ['It is in YouTube Studio but not visible', 'hidden'],
   ['It is in YouTube Studio but not playable', 'unplayable'],
   ['Nothing was published', 'nothing'],
@@ -87,10 +88,10 @@ export class Translation {
     if ((m = /^This (.+) account is no longer connected\.$/.exec(text))) return s.otherAccountGone(name(m[1]!));
     if ((m = /^(.+?)(?:: \S+)? is not connected to this workspace(?: yet)?\.$/.exec(text))) return s.otherAccountGone(name(m[1]!));
     if ((m = /^The publish request did not complete \(([^]*)\)\. The post may be on (.+?) all the same:/.exec(text))) return s.otherUncertain(m[2]!, m[1]!);
-    if ((m = /^(\w+) could not process the (photo|video) \(([^]*)\)\.(?: ([^]*))?$/.exec(text))) {
+    if ((m = /^(\w+) could not process the (photo|video|post) \(([^]*)\)\.(?: ([^]*))?$/.exec(text))) {
       const [, network, file, why, more = ''] = m;
       const advice = ADVICE.find(([words]) => more.startsWith(words))?.[1];
-      return `${s.refused(network!, s.file[file as 'photo' | 'video'], why === 'no reason given' ? s.noReason : why!)} ${advice ? s.advice[advice] : more}`.trim();
+      return `${s.refused(network!, s.file[file as 'photo' | 'video' | 'post'], why === 'no reason given' ? s.noReason : why!)} ${advice ? s.advice[advice] : more}`.trim();
     }
     if ((m = /^(\w+) was still processing the \w+ after (\d+) s\. Nothing/.exec(text))) return s.tooSlow(m[1]!, m[2]!);
     if ((m = /^(\w+) gave no usable upload address\./.exec(text))) return s.noUpload(m[1]!);
@@ -100,7 +101,7 @@ export class Translation {
     if ((m = /^The video is out, but (Facebook|YouTube) did not take the (?:cover|thumbnail) \(([^]*)\)\. Set it/.exec(text))) {
       return m[1] === 'Facebook' ? s.note.cover(m[2]!) : s.note.thumbnail(m[2]!);
     }
-    if ((m = /^(X|LinkedIn) (?:accepted|took) the post but did not say its id\./.exec(text))) return s.note.noId(m[1]!);
+    if ((m = /^(X|LinkedIn|Threads) (?:accepted|took) the post but did not say its id\./.exec(text))) return s.note.noId(m[1]!);
     if ((m = /^YouTube set the video to "(\w+)" instead of "(\w+)"\./.exec(text))) return s.note.privacy(this.visibility(m[1]!), this.visibility(m[2]!));
     if (text.startsWith('YouTube has the video and is still processing it.')) return s.note.youtubeBusy;
     if (text === 'The video is no longer on YouTube.') return s.note.videoGone;

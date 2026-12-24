@@ -44,6 +44,9 @@ const EnvSchema = z.object({
   META_ADS_LOGIN_CONFIG_ID: z.string().default(''),
   /** Lets Tern delete Instagram posts. The Meta app needs the permission instagram_manage_contents for it. */
   INSTAGRAM_DELETE_POSTS: boolish.default(false),
+  /** The "Threads app ID" and "Threads app secret" of a Meta app with the Threads use case. They differ from the app's own. */
+  THREADS_APP_ID: z.string().trim().default(''),
+  THREADS_APP_SECRET: z.string().trim().default(''),
   /** One developer app per network. A network without one is simply not offered. */
   X_CLIENT_ID: z.string().trim().default(''),
   X_CLIENT_SECRET: z.string().trim().default(''),
@@ -134,6 +137,7 @@ export type Config = {
     dialogBaseUrl: string;
     redirectUri: string;
   };
+  threads: OAuthApp;
   x: OAuthApp;
   xAds: OAuthApp;
   google: OAuthApp & { businessProfile: boolean; services: GoogleService[] };
@@ -163,8 +167,8 @@ function normalizeOrigin(raw: string, name: string): string {
   return u.origin;
 }
 
-function oauthApp(prefix: string, clientId: string, clientSecret: string): OAuthApp {
-  if (!clientId !== !clientSecret) throw new Error(`Set both ${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET, or neither.`);
+function oauthApp(prefix: string, clientId: string, clientSecret: string, [id, secret] = ['CLIENT_ID', 'CLIENT_SECRET']): OAuthApp {
+  if (!clientId !== !clientSecret) throw new Error(`Set both ${prefix}_${id} and ${prefix}_${secret}, or neither.`);
   return { clientId, clientSecret };
 }
 
@@ -231,6 +235,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       dialogBaseUrl: e.META_DIALOG_BASE_URL.replace(/\/+$/, ''),
       redirectUri: `${publicBaseUrl}/connect/meta/callback`,
     },
+    threads: oauthApp('THREADS', e.THREADS_APP_ID, e.THREADS_APP_SECRET, ['APP_ID', 'APP_SECRET']),
     x: oauthApp('X', e.X_CLIENT_ID, e.X_CLIENT_SECRET),
     xAds: oauthApp('X_ADS', e.X_ADS_CLIENT_ID, e.X_ADS_CLIENT_SECRET),
     google: {

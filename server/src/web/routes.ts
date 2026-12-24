@@ -6,7 +6,7 @@ import { MetaApiError } from '../meta/graph.js';
 import { ApiError } from '../networks/http.js';
 import { KEY_LOGINS, beginLogin, callbackOf, finishLogin, isConfigured, missingPermissions, type PageLogin } from '../networks/index.js';
 import { listChannels, listNetworkConnections, loginEndsAt, saveConnection } from '../networks/store.js';
-import { NETWORKS, SOURCES, isService, providerOfSource, usesKeys, type KeyService, type ProviderId } from '../networks/types.js';
+import { NETWORKS, SOURCES, isService, providerOfSource, shownName, usesKeys, type KeyService, type ProviderId } from '../networks/types.js';
 import { YOUTUBE_KEEP_DAYS } from '../networks/youtube-upkeep.js';
 import type { TernOAuthProvider } from '../oauth/provider.js';
 import type { Plan, PlanService } from '../plans/service.js';
@@ -28,6 +28,7 @@ import { html, raw, type Raw } from './html.js';
 import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page, whyNot } from './page.js';
 import { passwordPages } from './password.js';
+import { dataDeletionPages } from './data-deletion.js';
 import { disconnectPages } from './disconnect.js';
 import { filePages } from './files.js';
 import { invitationPages, peoplePages } from './people.js';
@@ -52,6 +53,7 @@ const CANCELED = new Set(['access_denied', 'user_cancelled_login', 'user_cancell
 const SETTINGS: Record<PageLogin, string> = {
   meta_ig: 'META_APP_ID, META_APP_SECRET',
   meta_pages: 'META_APP_ID, META_APP_SECRET',
+  threads: 'THREADS_APP_ID, THREADS_APP_SECRET',
   x: 'X_CLIENT_ID, X_CLIENT_SECRET',
   youtube: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET',
   linkedin_pages: 'LINKEDIN_PAGES_CLIENT_ID, LINKEDIN_PAGES_CLIENT_SECRET',
@@ -178,6 +180,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   peoplePages(r, ctx, membership);
   workspacePages(r, ctx, membership);
   disconnectPages(r, ctx, membership);
+  dataDeletionPages(r, ctx);
   filePages(r, ctx, membership);
   postPages(r, ctx, deps.plans, membership);
   calendarPages(r, ctx, deps.plans, membership);
@@ -241,7 +244,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
         accounts: channels
           .filter((a) => a.connectionId === c.id)
           .map((a) => ({
-            name: a.network === 'x' && a.handle ? `@${a.handle}` : a.name,
+            name: shownName(a),
             url: a.url,
             followers: a.followers,
             page: '',

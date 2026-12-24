@@ -1,5 +1,5 @@
 /**
- * Stand-ins for Facebook Pages, X, Google and LinkedIn. They accept only what each network documents (addresses, headers,
+ * Stand-ins for Facebook Pages, Threads, X, Google and LinkedIn. They accept only what each network documents (addresses, headers,
  * field names, page sizes, tokens) and answer everything else the way a refusal looks there, so a wrong request fails a test.
  */
 import crypto from 'node:crypto';
@@ -7,6 +7,8 @@ import { json, type Handler, type NetHandler } from './support.js';
 
 /** Everything that connects all networks. */
 export const ENV = {
+  THREADS_APP_ID: '4400',
+  THREADS_APP_SECRET: 'th-secret',
   X_CLIENT_ID: 'x-id',
   X_CLIENT_SECRET: 'x-secret',
   GOOGLE_CLIENT_ID: 'g-id',
@@ -54,7 +56,7 @@ const GOOGLE_YT = ['youtube.readonly', 'youtube.upload', 'youtube.force-ssl', 'y
 const only = (o: Record<string, unknown>, allowed: string[]) => Object.keys(o).filter((k) => !allowed.includes(k));
 
 /** Which developer app a token call comes from, and what its tokens are allowed to do. */
-type App = 'x' | 'google' | 'linkedin' | 'linkedin_pages';
+type App = 'threads' | 'x' | 'google' | 'linkedin' | 'linkedin_pages';
 
 export function fakeNetworks() {
   const state = {
@@ -63,14 +65,18 @@ export function fakeNetworks() {
     override: undefined as ((c: Call) => Response | undefined | Promise<Response | undefined>) | undefined,
     metaOverride: undefined as Handler | undefined,
     /** What a login grants; tests take scopes away here. */
-    scopes: { x: 'tweet.read tweet.write tweet.moderate.write users.read media offline.access', google: [...GOOGLE_YT, 'https://www.googleapis.com/auth/business.manage'].join(' '), linkedin: 'openid,profile,w_member_social', linkedin_pages: 'r_organization_social,w_organization_social,rw_organization_admin,r_organization_social_feed,w_organization_social_feed' } as Record<App, string>,
-    access: { x: '', google: '', linkedin: '', linkedin_pages: '' } as Record<App, string>,
-    refresh: { x: '', google: '', linkedin: '', linkedin_pages: '' } as Record<App, string>,
+    scopes: { threads: 'threads_basic threads_content_publish threads_read_replies threads_manage_replies threads_manage_insights threads_delete', x: 'tweet.read tweet.write tweet.moderate.write users.read media offline.access', google: [...GOOGLE_YT, 'https://www.googleapis.com/auth/business.manage'].join(' '), linkedin: 'openid,profile,w_member_social', linkedin_pages: 'r_organization_social,w_organization_social,rw_organization_admin,r_organization_social_feed,w_organization_social_feed' } as Record<App, string>,
+    access: { threads: '', x: '', google: '', linkedin: '', linkedin_pages: '' } as Record<App, string>,
+    refresh: { threads: '', x: '', google: '', linkedin: '', linkedin_pages: '' } as Record<App, string>,
     /** The PKCE challenge from X's login page. */
     challenge: '',
     media: new Map<string, { kind: string; bytes: Uint8Array[]; alt?: string; owner?: string }>(),
     posts: [] as Array<{ network: string; body: any }>,
     thumbnails: [] as string[],
+    /** What was made for Threads, by the id of the container; `id` is that of the post once it is out. */
+    threads: new Map<string, { args: Record<string, string>; status: string[]; id?: string }>(),
+    /** The states that Threads goes through with photos and videos. */
+    threadsStatus: ['IN_PROGRESS', 'FINISHED'],
     xVideo: ['succeeded'] as string[],
     linkedInStatus: ['PROCESSING', 'AVAILABLE'],
     localPost: ['PROCESSING', 'LIVE'],
@@ -110,6 +116,91 @@ export function fakeNetworks() {
       if (code !== 'good' || !back.endsWith('/connect/linkedin/callback')) return json({ error: 'invalid_request', error_description: 'Unable to retrieve access token' }, 400);
       return token(app, false, { expires_in: 5_184_000 });
     }
+    return undefined;
+  };
+
+  const THREADS_ME = '26300000000000001';
+  const threads = (c: Call): Response | undefined => {
+    const says = (code: number, message: string, status = 400) => json({ error: { message, type: 'OAuthException', code, fbtrace_id: 'x' } }, status);
+    // Whole numbers of this size come out rounded in JavaScript, so nobody may rely on the one in here.
+    const answer = (extra: object) => new Response(JSON.stringify({ token_type: 'bearer', ...extra }).replace('"ID"', THREADS_ME), { headers: { 'content-type': 'application/json' } });
+    const long = () => ((state.access.threads = `at-threads-${++n}`), answer({ access_token: state.access.threads, expires_in: 5_184_000 }));
+    const p = c.url.pathname;
+    const q = c.query;
+    if (p === '/oauth/access_token') {
+      const f = c.form;
+      if (c.method !== 'POST' || f['client_id'] !== '4400' || f['client_secret'] !== 'th-secret') return says(101, 'Error validating client secret.');
+      if (f['grant_type'] !== 'authorization_code' || f['code'] !== 'good' || !f['redirect_uri']?.endsWith('/connect/threads/callback')) return json({ error_type: 'OAuthException', code: 400, error_message: 'This authorization code has been used' }, 400);
+      return answer({ access_token: 'at-threads-short', user_id: 'ID' });
+    }
+    if (p === '/access_token') return q['grant_type'] === 'th_exchange_token' && q['client_secret'] === 'th-secret' && q['access_token'] === 'at-threads-short' ? long() : says(190, 'Session key invalid');
+    if (p === '/refresh_access_token') return q['grant_type'] === 'th_refresh_token' && q['access_token'] === state.access.threads ? long() : says(190, 'Error validating access token: The session has been invalidated');
+    if (p === '/v1.0/debug_token') return q['input_token'] === state.access.threads ? json({ data: { type: 'USER', is_valid: true, scopes: state.scopes.threads.split(' ').filter(Boolean) } }) : says(190, 'Invalid OAuth access token.');
+    if (c.headers.get('authorization') !== `Bearer ${state.access.threads}`) return says(190, 'Error validating access token: The session has been invalidated');
+    const path = p.replace('/v1.0/', '');
+    const fields = (allowed: string[]) => Boolean(q['fields']) && q['fields']!.split(',').every((x) => allowed.includes(x));
+    const metric = (name: string, value: object) => ({ name, period: 'day', title: name, id: `${THREADS_ME}/insights/${name}/day`, ...value });
+    if (path === 'me') return fields(['id', 'username', 'name', 'threads_biography', 'is_verified']) ? json({ id: THREADS_ME, username: 'coach', name: 'Coach Threads', threads_biography: 'Tennis', is_verified: true }) : says(100, 'fields');
+    if (c.method === 'GET' && path === `${THREADS_ME}/threads`) {
+      const all = ['id', 'text', 'media_type', 'permalink', 'timestamp', 'has_replies', 'is_quote_post', 'topic_tag', 'link_attachment_url'];
+      if (!fields(all) || !(Number(q['limit']) <= 100) || only(q, ['fields', 'since', 'until', 'limit', 'after']).length > 0) return says(100, 'fields');
+      const post = (id: string, more = {}) => ({ id, text: `post ${id}`, media_type: 'TEXT_POST', permalink: `https://www.threads.com/@coach/post/${id}`, timestamp: '2026-12-20T10:00:00+0000', has_replies: true, is_quote_post: false, ...more });
+      if (q['after'] === 'c3') return json({ data: [] });
+      return q['after']
+        ? json({ data: [post('603', { media_type: 'IMAGE', topic_tag: 'Tennis' })], paging: { cursors: { before: 'b', after: 'c3' } } })
+        : json({ data: [post('601'), { id: '602', media_type: 'REPOST_FACADE', permalink: 'https://www.threads.com/@other/post/1', timestamp: '2026-12-19T10:00:00+0000' }], paging: { cursors: { before: 'a', after: 'c2' } } });
+    }
+    if (path === `${THREADS_ME}/threads_insights`) {
+      const names = q['metric']!.split(',');
+      if (names.includes('followers_count')) return names.length === 1 && !q['since'] && !q['until'] ? json({ data: [metric('followers_count', { total_value: { value: 410 } })] }) : says(100, 'since');
+      if (!(Number(q['since']) >= 1712991600) || !(Number(q['until']) > Number(q['since'])) || Number(q['until']) * 1000 > Date.now()) return says(100, 'since');
+      const day = (at: string, value: number) => ({ value, end_time: `${at}T08:00:00+0000` });
+      return json({
+        data: names.map((m) => (m === 'views' ? metric(m, { values: [day('2026-12-02', 30), day('2026-12-03', 12)] }) : m === 'clicks' ? metric(m, { link_total_values: [{ value: 5, link_url: 'https://a.example' }, { value: 2, link_url: 'https://b.example' }] }) : metric(m, { total_value: { value: 3 } }))),
+      });
+    }
+    const insights = /^(\d+)\/insights$/.exec(path);
+    if (insights) return insights[1] === '999' ? says(100, 'Unsupported get request') : json({ data: q['metric']!.split(',').map((m) => metric(m, { period: 'lifetime', values: [{ value: m === 'views' ? 90 : 2 }] })) });
+    if (path === '601/conversation') {
+      if (!fields(['id', 'text', 'username', 'permalink', 'timestamp', 'media_type', 'replied_to', 'is_reply_owned_by_me', 'hide_status']) || q['reverse'] !== 'true') return says(100, 'fields');
+      const reply = (id: string, to: string, more = {}) => ({ id, text: `reply ${id}`, username: 'fan', permalink: `https://www.threads.com/@fan/post/${id}`, timestamp: '2026-12-21T10:00:00+0000', media_type: 'TEXT_POST', replied_to: { id: to }, is_reply_owned_by_me: false, hide_status: 'NOT_HUSHED', ...more });
+      return json({ data: [reply('613', '611', { username: 'coach', is_reply_owned_by_me: true }), reply('612', '601'), reply('611', '601')] });
+    }
+    if (c.method === 'POST' && path === `${THREADS_ME}/threads`) {
+      const f = c.form;
+      const container = (id: string) => state.threads.get(id);
+      const text = ['media_type', 'text', 'topic_tag', 'reply_control', 'is_made_with_ai', 'alt_text'];
+      const allowed = { TEXT: [...text, 'link_attachment', 'reply_to_id'], IMAGE: [...text, 'image_url', 'is_carousel_item'], VIDEO: [...text, 'video_url', 'is_carousel_item'], CAROUSEL: [...text, 'children'] }[f['media_type'] ?? ''];
+      if (!allowed || only(f, allowed).length > 0) return says(100, `Param ${only(f, allowed ?? [])[0]} is not supported`);
+      if (f['media_type'] === 'TEXT' && !f['text']) return says(100, 'text');
+      if (f['media_type'] === 'IMAGE' && !/^https?:\/\/.+\/m\/med_/.test(f['image_url'] ?? '')) return says(100, 'image_url');
+      if (f['media_type'] === 'VIDEO' && !/^https?:\/\/.+\/m\/med_/.test(f['video_url'] ?? '')) return says(100, 'video_url');
+      if (f['is_carousel_item'] && (f['text'] || f['topic_tag'] || f['reply_control'] || f['is_made_with_ai'])) return says(100, 'item');
+      if (f['media_type'] === 'CAROUSEL') {
+        const children = f['children']!.split(',');
+        if (children.length < 2 || children.length > 20 || !children.every((id) => container(id)?.args['is_carousel_item'] === 'true' && container(id)!.status[0] === 'FINISHED')) return says(100, 'children');
+      }
+      state.threads.set(`c${++n}`, { args: f, status: f['media_type'] === 'IMAGE' || f['media_type'] === 'VIDEO' ? [...state.threadsStatus] : ['FINISHED'] });
+      return json({ id: `c${n}` });
+    }
+    if (c.method === 'POST' && path === `${THREADS_ME}/threads_publish`) {
+      const it = state.threads.get(c.form['creation_id'] ?? '');
+      if (it?.status[0] !== 'FINISHED' && it?.status[0] !== 'PUBLISHED') return says(24, 'The requested resource does not exist');
+      if (!it.id) {
+        it.id = `80${++n}`;
+        it.status = ['PUBLISHED'];
+        state.posts.push({ network: 'threads', body: it.args });
+      }
+      return json({ id: it.id });
+    }
+    if (c.method === 'GET' && state.threads.has(path)) {
+      const it = state.threads.get(path)!;
+      const status = it.status.length > 1 ? it.status.shift()! : it.status[0]!;
+      return fields(['status', 'error_message']) ? json({ id: path, status, ...(status === 'ERROR' ? { error_message: 'INVALID_DURATION' } : {}) }) : says(100, 'fields');
+    }
+    if (c.method === 'GET' && /^80\d+$/.test(path)) return json({ id: path, permalink: `https://www.threads.com/@coach/post/${path}` });
+    if (c.method === 'POST' && path === '611/manage_reply') return ['true', 'false'].includes(c.form['hide']!) ? json({ success: true }) : says(100, 'hide');
+    if (c.method === 'DELETE' && path === '601') return json({ success: true, deleted_id: '601' });
     return undefined;
   };
 
@@ -402,7 +493,8 @@ export function fakeNetworks() {
     const own = (await state.override?.(call)) ?? tokens(call);
     if (own) return own;
     const answer =
-      url.hostname === 'api.x.com' ? x(call)
+      url.hostname === 'graph.threads.com' ? threads(call)
+      : url.hostname === 'api.x.com' ? x(call)
       : url.hostname === 'www.googleapis.com' || url.hostname === 'youtubeanalytics.googleapis.com' ? youtube(call)
       : url.hostname.endsWith('.googleapis.com') ? business(call)
       : url.hostname.endsWith('linkedin.com') ? linkedIn(call)

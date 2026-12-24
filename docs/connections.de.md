@@ -11,6 +11,7 @@ Einige Dienste brauchen keine App. Bei ihnen fügt ein Inhaber auf der Workspace
 | Verbindung | Schlüssel in `.env` | Redirect-Adresse, die in die App gehört |
 |---|---|---|
 | [Instagram und Facebook-Seiten](#instagram-und-facebook-seiten) | `META_APP_ID`, `META_APP_SECRET` | `https://DEIN-HOST/connect/meta/callback` |
+| [Threads](#threads) | `THREADS_APP_ID`, `THREADS_APP_SECRET` | `https://DEIN-HOST/connect/threads/callback` |
 | [X](#x) | `X_CLIENT_ID`, `X_CLIENT_SECRET` | `https://DEIN-HOST/connect/x/callback` |
 | [YouTube](#youtube) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://DEIN-HOST/connect/google/callback` |
 | [Google Unternehmensprofil](#google-unternehmensprofil) | dieselben, dazu `GOOGLE_BUSINESS_PROFILE=true` | dieselbe |
@@ -56,6 +57,28 @@ Gut zu wissen:
 - Insights für Seiten zeigt Facebook erst ab 100 „Gefällt mir“-Angaben.
 - Meta lädt deine Fotos und Videos von deinem Server herunter. `PUBLIC_BASE_URL` (oder `MEDIA_PUBLIC_BASE_URL`) muss deshalb aus dem Internet erreichbar sein.
 - Instagram-Beiträge löschen kann Tern erst, wenn du es einschaltest. Gib dazu der App (und deiner Konfiguration, falls du eine verwendest) die Berechtigung `instagram_manage_contents`, setze `INSTAGRAM_DELETE_POSTS=true` und verbinde Instagram neu.
+
+## Threads
+
+Threads gehört zu Meta, braucht aber eine App mit dem Anwendungsfall (Use Case) **Threads**, und der hat eine eigene ID und ein eigenes Secret. Metas Anleitung: <https://developers.facebook.com/docs/threads/get-started>.
+
+1. Lege unter <https://developers.facebook.com/apps> eine App an und wähle den Use Case **Access the Threads API**.
+2. Tern fragt nach diesen Berechtigungen, füge sie also dem Use Case hinzu: `threads_basic`, `threads_content_publish`, `threads_read_replies`, `threads_manage_replies`, `threads_manage_insights`, `threads_delete`.
+3. Trag in den **Settings** des Use Case diese drei Adressen ein:
+   - **Client OAuth Settings** (Valid OAuth Redirect URIs): `https://DEIN-HOST/connect/threads/callback`
+   - **Deauthorize callback URL**: `https://DEIN-HOST/connect/threads/deauthorize`
+   - **Data Deletion Requests URL**: `https://DEIN-HOST/connect/threads/delete`
+4. Kopiere auf derselben Seite **Threads App ID** und **Threads App secret** nach `THREADS_APP_ID` und `THREADS_APP_SECRET`. Die App hat auch eine gewöhnliche App ID und ein App Secret; die funktionieren hier nicht.
+5. Füge unter **App roles > Roles** jedes Threads-Konto, das du verbinden willst, als **Threads Tester** hinzu. Wem das Konto gehört, nimmt die Einladung danach in Threads an, unter **Website permissions** in den [Kontoeinstellungen](https://www.threads.com/settings/account).
+
+Für deine eigenen Konten reicht das. Um Konten von Personen ohne Rolle in der App zu verbinden, muss Meta sie prüfen.
+
+Gut zu wissen:
+
+- Threads lädt deine Fotos und Videos von deinem Server herunter. `PUBLIC_BASE_URL` (oder `MEDIA_PUBLIC_BASE_URL`) muss deshalb aus dem Internet erreichbar sein.
+- Eine Anmeldung gilt 60 Tage. Tern verlängert sie etwa einmal im Monat von selbst, sie bleibt also bestehen, solange der Server läuft.
+- Eine App kann nur unter Beiträgen des verbundenen Kontos antworten.
+- Entfernt jemand deine App in Threads, erfährt Tern über die zweite Adresse, dass die Anmeldung beendet ist. Verlangt jemand, dass seine Daten gelöscht werden, löscht Tern über die dritte Adresse die Anmeldung, den Namen und die Zahlen des Kontos und die Links zu seinen Beiträgen und sagt ab, was noch nicht veröffentlicht war.
 
 ## X
 

@@ -29,6 +29,7 @@ import { registerFacebookTools } from './facebook.js';
 import { DESTRUCTIVE, LOCAL_WRITE, READ, WRITE, confirmArg, createKit, dateArg, workspaceIdArg, type ToolDeps } from './kit.js';
 import { registerLinkedInPageTools, registerLinkedInProfileTools } from './linkedin.js';
 import { ToolError, connectLink, ok, type Caller } from './util.js';
+import { registerThreadsTools } from './threads.js';
 import { registerXTools } from './x.js';
 import { registerYouTubeTools } from './youtube.js';
 
@@ -72,6 +73,7 @@ const PLAN_STEPS: Record<NetworkId, string> = {
     'ig_publish_image (igAccountId, mediaId or imageUrl, caption, altText), ig_publish_carousel (igAccountId, mediaIds or imageUrls 2-20, caption), ig_publish_reel (igAccountId, mediaId, caption, coverMediaId or thumbOffsetMs, shareToFeed), ig_publish_story (igAccountId, mediaId of one image or a video of 3-60 s, 9:16; one step per frame, up to 10 frames in order)',
   meta_pages:
     'page_create_post (pageId, message, link or mediaIds 1-10 photos, altTexts), page_publish_video (pageId, mediaId, description, title, coverMediaId, format "reel" or "video"), page_publish_story (pageId, mediaId; one step per frame)',
+  threads: 'threads_create_post (threadsAccountId, text, link or mediaIds 1-20 photos and videos, altTexts, topicTag, replyControl, madeWithAi)',
   x: 'x_create_post (xAccountId, text, mediaIds 1-20 photos or 1 video, altTexts, madeWithAi)',
   youtube:
     'youtube_upload_video (channelId, mediaId, title, description, tags, categoryId, privacyStatus, madeForKids (required, ask the user), containsSyntheticMedia, thumbnailMediaId, notifySubscribers)',
@@ -176,7 +178,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'List connections',
       description:
-        'Shows which networks are connected in the workspace, their status and their accounts. Providers that can be posted to: meta_ig (Instagram), meta_pages (Facebook Pages), x, youtube, linkedin_pages, linkedin_profile, gbp (Google Business Profile). Others: ga4 (Google Analytics), gsc (Search Console), gtm (Tag Manager), sheets, meta_ads, google_ads, linkedin_ads, x_ads, chatgpt_ads, wordpress, shopify, github, vercel. notConnected can be connected with tern_connect_link; notAvailable needs the server admin to add app keys first. loginEndsAt: the login ends then and an owner has to reconnect. Cheap: call every run.',
+        'Shows which networks are connected in the workspace, their status and their accounts. Providers that can be posted to: meta_ig (Instagram), meta_pages (Facebook Pages), threads, x, youtube, linkedin_pages, linkedin_profile, gbp (Google Business Profile). Others: ga4 (Google Analytics), gsc (Search Console), gtm (Tag Manager), sheets, meta_ads, google_ads, linkedin_ads, x_ads, chatgpt_ads, wordpress, shopify, github, vercel. notConnected can be connected with tern_connect_link; notAvailable needs the server admin to add app keys first. loginEndsAt: the login ends then and an owner has to reconnect. Cheap: call every run.',
       inputSchema: { workspaceId: workspaceIdArg },
       annotations: READ,
     },
@@ -957,6 +959,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
   // ---------------- The other networks, as far as the server has an app for them ----------------
 
   if (configured.includes('meta_pages')) registerFacebookTools(kit);
+  if (configured.includes('threads')) registerThreadsTools(kit);
   if (configured.includes('x')) registerXTools(kit);
   if (configured.includes('youtube')) registerYouTubeTools(kit);
   if (configured.includes('linkedin_pages')) registerLinkedInPageTools(kit);

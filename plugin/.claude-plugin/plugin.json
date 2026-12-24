@@ -1,7 +1,7 @@
 {
   "name": "tern",
   "version": "0.4.0",
-  "description": "39 marketing skills for Instagram, Facebook, X, YouTube, LinkedIn, Google Business Profile, your website and your ads (reviews, reel diagnosis, reel editing, captions, carousels, LinkedIn posts, posting plans, campaign plans, comment replies, search topics) backed by your self-hosted Tern MCP server. Set TERN_MCP_URL to your server's /mcp URL.",
+  "description": "39 marketing skills for Instagram, Facebook, Threads, X, YouTube, LinkedIn, Google Business Profile, your website and your ads (reviews, reel diagnosis, reel editing, captions, carousels, LinkedIn posts, posting plans, campaign plans, comment replies, search topics) backed by your self-hosted Tern MCP server. Set TERN_MCP_URL to your server's /mcp URL.",
   "author": {
     "name": "Tern (self-hosted)"
   },

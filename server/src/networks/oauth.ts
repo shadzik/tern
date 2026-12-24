@@ -24,10 +24,21 @@ const LINKEDIN = {
   extra: {},
 };
 
+const THREADS = 'https://graph.threads.com';
+
 const LOGINS: Record<
   PlainNetwork,
-  { app: (cfg: Config) => OAuthApp; scopes: string[]; authorizeUrl: string; tokenUrl: string; callback: string; extra: Record<string, string>; pkce?: boolean; basic?: boolean }
+  { app: (cfg: Config) => OAuthApp; scopes: string[]; authorizeUrl: string; tokenUrl: string; callback: string; extra: Record<string, string>; pkce?: boolean; basic?: boolean; comma?: boolean }
 > = {
+  threads: {
+    app: (cfg) => cfg.threads,
+    scopes: ['threads_basic', 'threads_content_publish', 'threads_read_replies', 'threads_manage_replies', 'threads_manage_insights', 'threads_delete'],
+    authorizeUrl: 'https://threads.com/oauth/authorize',
+    tokenUrl: `${THREADS}/oauth/access_token`,
+    callback: 'threads',
+    extra: {},
+    comma: true,
+  },
   x: {
     app: (cfg) => cfg.x,
     scopes: ['tweet.read', 'tweet.write', 'tweet.moderate.write', 'users.read', 'media', 'offline.access'],
@@ -70,7 +81,7 @@ export function startLogin(cfg: Config, network: PlainNetwork, state: string): {
     response_type: 'code',
     client_id: l.app(cfg).clientId,
     redirect_uri: redirectUri(cfg, network),
-    scope: l.scopes.join(' '),
+    scope: l.scopes.join(l.comma ? ',' : ' '),
     state,
     ...l.extra,
   };
@@ -110,16 +121,38 @@ function tokensFrom(network: LoginId, { body }: ApiResponse): Tokens {
   };
 }
 
-export const exchangeCode = (fetchImpl: typeof fetch, cfg: Config, network: PlainNetwork, code: string, verifier: string | null): Promise<Tokens> =>
-  tokenCall(fetchImpl, cfg, network, {
+export async function exchangeCode(fetchImpl: typeof fetch, cfg: Config, network: PlainNetwork, code: string, verifier: string | null): Promise<Tokens> {
+  const first = await tokenCall(fetchImpl, cfg, network, {
     grant_type: 'authorization_code',
     code,
     redirect_uri: redirectUri(cfg, network),
     ...(verifier ? { code_verifier: verifier } : {}),
   });
+  if (network !== 'threads') return first;
+  const long = await threadsToken(fetchImpl, 'access_token', { grant_type: 'th_exchange_token', client_secret: cfg.threads.clientSecret, access_token: first.accessToken });
+  return { ...long, scopes: await threadsScopes(fetchImpl, long.accessToken) };
+}
 
 export const refreshTokens = (fetchImpl: typeof fetch, cfg: Config, network: PlainNetwork, refreshToken: string): Promise<Tokens> =>
-  tokenCall(fetchImpl, cfg, network, { grant_type: 'refresh_token', refresh_token: refreshToken });
+  network === 'threads'
+    ? threadsToken(fetchImpl, 'refresh_access_token', { grant_type: 'th_refresh_token', access_token: refreshToken })
+    : tokenCall(fetchImpl, cfg, network, { grant_type: 'refresh_token', refresh_token: refreshToken });
+
+/** Threads knows no refresh tokens. The first token lasts an hour and is exchanged for one of 60 days, and that one for the next. */
+async function threadsToken(fetchImpl: typeof fetch, path: string, query: Record<string, string>): Promise<Tokens> {
+  const t = tokensFrom('threads', await callApi(fetchImpl, 'threads', { url: `${THREADS}/${path}`, query }));
+  return { ...t, refreshToken: t.accessToken };
+}
+
+/** What the person allowed. Only good for a warning, so not knowing it is no reason to give up. */
+async function threadsScopes(fetchImpl: typeof fetch, token: string): Promise<string[]> {
+  try {
+    const { body } = await callApi(fetchImpl, 'threads', { url: `${THREADS}/v1.0/debug_token`, query: { access_token: token, input_token: token } });
+    return (body.data?.scopes ?? []).filter((s: unknown) => typeof s === 'string');
+  } catch {
+    return [];
+  }
+}
 
 /** Shopify's keys, kept as "id:secret", give a token for a day. The keys take the place of a refresh token. */
 export async function shopifyTokens(fetchImpl: typeof fetch, shop: string, keys: string): Promise<Tokens> {

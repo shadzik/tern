@@ -11,7 +11,7 @@
 
 Tern is a self-hosted replacement for the hosted Otto MCP connector. It connects Claude to:
 
-- **Social networks:** Instagram, Facebook Pages, X, YouTube, LinkedIn and Google Business Profile
+- **Social networks:** Instagram, Facebook Pages, Threads, X, YouTube, LinkedIn and Google Business Profile
 - **Numbers:** Google Analytics, Search Console, Tag Manager and Google Sheets
 - **Ads:** Meta, Google, LinkedIn, X and ChatGPT
 - **Websites and shops:** WordPress, Shopify, GitHub and Vercel
@@ -33,7 +33,7 @@ Workspace owner's browser  ──sign in, connect accounts, approve posts──�
 ## What you need
 
 1. **A server with a public HTTPS address**, for example a small VPS behind Caddy, or a Cloudflare Tunnel. Three things depend on it:
-   - **Publishing.** Instagram and Facebook download every photo and video from a URL you give them, and so does Google Business Profile, so the media must be reachable from the internet.
+   - **Publishing.** Instagram, Facebook and Threads download every photo and video from a URL you give them, and so does Google Business Profile, so the media must be reachable from the internet.
    - **The OAuth issuer.** The MCP SDK refuses an `http://` issuer anywhere except `localhost`.
    - **claude.ai custom connectors**, which need a public HTTPS URL.
 
@@ -43,7 +43,7 @@ Workspace owner's browser  ──sign in, connect accounts, approve posts──�
 
 ## 1. Create the developer apps
 
-Tern uses apps of your own to talk to the networks. For Instagram, create a Meta app; the same app also covers Facebook Pages. The same Meta app can also cover Meta Ads, and one Google app covers everything from Google. X and LinkedIn need apps of their own. Everything is optional, and a network without keys isn't offered anywhere in Tern. ChatGPT Ads, WordPress, Shopify, GitHub and Vercel need no app here: you paste a key in the browser.
+Tern uses apps of your own to talk to the networks. For Instagram, create a Meta app; the same app also covers Facebook Pages. The same Meta app can also cover Meta Ads, and one Google app covers everything from Google. Threads, X and LinkedIn need apps of their own. Everything is optional, and a network without keys isn't offered anywhere in Tern. ChatGPT Ads, WordPress, Shopify, GitHub and Vercel need no app here: you paste a key in the browser.
 
 **[Setting up connections](docs/connections.md)** has the steps for each one, the redirect address to enter and what the network charges or limits.
 
@@ -267,7 +267,7 @@ sudo journalctl -u tern -f         # follow the log
 
 ## Tools
 
-Claude sees only the tools it can use. With only the Meta app set up there are 41; with everything connected, 223. The tools for numbers, ads and websites appear once a workspace has connected the service.
+Claude sees only the tools it can use. With only the Meta app set up there are 41; with everything connected, 232. The tools for numbers, ads and websites appear once a workspace has connected the service.
 
 | Tool | What it does |
 |---|---|
@@ -289,6 +289,10 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 | `meta_page_list_comments`, `meta_page_reply_comment`, `meta_page_set_comment_hidden`, `meta_page_delete_comment` | Read, answer, hide and delete comments |
 | `meta_page_create_post`, `meta_page_publish_video`, `meta_page_publish_story` | Publish text, a link, photos, a reel, a video or stories |
 | `meta_page_update_post`, `meta_page_delete_post` | Change the text of a post, or delete it |
+| **Threads** | |
+| `threads_list_accounts`, `threads_list_posts`, `threads_post_insights`, `threads_account_insights` | Followers, posts, numbers per post and of the account |
+| `threads_list_replies`, `threads_reply_post`, `threads_set_reply_hidden` | Read, answer and hide replies to your posts |
+| `threads_create_post`, `threads_delete_post` | Publish text, a link card, or up to 20 photos and videos; delete a post |
 | **X** | |
 | `x_list_accounts`, `x_list_posts`, `x_list_mentions`, `x_list_replies` | Followers, posts with their numbers, mentions, replies of the last 7 days |
 | `x_reply_post`, `x_set_reply_hidden`, `x_create_post` | Answer mentions, hide replies, publish text, photos or a video |
@@ -353,7 +357,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 486 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 507 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Building on Tern
 
@@ -368,7 +372,7 @@ Tern has two marks. The tick, a diving tern that is also a check mark, stands fo
 - **Not yet run against the live networks.** That needs your developer apps. The code follows the networks' documentation as of December 2026. For a first live check of each network: `tern_list_connections`, then a read, then publish to a test account.
 - **Facebook Login only.** The Instagram account must be linked to a Page. Instagram Login (no Page) is not implemented; it also lacks business discovery and `media_product_type`.
 - **Stories have no stickers.** Neither Instagram nor Facebook lets another program add polls, links, music or mentions to a story. Post such a frame in the app.
-- **Not supported:** DMs, hashtag search, threads and polls on X, and anything on TikTok. For LinkedIn and X Ads, the ads themselves are added in their ads managers.
+- **Not supported:** DMs, hashtag search, chains of posts and polls on X and Threads, and anything on TikTok. For LinkedIn and X Ads, the ads themselves are added in their ads managers.
 - **Reddit and the Ad Library** depend on Reddit approving your app and Meta confirming your identity. The skills handle their absence.
 - **Limits set by the networks:** no numbers per post on LinkedIn and Google Business Profile, nothing to read on personal LinkedIn profiles, and replies on X only to people who mentioned or quoted you.
 - **`follower_count`.** Otto's skills use this account metric, but it no longer appears in Meta's metric table. Tern passes it through and lists it under `errors` if Meta refuses it.

@@ -1,6 +1,7 @@
 import type { AppContext } from '../context.js';
 import { describeStep, type DetailName } from '../networks/ops.js';
 import { getChannel, getNetworkConnection, loginEndsAt } from '../networks/store.js';
+import { shownName } from '../networks/types.js';
 import { accountOf, isIgStep, networkOf, type Plan, type Step } from '../plans/service.js';
 import { listIgAccounts } from '../repo.js';
 import { html, raw, type Raw } from './html.js';
@@ -67,8 +68,7 @@ function accountName(ctx: AppContext, wsId: string, st: Step): string | undefine
   }
   const network = networkOf(st);
   const channel = network === 'meta_ig' ? undefined : getChannel(ctx.db, wsId, network, accountOf(st));
-  if (!channel) return accountOf(st);
-  return network === 'x' && channel.handle ? `@${channel.handle}` : channel.name;
+  return channel ? shownName(channel) : accountOf(st);
 }
 
 export function toAccount(ctx: AppContext, t: Texts, wsId: string, st: Step): string {
@@ -95,6 +95,7 @@ export function loginEndOf(ctx: AppContext, plan: Plan): number | null {
 export function detailValue(t: Texts, name: DetailName, value: string | boolean): Raw | string {
   if (typeof value === 'boolean') return value ? t.post.yes : t.post.no;
   if (name === 'privacy') return t.post.privacy[value as keyof Texts['post']['privacy']] ?? value;
+  if (name === 'replyControl') return t.post.replyControl[value as keyof Texts['post']['replyControl']] ?? value;
   if (name === 'format') return value === 'video' ? t.facebookVideo : t.postType.page_publish_video;
   if (name === 'button') {
     const [type, ...url] = value.split(': ');

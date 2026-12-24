@@ -298,6 +298,7 @@ export const pl: Texts = {
   network: {
     meta_ig: 'Instagram',
     meta_pages: 'Facebook',
+    threads: 'Threads',
     x: 'X',
     youtube: 'YouTube',
     linkedin_pages: 'LinkedIn (strona)',
@@ -325,6 +326,7 @@ export const pl: Texts = {
     page_create_post: 'Post (Facebook)',
     page_publish_video: 'Rolka (Facebook)',
     page_publish_story: 'Relacja (Facebook)',
+    threads_create_post: 'Post (Threads)',
     x_create_post: 'Post (X)',
     youtube_upload_video: 'Film (YouTube)',
     linkedin_create_post: 'Post (LinkedIn)',
@@ -376,6 +378,13 @@ export const pl: Texts = {
     dataTitle: 'O czym Tern zapomina',
     data: 'Tern usuwa to, co zapisał z YouTube: nazwę i liczby kanału oraz linki do filmów opublikowanych z tego obszaru roboczego. Same filmy zostają na YouTube.',
     scheduled: (n) => `Zaplanowane filmy na tym kanale: ${n}. Ukażą się tylko wtedy, gdy kanał będzie do tego czasu znowu połączony.`,
+  },
+
+  deletion: {
+    title: 'Usuwanie Twoich danych z Threads',
+    text: 'Gdy usuniesz Tern w Threads i zażądasz usunięcia swoich danych, Tern robi to od razu: usuwa logowanie, nazwę i statystyki Twojego konta oraz linki do postów opublikowanych przez Tern. Posty, które jeszcze czekały, są anulowane.',
+    stays: 'To, co osoby z obszaru roboczego napisały w Tern, zostaje tam, ale bez Twojego konta. Twoje posty w Threads zostają w Threads.',
+    code: 'Kod potwierdzenia:',
   },
 
   workspaces: {
@@ -552,6 +561,8 @@ export const pl: Texts = {
       altTexts: 'Opisy zdjęć',
       inFeed: 'Widoczne też w aktualnościach',
       madeWithAi: 'Oznaczenie „utworzone z użyciem AI”',
+      topicTag: 'Temat',
+      replyControl: 'Kto może odpowiadać',
       privacy: 'Widoczność',
       madeForKids: 'Treści dla dzieci',
       synthetic: 'Oznaczenie „zmienione lub utworzone z użyciem AI”',
@@ -566,6 +577,7 @@ export const pl: Texts = {
       terms: 'Warunki',
     },
     privacy: { public: 'Publiczny', unlisted: 'Niepubliczny (dostępny z linkiem)', private: 'Prywatny' },
+    replyControl: { everyone: 'Wszyscy', followers_only: 'Obserwujący', accounts_you_follow: 'Profile, które obserwujesz', mentioned_only: 'Tylko osoby wspomniane w poście' },
     button: { BOOK: 'Zarezerwuj', ORDER: 'Zamów online', SHOP: 'Kup', LEARN_MORE: 'Więcej informacji', SIGN_UP: 'Zarejestruj się', CALL: 'Zadzwoń teraz' },
     yes: 'Tak',
     no: 'Nie',
@@ -589,7 +601,7 @@ export const pl: Texts = {
     saveApprove: 'Zapisz i zatwierdź',
     upTo: (n) => `Maksymalna liczba znaków: ${n}`,
     tagsHelp: 'Oddziel je przecinkami.',
-    altText: (n, all) => (all === 1 ? 'Opis zdjęcia' : `Opis zdjęcia ${n}`),
+    altText: (n, all, video) => `Opis ${video ? 'filmu' : 'zdjęcia'}${all === 1 ? '' : ` ${n}`}`,
     buttonUrl: 'Link przycisku',
     eventStart: 'Początek',
     eventEnd: 'Koniec',
@@ -610,6 +622,8 @@ export const pl: Texts = {
       hashtags: (count, max) => `Za dużo hashtagów: ${count}. Instagram pozwala na ${max}.`,
       mentions: (count, max) => `Za dużo oznaczeń z @: ${count}. Instagram pozwala na ${max}.`,
       tags: (count, max) => `Tagi są razem za długie. Liczba znaków: ${count}, YouTube pozwala na ${max}.`,
+      links: (count, max) => `Threads pozwala na ${max} różnych linków w poście, a tu jest ich ${count}.`,
+      topic: 'Temat nie może zawierać kropki ani znaku &.',
     },
   },
 
@@ -660,6 +674,7 @@ export const pl: Texts = {
     nothingFoundHelp: {
       meta_pages:
         'To logowanie nie dało Tern dostępu do żadnej strony na Facebooku. Połącz jeszcze raz, wybierz co najmniej jedną stronę na ekranie uprawnień Facebooka i upewnij się, że możesz tworzyć na niej treści.',
+      threads: 'Threads nie podał, które to konto. Połącz jeszcze raz.',
       x: 'X nie podał, które to konto. Połącz jeszcze raz.',
       youtube: 'To konto Google nie ma kanału w YouTube. Połącz jeszcze raz i wybierz konto, do którego należy kanał.',
       linkedin_pages: 'To konto LinkedIn nie jest administratorem żadnej strony firmowej. Poproś o tę rolę administratora strony, a potem połącz jeszcze raz.',
@@ -764,9 +779,10 @@ export const pl: Texts = {
     otherUncertain: (network, reason) => `Nie wiadomo, czy post się ukazał („${reason}”). Zanim spróbujesz ponownie, sprawdź to (${network}), aby nic nie ukazało się dwa razy.`,
     refused: (network, file, reason) => `${network}: nie udało się przetworzyć ${file} (${reason}).`,
     noReason: 'bez podania przyczyny',
-    file: { photo: 'zdjęcia', video: 'filmu' },
+    file: { photo: 'zdjęcia', video: 'filmu', post: 'posta' },
     advice: {
       reel: 'Rolka musi mieć format 9:16, trwać od 3 do 90 sekund i mieć co najmniej 540x960 pikseli. Wszystko inne można opublikować jako zwykły film.',
+      threads: 'Threads przyjmuje zdjęcia JPEG i PNG o szerokości co najmniej 320 pikseli oraz filmy MP4 lub MOV do 5 minut, od 23 do 60 klatek na sekundę.',
       xVideo: 'X przyjmuje pliki MP4 lub MOV w formacie H.264, najwyżej 60 klatek na sekundę.',
       hidden: 'Film jest w YouTube Studio, ale nikt go nie widzi.',
       unplayable: 'Film jest w YouTube Studio, ale nie da się go odtworzyć.',

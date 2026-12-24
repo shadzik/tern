@@ -1,5 +1,5 @@
 /** Every network Tern can post to. The ids are also the `provider` of a plan. */
-export const NETWORKS = ['meta_ig', 'meta_pages', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp'] as const;
+export const NETWORKS = ['meta_ig', 'meta_pages', 'threads', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp'] as const;
 export type NetworkId = (typeof NETWORKS)[number];
 /** Instagram came first and keeps its own tables and code; all others share the code in this folder. */
 export type OtherNetwork = Exclude<NetworkId, 'meta_ig'>;
@@ -40,6 +40,7 @@ export type OpenService = 'pagespeed' | 'reddit';
 export const LABELS: Record<ProviderId | OpenService, string> = {
   meta_ig: 'Instagram',
   meta_pages: 'Facebook',
+  threads: 'Threads',
   x: 'X',
   youtube: 'YouTube',
   linkedin_pages: 'LinkedIn Pages',
@@ -66,6 +67,7 @@ export const LABELS: Record<ProviderId | OpenService, string> = {
 export const SOURCES: Record<ProviderId, string> = {
   meta_ig: 'instagram',
   meta_pages: 'facebook',
+  threads: 'threads',
   x: 'x',
   youtube: 'youtube',
   linkedin_pages: 'linkedin_pages',
@@ -91,6 +93,7 @@ export const providerOfSource = (source: string): ProviderId | undefined => PROV
 /** The argument that names an account in the tools of each network and service. */
 export const ACCOUNT_ARGS: Record<LoginId, string> = {
   meta_pages: 'pageId',
+  threads: 'threadsAccountId',
   x: 'xAccountId',
   youtube: 'channelId',
   linkedin_pages: 'organizationId',
@@ -169,3 +172,6 @@ export interface Published {
   permalink: string | null;
   note?: string;
 }
+
+/** On X and Threads, people know each other by their handles. */
+export const shownName = (c: Pick<Channel, 'network' | 'handle' | 'name'>): string => ((c.network === 'x' || c.network === 'threads') && c.handle ? `@${c.handle}` : c.name);

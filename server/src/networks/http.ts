@@ -1,3 +1,4 @@
+import { AUTH_CODES, RATE_LIMIT_CODES, TRANSIENT_CODES, isPermissionCode } from '../meta/graph.js';
 import { LABELS, usesKeys, type LoginId, type OpenService } from './types.js';
 
 export type ApiId = LoginId | OpenService;
@@ -72,7 +73,7 @@ export interface ApiResponse {
 
 const QUOTA = /quota|ratelimit|rate_limit|uploadlimit|limitexceeded/i;
 
-/** Finds the code and message in the error formats of X, Google, LinkedIn and Facebook's upload address. */
+/** Finds the code and message in the error formats of X, Google, LinkedIn, Threads and Facebook's upload address. */
 function explain(body: any): { code?: string; reason?: string; message?: string } {
   if (!body || typeof body !== 'object') return {};
   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.replace(/<[^>]+>/g, '').trim() : undefined);
@@ -86,8 +87,9 @@ function explain(body: any): { code?: string; reason?: string; message?: string 
       return { code: text(Object.values(failures[0]?.errorCode ?? {})[0]) ?? text(e.status), message: messages.join(' ') || text(e.message) };
     }
     const reason = e.errors?.[0]?.reason ?? e.details?.find?.((d: any) => d?.reason)?.reason;
-    return { code: text(e.status) ?? (e.code === undefined ? undefined : String(e.code)), reason: text(reason), message: text(e.message) };
+    return { code: text(e.status) ?? (e.code === undefined ? undefined : String(e.code)), reason: text(reason), message: text(e.error_user_msg) ?? text(e.message) };
   }
+  if (typeof body.error_message === 'string') return { code: text(body.error_type), message: text(body.error_message) };
   if (typeof body.errors === 'string') return { message: text(body.errors) };
   const first = Array.isArray(body.errors) ? body.errors[0] : undefined;
   // LinkedIn says what exactly is wrong only in here.
@@ -95,6 +97,15 @@ function explain(body: any): { code?: string; reason?: string; message?: string 
   const message = (inputs.length > 0 ? inputs.join('; ') : undefined) ?? text(first?.message) ?? text(first?.detail) ?? text(body.detail) ?? text(body.message) ?? text(body.title);
   const code = text(body.code) ?? (typeof body.serviceErrorCode === 'number' ? String(body.serviceErrorCode) : (text(body.title) ?? text(first?.code)));
   return { code, message };
+}
+
+/** Threads answers like the rest of Meta: what a problem means is in its number, not in the HTTP status. */
+function metaKind(error: any): ErrorKind | undefined {
+  const code = Number(error?.code);
+  if (AUTH_CODES.has(code)) return 'auth';
+  if (RATE_LIMIT_CODES.has(code)) return 'rate_limit';
+  if (isPermissionCode(code)) return 'permission';
+  return TRANSIENT_CODES.has(code) || error?.is_transient === true ? 'transient' : undefined;
 }
 
 function errorFrom(network: ApiId, res: Response, body: any, uncertainIfTransient: boolean): ApiError {
@@ -106,6 +117,7 @@ function errorFrom(network: ApiId, res: Response, body: any, uncertainIfTransien
   else if (status === 429 || (status === 403 && (QUOTA.test(reason ?? '') || res.headers.get('x-ratelimit-remaining') === '0'))) kind = 'rate_limit';
   else if (status === 403) kind = 'permission';
   else if (status >= 500) kind = 'transient';
+  if (network === 'threads') kind = metaKind(body?.error) ?? kind;
   return new ApiError(network, {
     kind,
     httpStatus: status,
