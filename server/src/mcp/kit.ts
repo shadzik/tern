@@ -7,7 +7,7 @@ import { LABELS, type Channel, type LoginId, type NetworkId } from '../networks/
 import type { PlanExecutor } from '../plans/executor.js';
 import { shownStatus, validateStep, type Plan, type PlanService } from '../plans/service.js';
 import { getRole, getWorkspace, listMemberships } from '../repo.js';
-import { ToolError, ok, run, type Caller } from './util.js';
+import { ToolError, inTime, ok, run, type Caller } from './util.js';
 
 export * from './args.js';
 
@@ -126,12 +126,7 @@ export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
     const plan = plans.createDirect({ workspaceId: wsId, userId: caller.userId, clientId: caller.clientId, steps, summary });
     const runP = executor.run(plan.id);
     if (!runP) throw new ToolError('internal_error', 'Could not start publishing.');
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<'timeout'>((resolve) => {
-      timer = setTimeout(() => resolve('timeout'), ctx.cfg.publishWaitSeconds * 1000);
-    });
-    const done = await Promise.race([runP, timeout]);
-    if (timer) clearTimeout(timer);
+    const done = await inTime(runP, ctx.cfg.publishWaitSeconds);
     if (done === 'timeout') {
       return ok({
         jobId: plan.id,

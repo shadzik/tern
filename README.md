@@ -16,6 +16,7 @@ Tern is a self-hosted replacement for the hosted Otto MCP connector. It connects
 - **Ads:** Meta, Google, LinkedIn, X and ChatGPT
 - **Websites and shops:** WordPress, Shopify, GitHub and Vercel
 - **Research:** web pages, page speed, Meta's Ad Library and Reddit
+- **Pictures:** made with AI by OpenAI, if you want that
 
 You connect only what you use. Tern has two parts:
 
@@ -269,7 +270,7 @@ sudo journalctl -u tern -f         # follow the log
 
 ## Tools
 
-Claude sees only the tools it can use. With only the Meta app set up there are 41; with everything connected, 236. The tools for numbers, ads and websites appear once a workspace has connected the service.
+Claude sees only the tools it can use. With only the Meta app set up there are 45; with everything connected, 241. The tools for numbers, ads and websites appear once a workspace has connected the service.
 
 | Tool | What it does |
 |---|---|
@@ -336,6 +337,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 | **For all social networks** | |
 | `tern_publish_status` | Follow a publish job that was still processing |
 | `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Media library. Direct or multipart upload; PNG and WebP become JPEG. Claude can look at the pictures. Files are kept until an owner deletes them, here or on the website under "Files" |
+| `media_create_image` | Has a picture made by OpenAI from a description, also after pictures from the library, and puts it into the library. Only with an [OpenAI key](docs/connections.md#pictures-made-with-ai) |
 | `channel_submit_plan` | Schedule a post; an owner approves it at `approveUrl` (or the workspace auto-approves). Images given by URL are copied into the media library |
 | `tern_schedule_list`, `tern_schedule_move`, `tern_schedule_cancel` | List, move and cancel. A scheduled post changes only after an owner confirms in the browser |
 
@@ -344,6 +346,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 - **Two layers on public actions.** Every public write (reply, hide, publish, delete) needs `confirm: true` in the tool call. Scheduled posts also wait for a workspace **owner** to approve them in the web app, unless you turn on auto-approve. Without auto-approve, members can draft and schedule, but not approve or publish directly.
 - **Ads can't start by accident.** Tern creates campaigns, ad sets and ads switched off, and only for workspace owners, even with auto-approve. Turning something on, changing a budget and deleting also need `confirm: true`. Switching off is always possible for an owner without it.
 - **Websites get drafts.** New posts, pages and products are drafts. Putting one live, or changing what is live, takes an owner and `confirm: true`. Changes to a repository become pull requests that Tern never merges.
+- **AI pictures are labeled.** Tern remembers which pictures it had made by AI, and shows it to the owner who approves a post with one. On Instagram, Threads, TikTok and X it sets the network's AI label, unless you decide against it. The other networks have no label that Tern can set, so there Claude is told to say it in the text if the picture could pass for a photo.
 - **Deleting takes an owner.** Only owners can delete a published post, and Claude has to show it first.
 - **Owners approve what they see.** If a post is moved or edited while an owner has its page open, their approval is refused and they are asked to look again. Images given by URL are copied when the post is scheduled, so they can't change after the approval.
 - **MCP auth.** OAuth 2.1 with PKCE, dynamic client registration, and tokens bound to this server's `/mcp` resource. A connected app can use only the workspace picked at sign-in, unless the user allows all of theirs. Refresh tokens rotate, and reusing an old one revokes the whole grant. Removing someone from a workspace or changing their password revokes their tokens.
@@ -362,7 +365,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 564 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 603 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Building on Tern
 

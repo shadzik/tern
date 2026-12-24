@@ -32,6 +32,15 @@ export function requireReadyMedia(
   return rec;
 }
 
+/** Whether Tern had this file made by an AI. */
+export const isAiMade = (ctx: AppContext, workspaceId: string, id: string | undefined): boolean => Boolean(id && ctx.media.get(workspaceId, id)?.aiModel);
+
+/** For networks with a label for what an AI made. Tern knows its own pictures, so it sets the label unless somebody decided about it. */
+export function withAiLabel<T extends { madeWithAi?: boolean; mediaId?: string; mediaIds?: string[] }>(ctx: AppContext, workspaceId: string, args: T): T {
+  const labeled = args.madeWithAi === undefined && [args.mediaId, ...(args.mediaIds ?? [])].some((id) => isAiMade(ctx, workspaceId, id));
+  return labeled ? { ...args, madeWithAi: true } : args;
+}
+
 /** Both Instagram and Facebook take stories of 3 to 60 seconds. A file that doesn't tell its length is left to them. */
 export function checkStoryLength(ctx: AppContext, rec: MediaRecord, label: string, role: string): void {
   const seconds = rec.kind === 'video' ? videoFacts(ctx.media.filePath(rec))?.seconds : undefined;

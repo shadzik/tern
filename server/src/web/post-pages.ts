@@ -8,7 +8,7 @@ import { editPages, mayEdit } from './edit.js';
 import { html } from './html.js';
 import { tr } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page } from './page.js';
-import { contentOf, detailValue, isStory, loginEndOf, mediaPreview, postTypes, statusName, statusPill, stepType, tiktokConsent, toAccount, versionField } from './posts.js';
+import { aiNote, contentOf, detailValue, isStory, loginEndOf, mediaPreview, postTypes, statusName, statusPill, stepType, tiktokConsent, toAccount, versionField } from './posts.js';
 import { currentSession, requireCsrf, requireLogin } from './session.js';
 
 /** The pages of a single post. `membership` answers visitors who are not in its workspace. */
@@ -65,13 +65,14 @@ export function postPages(r: Router, ctx: AppContext, plans: PlanService, member
         ${plan.error ? html`<p class="flash error">${problem(plan.error)}</p>` : ''}</div>
       ${isSequence
         ? html`<div class="card sequence"><h2>${postTypes(t, plan)} <span class="muted">${toAccount(ctx, t, plan.workspaceId, plan.steps[0]!)}</span></h2><p>${t.post.storyText}</p>
-          <ol class="frames">${plan.steps.map((st, i) => html`<li><strong>${i + 1}</strong>${mediaPreview(ctx, t, plan.workspaceId, contentOf(st).mediaIds, 'frame')}${outcome(st)}</li>`)}</ol></div>`
+          <ol class="frames">${plan.steps.map((st, i) => html`<li><strong>${i + 1}</strong>${mediaPreview(ctx, t, plan.workspaceId, contentOf(st).mediaIds, 'frame')}${aiNote(ctx, t, plan.workspaceId, contentOf(st).mediaIds)}${contentOf(st).details.map(([name, value]) => html`<p class="small muted">${t.post.detail[name]}: ${detailValue(t, name, value)}</p>`)}${outcome(st)}</li>`)}</ol></div>`
         : plan.steps.map((st, i) => {
             const { text, mediaIds: ids, coverId, details } = contentOf(st);
             const urls = st.op === 'ig_publish_carousel' ? (st.args.imageUrls ?? []) : st.op === 'ig_publish_image' && st.args.imageUrl ? [st.args.imageUrl] : [];
             return html`<div class="card review ${ids.length > 0 ? '' : 'plain'}">
               ${ids.length > 0 ? mediaPreview(ctx, t, plan.workspaceId, ids) : ''}
               <div><h2>${plan.steps.length > 1 ? `${i + 1}/${plan.steps.length} ` : ''}${stepType(t, st)} <span class="muted">${toAccount(ctx, t, plan.workspaceId, st)}</span></h2>
+              ${aiNote(ctx, t, plan.workspaceId, ids)}
               ${urls.length > 0 ? html`<p class="small">${t.post.externalImages}</p><ul>${urls.map((u) => html`<li class="mono">${u}</li>`)}</ul>` : ''}
               ${st.op === 'ig_publish_reel' && st.args.thumbOffsetMs !== undefined ? html`<p class="small muted">${t.post.coverFrame(number(st.args.thumbOffsetMs))}</p>` : ''}
               ${st.op === 'tiktok_send_draft' && open ? html`<p>${t.post.tiktok.draft}</p>` : ''}
@@ -81,7 +82,7 @@ export function postPages(r: Router, ctx: AppContext, plans: PlanService, member
                   ? html`<p>${t.post.tiktok.draftText}</p>`
                 : html`<p class="small muted">${isIgStep(st) ? t.post.caption : t.post.text}</p><div class="caption">${text || html`<span class="muted">${isIgStep(st) ? t.post.noCaption : t.post.noText}</span>`}</div>`}
               ${details.length > 0 ? html`<dl class="times details">${details.map(([name, value]) => html`<dt>${t.post.detail[name]}</dt><dd>${detailValue(t, name, value)}</dd>`)}</dl>` : ''}
-              ${coverId ? html`<p class="small muted">${t.post.cover}</p>${mediaPreview(ctx, t, plan.workspaceId, [coverId], 'cover')}` : ''}
+              ${coverId ? html`<p class="small muted">${t.post.cover}</p>${mediaPreview(ctx, t, plan.workspaceId, [coverId], 'cover')}${aiNote(ctx, t, plan.workspaceId, [coverId])}` : ''}
               ${outcome(st)}
             </div></div>`;
           })}

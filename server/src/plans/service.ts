@@ -8,7 +8,7 @@ import { OPS, OWNER_CHOICES, describeStep, isNetworkOp, needsChoice, opsOf, step
 import { ACCOUNT_ARGS, LABELS, NETWORKS, SOURCES, type NetworkId } from '../networks/types.js';
 import { getIgAccount, getRole, getWorkspace, listIgAccounts, type IgAccount } from '../repo.js';
 import { formatInZone, humanInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
-import { PlanError, checkStoryLength, requireReadyMedia } from './common.js';
+import { PlanError, checkStoryLength, requireReadyMedia, withAiLabel } from './common.js';
 
 export { PlanError } from './common.js';
 
@@ -27,6 +27,8 @@ const caption = z.string().max(20_000).optional();
 const accountId = z.string().regex(/^\d+$/, 'igAccountId must be the numeric Instagram account id').optional();
 const mediaId = z.string().regex(/^med_[A-Za-z0-9_-]+$/, 'not a media library id (they start with med_)');
 
+const madeWithAi = z.boolean().optional();
+
 export const OpArgs = {
   ig_publish_image: z
     .object({
@@ -35,6 +37,7 @@ export const OpArgs = {
       imageUrl: httpsUrl.optional(),
       caption,
       altText: z.string().max(1000).optional(),
+      madeWithAi,
     })
     .strict()
     .refine((a) => (a.mediaId ? 1 : 0) + (a.imageUrl ? 1 : 0) === 1, 'give exactly one of mediaId or imageUrl'),
@@ -44,6 +47,7 @@ export const OpArgs = {
       mediaIds: z.array(mediaId).min(2).max(20).optional(),
       imageUrls: z.array(httpsUrl).min(2).max(20).optional(),
       caption,
+      madeWithAi,
     })
     .strict()
     .refine((a) => (a.mediaIds ? 1 : 0) + (a.imageUrls ? 1 : 0) === 1, 'give exactly one of mediaIds or imageUrls'),
@@ -55,10 +59,11 @@ export const OpArgs = {
       coverMediaId: mediaId.optional(),
       thumbOffsetMs: z.number().int().min(0).optional(),
       shareToFeed: z.boolean().optional(),
+      madeWithAi,
     })
     .strict()
     .refine((a) => !(a.coverMediaId && a.thumbOffsetMs !== undefined), 'give coverMediaId or thumbOffsetMs, not both'),
-  ig_publish_story: z.object({ igAccountId: accountId, mediaId }).strict(),
+  ig_publish_story: z.object({ igAccountId: accountId, mediaId, madeWithAi }).strict(),
 } as const;
 
 export type StepArgs = {
@@ -239,7 +244,7 @@ export function validateStep(
     const rec = requireReadyMedia(ctx, workspaceId, a.mediaId, 'any', `Step ${stepId}`);
     checkIgVideo(rec, `Step ${stepId}`, MEDIA_LIMITS.instagramStoryMaxBytes);
     checkStoryLength(ctx, rec, 'Instagram', `Step ${stepId}`);
-    return { id: stepId, op, args: { ...a, igAccountId: account.igUserId } };
+    return { id: stepId, op, args: { ...withAiLabel(ctx, workspaceId, a), igAccountId: account.igUserId } };
   }
   const problems = captionProblems((args as { caption?: string }).caption);
   if (problems.length > 0) throw new PlanError('invalid_caption', `Step ${stepId}: ${problems.join(' ')}`);
@@ -247,7 +252,7 @@ export function validateStep(
   if (op === 'ig_publish_image') {
     const a = args as StepArgs['ig_publish_image'];
     if (a.mediaId) checkFeedImage(requireReadyMedia(ctx, workspaceId, a.mediaId, 'image', `Step ${stepId}`), `Step ${stepId}`);
-    return { id: stepId, op, args: { ...a, igAccountId: account.igUserId } };
+    return { id: stepId, op, args: { ...withAiLabel(ctx, workspaceId, a), igAccountId: account.igUserId } };
   }
   if (op === 'ig_publish_carousel') {
     const a = args as StepArgs['ig_publish_carousel'];
@@ -264,12 +269,12 @@ export function validateStep(
         }
       });
     }
-    return { id: stepId, op, args: { ...a, igAccountId: account.igUserId } };
+    return { id: stepId, op, args: { ...withAiLabel(ctx, workspaceId, a), igAccountId: account.igUserId } };
   }
   const a = args as StepArgs['ig_publish_reel'];
   checkIgVideo(requireReadyMedia(ctx, workspaceId, a.mediaId, 'video', `Step ${stepId}`), `Step ${stepId}`);
   if (a.coverMediaId) requireReadyMedia(ctx, workspaceId, a.coverMediaId, 'image', `Step ${stepId} cover`);
-  return { id: stepId, op, args: { ...a, igAccountId: account.igUserId } };
+  return { id: stepId, op, args: { ...withAiLabel(ctx, workspaceId, a), igAccountId: account.igUserId } };
 }
 
 const CHOICE_MISSING = 'Choose first who can see this post on TikTok.';

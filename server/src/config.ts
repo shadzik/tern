@@ -90,6 +90,11 @@ const EnvSchema = z.object({
   /** Lets Claude search Reddit. */
   REDDIT_CLIENT_ID: z.string().trim().default(''),
   REDDIT_CLIENT_SECRET: z.string().trim().default(''),
+  /** Has pictures made by OpenAI, which costs money for each one. Not named like the usual key, so that nobody switches this on by accident. */
+  OPENAI_IMAGE_KEY: z.string().trim().default(''),
+  OPENAI_IMAGE_MODEL: z.string().trim().min(1).default('gpt-image-2.6-flare'),
+  /** The better, the more expensive and the slower. */
+  OPENAI_IMAGE_QUALITY: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
   /** Mail server for sending emails: port 465 for TLS from the start, any other for STARTTLS. Without a host, no emails are sent. */
   SMTP_HOST: z.string().trim().default(''),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
@@ -151,6 +156,8 @@ export type Config = {
   linkedinPages: OAuthApp;
   linkedinAds: OAuthApp;
   reddit: OAuthApp;
+  /** Null: Tern makes no pictures. */
+  images: { key: string; model: string; quality: string } | null;
   linkedinVersion: string;
   /** Null: Tern can't send emails. */
   mail: { host: string; port: number; user: string; password: string; from: { name: string; address: string } } | null;
@@ -254,6 +261,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     linkedinPages: oauthApp('LINKEDIN_PAGES', e.LINKEDIN_PAGES_CLIENT_ID, e.LINKEDIN_PAGES_CLIENT_SECRET),
     linkedinAds: oauthApp('LINKEDIN_ADS', e.LINKEDIN_ADS_CLIENT_ID, e.LINKEDIN_ADS_CLIENT_SECRET),
     reddit: oauthApp('REDDIT', e.REDDIT_CLIENT_ID, e.REDDIT_CLIENT_SECRET),
+    images: e.OPENAI_IMAGE_KEY ? { key: e.OPENAI_IMAGE_KEY, model: e.OPENAI_IMAGE_MODEL, quality: e.OPENAI_IMAGE_QUALITY } : null,
     linkedinVersion: e.LINKEDIN_VERSION,
     mail: mailSettings(e),
     trustProxy: parseTrustProxy(e.TRUST_PROXY),

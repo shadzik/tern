@@ -71,6 +71,8 @@ export interface MediaRecord {
   createdBy: string | null;
   createdAt: number;
   completedAt: number | null;
+  /** The AI that made this picture for Tern. Null for files that somebody uploaded, no matter how those were made. */
+  aiModel: string | null;
 }
 
 function toRecord(r: any): MediaRecord {
@@ -95,6 +97,7 @@ function toRecord(r: any): MediaRecord {
     createdBy: r.created_by,
     createdAt: r.created_at,
     completedAt: r.completed_at,
+    aiModel: r.ai_model,
   };
 }
 
@@ -181,10 +184,15 @@ export interface NewFile {
   bytes: number;
 }
 
+/** Room for a picture that is being made. How big it gets is only known once it is there. */
+const IMAGE_BYTES = 2 * 1024 * 1024;
+
 export class MediaStore {
   private readonly root: string;
   /** For files that are still arriving and whose size is not known yet. */
   private readonly incoming: string;
+  /** When this server started. */
+  private readonly since = Date.now();
   /** Completions in progress by media id, so that a repeated call joins the first instead of racing it. */
   private readonly completing = new Map<string, Promise<{ record: MediaRecord; warnings: string[] }>>();
 
@@ -419,6 +427,7 @@ export class MediaStore {
   ): Promise<{ record: MediaRecord; warnings: string[] }> {
     const rec = this.get(workspaceId, mediaId);
     if (!rec) throw new MediaError('not_found', `No media ${mediaId} in this workspace.`);
+    if (rec.aiModel && rec.status === 'uploading') throw new MediaError('creating', 'This picture is still being made, and nobody has to upload it. Look at it with media_get.');
     let running = this.completing.get(mediaId);
     if (!running) {
       running = this.finishUpload(rec, parts).finally(() => this.completing.delete(mediaId));
@@ -587,6 +596,36 @@ export class MediaStore {
     return (await this.complete(workspaceId, mediaId, undefined)).record;
   }
 
+  /** Keeps a place for a picture that an AI is about to make. */
+  reserveImage(o: { workspaceId: string; userId: string; filename: string; model: string }): string {
+    this.check({ workspaceId: o.workspaceId, userId: o.userId, bytes: IMAGE_BYTES });
+    const id = this.reserve({ ...o, mimeType: 'image/jpeg', byteSize: IMAGE_BYTES, purposes: ['publish'], partSize: IMAGE_BYTES, partCount: 1 });
+    this.db.run('UPDATE media SET ai_model = ? WHERE id = ?', o.model, id);
+    return id;
+  }
+
+  /** Puts the picture in its place. What is already good for the networks stays exactly as it came, with the marks of the AI in it. */
+  async saveImage(workspaceId: string, mediaId: string, bytes: Buffer): Promise<void> {
+    this.db.run('UPDATE media SET declared_size = ?, part_size = ? WHERE id = ?', bytes.length, bytes.length, mediaId);
+    const rec = this.get(workspaceId, mediaId);
+    if (!rec) throw new MediaError('not_found', 'The workspace is gone.');
+    await fsp.writeFile(path.join(this.dirFor(mediaId), 'parts', '1'), bytes);
+    await this.finishUpload(rec, undefined);
+  }
+
+  /** There will be no picture. */
+  async giveUpImage(mediaId: string, why: string): Promise<void> {
+    if (this.getAny(mediaId)?.status === 'ready') return;
+    this.db.run("UPDATE media SET status = 'failed', error = ? WHERE id = ?", why, mediaId);
+    await fsp.rm(this.dirFor(mediaId), { recursive: true, force: true });
+  }
+
+  /** Pictures from before this server started: nobody is working on them any more. */
+  async giveUpImages(why: string): Promise<void> {
+    const left = this.db.all<{ id: string }>("SELECT id FROM media WHERE ai_model IS NOT NULL AND status = 'uploading' AND created_at < ?", this.since);
+    await Promise.all(left.map(({ id }) => this.giveUpImage(id, why)));
+  }
+
   /** Deletes a library item. Only for files that no plan refers to. */
   async discard(mediaId: string): Promise<void> {
     this.db.run('DELETE FROM media WHERE id = ?', mediaId);
@@ -687,8 +726,13 @@ export class MediaStore {
   }
 
   /** A small JPEG of a picture, for an AI app that wants to see it. */
-  async preview(rec: MediaRecord): Promise<Buffer> {
-    return sharp(this.filePath(rec)).resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer();
+  preview(rec: MediaRecord): Promise<Buffer> {
+    return this.smaller(rec, 768, 75);
+  }
+
+  /** A JPEG that is at most this many pixels wide and high, without anything that a camera wrote into the file. */
+  smaller(rec: MediaRecord, side: number, quality = 90): Promise<Buffer> {
+    return sharp(this.filePath(rec)).resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true }).jpeg({ quality }).toBuffer();
   }
 
   /** Removes uploads abandoned for more than a day. */
@@ -710,19 +754,21 @@ export class MediaStore {
 }
 
 export function mediaView(store: MediaStore, rec: MediaRecord, withUrl: boolean): Record<string, unknown> {
+  const creating = rec.aiModel !== null && rec.status === 'uploading';
   const v: Record<string, unknown> = {
     mediaId: rec.id,
     filename: rec.filename,
     kind: rec.kind,
     mimeType: rec.mimeType ?? rec.declaredMime,
-    byteSize: rec.byteSize ?? rec.declaredSize,
+    byteSize: creating ? null : (rec.byteSize ?? rec.declaredSize),
     width: rec.width,
     height: rec.height,
     sha256: rec.sha256,
-    status: rec.status,
+    status: creating ? 'creating' : rec.status,
     convertedFrom: rec.convertedFrom,
     purposes: rec.purposes,
     createdAt: new Date(rec.createdAt).toISOString(),
+    ...(rec.aiModel ? { madeWithAi: true } : {}),
   };
   if (rec.error) v['error'] = rec.error;
   if (withUrl && rec.status === 'ready') {

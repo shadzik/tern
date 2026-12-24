@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ConnectionError, type AppContext } from '../context.js';
 import { videoFacts } from '../media/mp4.js';
 import type { MediaRecord } from '../media/store.js';
-import { PlanError, checkStoryLength, requireReadyMedia } from '../plans/common.js';
+import { PlanError, checkStoryLength, requireReadyMedia, withAiLabel } from '../plans/common.js';
 import { parseDateTimeInZone } from '../time.js';
 import { getChannel, listChannels } from './store.js';
 import { ACCOUNT_ARGS, LABELS, type Channel, type LoginId, type OtherNetwork } from './types.js';
@@ -346,6 +346,9 @@ const CHECKS: Checks = {
   gbp_create_local_post: checkLocalPost,
 };
 
+/** Posts that can be labeled as made with AI. The other networks let no program do that. */
+const AI_LABEL = new Set<NetworkOp>(['threads_create_post', 'tiktok_create_post', 'x_create_post']);
+
 /** Checks one step against the workspace and fills in its account. */
 export function validateNetworkStep(ctx: AppContext, workspaceId: string, id: string, op: NetworkOp, rawArgs: unknown): NetworkStep {
   const parsed = OP_ARGS[op].safeParse(rawArgs ?? {});
@@ -355,7 +358,7 @@ export function validateNetworkStep(ctx: AppContext, workspaceId: string, id: st
   }
   const { network } = OPS[op];
   const account = ACCOUNT_ARGS[network];
-  const args = parsed.data as Record<string, unknown>;
+  const args = (AI_LABEL.has(op) ? withAiLabel(ctx, workspaceId, parsed.data as { madeWithAi?: boolean }) : parsed.data) as Record<string, unknown>;
   const channel = resolveChannel(ctx, workspaceId, network, args[account] as string | undefined);
   (CHECKS[op] as (ctx: AppContext, c: Channel, a: unknown, role: string) => void)(ctx, channel, args, `Step ${id}`);
   return { id, op, args: { ...args, [account]: channel.id } } as NetworkStep;

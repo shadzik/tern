@@ -2,6 +2,7 @@ import type { Router } from 'express';
 import type { AppContext } from './context.js';
 import type { AuditEvent } from './db.js';
 import type { Logger } from './log.js';
+import type { ImageTokens } from './media/images.js';
 import type { NewFile } from './media/store.js';
 import type { ProviderId } from './networks/types.js';
 import type { TernOAuthProvider } from './oauth/provider.js';
@@ -26,15 +27,27 @@ export interface Notice {
 }
 
 /**
- * What a network has just charged whoever runs the server for. Only X does. `linkPost` is a post with a link, which costs far
- * more than one without, and `change` is something small, such as hiding a reply.
+ * What X has just charged whoever runs the server for; no other network does that. `linkPost` is a post with a link, which costs
+ * far more than one without, and `change` is something small, such as hiding a reply.
  */
-export interface Charge {
+export interface XCharge {
   network: 'x';
   what: 'post' | 'linkPost' | 'postRead' | 'profileRead' | 'change';
   count: number;
   workspaceId: string;
 }
+
+/** A picture that OpenAI has made. What it costs depends on the model and on the tokens. */
+export interface ImageCharge {
+  network: 'openai';
+  what: 'image';
+  count: 1;
+  workspaceId: string;
+  model: string;
+  tokens: ImageTokens;
+}
+
+export type Charge = XCharge | ImageCharge;
 
 /** A tool that an AI app is about to use. The caller is a member of the workspace; that has been checked. */
 export interface ToolCall {
@@ -45,6 +58,14 @@ export interface ToolCall {
   /** The AI app, as in oauth_clients. */
   clientId: string;
   args: Readonly<Record<string, unknown>>;
+}
+
+/** A picture that somebody is about to have made. */
+export interface NewImage {
+  workspaceId: string;
+  userId: string;
+  /** Pictures of this workspace that are being made right now. `onCharge` has not heard of them yet, so add them to your count. */
+  running: number;
 }
 
 /** A login to a network or service that an owner is about to add to a workspace. */
@@ -122,6 +143,8 @@ export interface Extension {
    * PlanError to refuse it. The website also asks before anything is sent, then with the size of all files together.
    */
   beforeUpload?(file: NewFile, ctx: AppContext): void;
+  /** Runs before a picture is made, which costs money. Throw a PlanError to refuse it. */
+  beforeImage?(image: NewImage, ctx: AppContext): void;
   /**
    * Runs before a login to a network or service is added to a workspace. Throw a PlanError to refuse it. Tern asks before it sends
    * the owner to the network, if it is clear by then that the login is a new one, and again before it saves the login. It doesn't
@@ -145,7 +168,7 @@ export interface Extension {
   mayEmail?(userId: string, ctx: AppContext): boolean;
   /** Runs before each post goes out, scheduled or not. Throw a PlanError to stop it: the post fails with that message. */
   beforePublish?(plan: Plan, ctx: AppContext): void | Promise<void>;
-  /** Hears what the use of a network costs, right after it. An error here is logged and stops nothing. */
+  /** Hears what the use of X and the making of a picture cost, right after it. An error here is logged and stops nothing. */
   onCharge?(charge: Charge, ctx: AppContext): void;
   /** Hears about everything that is written to the activity log, once it is saved. An error here is logged and stops nothing. */
   onEvent?(event: AuditEvent, ctx: AppContext): void | Promise<void>;
@@ -254,6 +277,10 @@ export class Extensions {
 
   beforeUpload(file: NewFile): void {
     for (const e of this.list) e.beforeUpload?.(file, this.ctx());
+  }
+
+  beforeImage(image: NewImage): void {
+    for (const e of this.list) e.beforeImage?.(image, this.ctx());
   }
 
   beforeConnect(login: NewLogin): void {

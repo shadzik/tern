@@ -30,6 +30,7 @@ A few services need no app. For those, an owner pastes a key on the workspace pa
 | [X Ads](#x-ads) | `X_ADS_CLIENT_ID`, `X_ADS_CLIENT_SECRET` | `https://YOUR-HOST/connect/x/callback` |
 | [ChatGPT Ads](#chatgpt-ads), [WordPress](#wordpress), [Shopify](#shopify), [GitHub](#github-and-vercel), [Vercel](#github-and-vercel) | none: paste a key on the workspace page | none |
 | [Page speed and Reddit](#page-speed-and-reddit) | `PAGESPEED_API_KEY`, `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` (all optional) | none; nobody has to connect these |
+| [Pictures made with AI](#pictures-made-with-ai) | `OPENAI_IMAGE_KEY` | none; nobody has to connect this |
 
 `https://YOUR-HOST` is the value of `PUBLIC_BASE_URL`, and the address must match it exactly. After changing `.env`, restart Tern (`sudo systemctl restart tern`). Then open the workspace page and click **Connect** next to the network or service. Only workspace owners can connect accounts.
 
@@ -255,3 +256,18 @@ These need no account. They are there for everyone who uses this Tern.
 
 - **PageSpeed** works without a key until Google's limit for everybody is reached. For a limit of your own, enable the **PageSpeed Insights API** in your Google Cloud project, create an **API key** under **Credentials**, restrict it to that API, and put it in `PAGESPEED_API_KEY`.
 - **Reddit** search appears only with `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET`, from an app of the type "web app" or "script" at <https://www.reddit.com/prefs/apps>. Reddit gives access only to apps it has approved, and has become reluctant to approve new ones. The skills do without it.
+
+## Pictures made with AI
+
+With an OpenAI key, Claude can have pictures made for posts, such as a background, a scene or an illustration. Without one, Tern doesn't offer this.
+
+**OpenAI charges for every picture.** As of December 2026, a picture of about a megapixel costs around $0.02 at the quality `low`, $0.04 at `medium`, $0.05 at `high`, $0.09 at `xhigh` and $0.21 at `max`. Bigger ones, such as those for stories, cost more. Pictures that go along as a reference are charged too.
+
+1. At <https://platform.openai.com>, create a **project** of its own for Tern, add credit, and set a **spending limit** for the project. Everyone in your workspaces can have pictures made, so this is what keeps the bill in check.
+2. In that project, create an **API key** and put it into `OPENAI_IMAGE_KEY`. The name differs from the usual one on purpose, so that a key you have for something else doesn't switch this on.
+3. If OpenAI answers that your organization has to be verified, do that in the settings of the organization.
+4. Optional: `OPENAI_IMAGE_QUALITY` (standard: `medium`) and `OPENAI_IMAGE_MODEL` (standard: `gpt-image-2.6-flare`; `gpt-image-2.6-sunburst` is more precise at changing a picture).
+
+What OpenAI gets: the description, the pictures from the library that somebody picked as a reference, and an identifier for the person that OpenAI can't trace back to them. A picture can take up to two minutes. Tern stores it exactly as it comes, including the marks in it that say it was made with AI. A workspace can have three made at the same time.
+
+**The label.** Instagram no longer recommends realistic AI pictures to new people if they carry no label, according to press reports from December 2026. Tern therefore labels posts with its own AI pictures on Instagram, Threads, TikTok and X by itself. An owner can take the label off on the page for editing the post, for example for a plain drawing. For other material made with AI, say so to Claude, or set it on that page.

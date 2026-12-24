@@ -7,6 +7,7 @@ import { Extensions, type Extension } from './extension.js';
 import { createLogger, withErrors, type Logger } from './log.js';
 import { createMailer, type Mailer } from './mail.js';
 import { downloadPublicFile, publicFetch } from './media/download.js';
+import { ImageMaker } from './media/images.js';
 import { MediaStore } from './media/store.js';
 import { GraphClient, MetaApiError } from './meta/graph.js';
 import { ProductTypeCache } from './meta/instagram.js';
@@ -29,6 +30,8 @@ export interface AppContext {
   graph: GraphClient;
   metaOAuth: MetaOAuth;
   media: MediaStore;
+  /** Makes pictures. Undefined without a key for it. */
+  images: ImageMaker | undefined;
   productTypes: ProductTypeCache;
   /** Sends emails. Undefined if no mail server is set up. */
   mail: Mailer | undefined;
@@ -76,6 +79,7 @@ export function createContext(
     mail: opts.mail ?? createMailer(cfg),
     extensions,
   } as AppContext;
+  ctx.images = cfg.images ? new ImageMaker(ctx, cfg.images) : undefined;
   ctx.notices = new Notices(ctx);
   ctx.reports = new Reports(ctx);
   ctx.backups = new Backups(ctx);

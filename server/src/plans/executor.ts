@@ -2,6 +2,7 @@ import { ConnectionError, noteMetaError, tokenForAccount, type AppContext } from
 import type { Db } from '../db.js';
 import { MediaError } from '../media/store.js';
 import { MetaApiError } from '../meta/graph.js';
+import { INTERRUPTED } from '../media/images.js';
 import {
   PublishError,
   createCarouselContainer,
@@ -162,10 +163,10 @@ export class PlanExecutor {
       const findAgain: FindAgain = step.op === 'ig_publish_story' ? { storyBesides: before.flatMap((r) => r.mediaId ?? []) } : { caption };
       if (step.op === 'ig_publish_story') {
         const { rec, url } = mediaUrl(step.args.mediaId);
-        containerId = await createStoryContainer(graph, token, ig, { url, kind: rec.kind });
+        containerId = await createStoryContainer(graph, token, ig, { url, kind: rec.kind, madeWithAi: step.args.madeWithAi });
       } else if (step.op === 'ig_publish_image') {
         const imageUrl = step.args.mediaId ? mediaUrl(step.args.mediaId).url : step.args.imageUrl!;
-        containerId = await createImageContainer(graph, token, ig, { imageUrl, caption, altText: step.args.altText });
+        containerId = await createImageContainer(graph, token, ig, { imageUrl, caption, altText: step.args.altText, madeWithAi: step.args.madeWithAi });
       } else if (step.op === 'ig_publish_carousel') {
         const children: string[] = [];
         if (step.args.mediaIds) {
@@ -183,7 +184,7 @@ export class PlanExecutor {
           }
         }
         for (const child of children) await waitForContainer(graph, token, child, wait);
-        containerId = await createCarouselContainer(graph, token, ig, { children, caption });
+        containerId = await createCarouselContainer(graph, token, ig, { children, caption, madeWithAi: step.args.madeWithAi });
       } else {
         const video = mediaUrl(step.args.mediaId);
         const coverUrl = step.args.coverMediaId ? mediaUrl(step.args.coverMediaId).url : undefined;
@@ -193,6 +194,7 @@ export class PlanExecutor {
           coverUrl,
           thumbOffsetMs: step.args.thumbOffsetMs,
           shareToFeed: step.args.shareToFeed ?? true,
+          madeWithAi: step.args.madeWithAi,
         });
       }
 
@@ -265,21 +267,23 @@ export class Scheduler {
     this.stopping = false;
     const n = this.recoverInterrupted();
     if (n > 0) this.ctx.log.warn('marked interrupted plans as failed', { count: n });
+    this.ctx.media.giveUpImages(INTERRUPTED).catch((err) => this.ctx.log.error('files of unfinished pictures not removed', { err: String(err) }));
     this.timer = setInterval(() => void this.tick(), this.ctx.cfg.schedulerIntervalMs);
     this.timer.unref();
     void this.tick();
   }
 
-  /** Starts nothing new and waits for the posts already being published. */
+  /** Starts nothing new and waits for the posts already being published. Pictures that are being made are given up. */
   async stop(): Promise<void> {
     this.stopping = true;
+    const images = this.ctx.images?.stop();
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     await this.executor.waitAll();
     // Its networks can take long to answer, and a tick may be waiting for them.
     const reports = this.ctx.reports.stop();
     await Promise.allSettled([...this.ticks]);
-    await Promise.all([reports, this.ctx.notices.stop(), this.ctx.backups.stop()]);
+    await Promise.all([images, reports, this.ctx.notices.stop(), this.ctx.backups.stop()]);
   }
 
   /** Publishes what is due. Resolves when everything it started is finished; ticks may overlap. */

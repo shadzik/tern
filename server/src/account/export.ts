@@ -59,8 +59,8 @@ export function prepareExport(ctx: AppContext, userId: string): { fileName: stri
       const size = fs.statSync(source, { throwIfNoEntry: false })?.size;
       const name = size === undefined ? null : unique(`${folder}/${ctx.media.fileName(rec)}`);
       if (name && size !== undefined) files.push({ name, size, read: () => fs.createReadStream(source) });
-      const { id, kind, mimeType, width, height, createdAt } = rec;
-      return { id, file: name, kind, type: mimeType, width, height, uploadedAt: iso(createdAt), uploadedBy: emailOf(row['created_by']) };
+      const { id, kind, mimeType, width, height, createdAt, aiModel } = rec;
+      return { id, file: name, kind, type: mimeType, width, height, uploadedAt: iso(createdAt), uploadedBy: emailOf(row['created_by']), madeWithAi: aiModel !== null };
     });
 
     const posts = db.all(`SELECT * FROM plans WHERE workspace_id = ?${own} ORDER BY publish_at, id`, ...params).map((p) => ({

@@ -16,6 +16,7 @@ Tern ist ein selbst gehosteter Ersatz für den gehosteten MCP-Connector von Otto
 - **Werbung:** Meta, Google, LinkedIn, X und ChatGPT
 - **Websites und Shops:** WordPress, Shopify, GitHub und Vercel
 - **Recherche:** Webseiten, Ladezeiten, Metas Werbebibliothek und Reddit
+- **Bilder:** mit KI erstellt von OpenAI, wenn du das möchtest
 
 Du verbindest nur, was du nutzt. Tern besteht aus zwei Teilen:
 
@@ -271,7 +272,7 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 
 ## Tools
 
-Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichtet, sind es 41; ist alles verbunden, 236. Die Tools für Zahlen, Werbung und Websites erscheinen, sobald ein Workspace den Dienst verbunden hat.
+Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichtet, sind es 45; ist alles verbunden, 241. Die Tools für Zahlen, Werbung und Websites erscheinen, sobald ein Workspace den Dienst verbunden hat.
 
 | Tool | Was es tut |
 |---|---|
@@ -338,6 +339,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 | **Für alle sozialen Netzwerke** | |
 | `tern_publish_status` | Status eines Veröffentlichungsauftrags abfragen, der noch in Verarbeitung war |
 | `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Medienbibliothek. Direkter oder mehrteiliger Upload (multipart); PNG und WebP werden zu JPEG. Claude kann sich die Bilder ansehen. Dateien bleiben, bis ein Inhaber sie löscht, hier oder auf der Website unter „Dateien“ |
+| `media_create_image` | Lässt OpenAI ein Bild nach einer Beschreibung erstellen, auch nach Bildern aus der Bibliothek, und legt es in die Bibliothek. Nur mit einem [Schlüssel von OpenAI](docs/connections.de.md#bilder-mit-ki) |
 | `channel_submit_plan` | Einen Beitrag planen; ein Inhaber gibt ihn unter `approveUrl` frei (oder der Workspace gibt automatisch frei). Per URL angegebene Bilder werden in die Medienbibliothek kopiert |
 | `tern_schedule_list`, `tern_schedule_move`, `tern_schedule_cancel` | Auflisten, verschieben und stornieren. Ein geplanter Beitrag ändert sich erst, wenn ein Inhaber im Browser bestätigt |
 
@@ -346,6 +348,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 - **Zwei Sicherungen bei öffentlichen Aktionen.** Jeder öffentliche Schreibvorgang (antworten, verbergen, veröffentlichen, löschen) braucht `confirm: true` im Tool-Aufruf. Geplante Beiträge warten zusätzlich darauf, dass ein **Inhaber** des Workspace (Rolle `owner`) sie in der Web-App freigibt, außer du schaltest die automatische Freigabe ein. Ohne automatische Freigabe können Mitglieder (Rolle `member`) Entwürfe erstellen und planen, aber nicht freigeben oder direkt veröffentlichen.
 - **Anzeigen starten nie aus Versehen.** Tern legt Kampagnen, Anzeigengruppen und Anzeigen ausgeschaltet an, und nur für Inhaber des Workspace, auch bei automatischer Freigabe. Einschalten, Budgets ändern und Löschen braucht zusätzlich `confirm: true`. Ausschalten können Inhaber jederzeit ohne.
 - **Websites bekommen Entwürfe.** Neue Beiträge, Seiten und Produkte sind Entwürfe. Um einen zu veröffentlichen oder etwas Veröffentlichtes zu ändern, braucht es einen Inhaber und `confirm: true`. Änderungen an einem Repository werden zu Pull Requests, die Tern nie zusammenführt.
+- **KI-Bilder sind gekennzeichnet.** Tern merkt sich, welche Bilder es mit KI erstellen ließ, und zeigt das dem Inhaber, der einen Beitrag damit freigibt. Auf Instagram, Threads, TikTok und X setzt es die KI-Kennzeichnung des Netzwerks, außer du entscheidest dich dagegen. Die übrigen Netzwerke haben keine Kennzeichnung, die Tern setzen kann. Claude soll es dort in den Text schreiben, wenn das Bild als Foto durchgehen könnte.
 - **Löschen können nur Inhaber.** Einen veröffentlichten Beitrag können nur Inhaber löschen, und Claude muss ihn vorher zeigen.
 - **Inhaber geben frei, was sie sehen.** Wird ein Beitrag verschoben oder bearbeitet, während ein Inhaber seine Seite geöffnet hat, lehnt Tern die Freigabe ab und bittet darum, ihn noch einmal anzusehen. Per URL angegebene Bilder werden beim Planen kopiert und können sich nach der Freigabe nicht mehr ändern.
 - **MCP-Authentifizierung.** OAuth 2.1 mit PKCE, Dynamic Client Registration und Tokens, die an die Ressource `/mcp` dieses Servers gebunden sind. Eine verbundene App kann nur den bei der Anmeldung gewählten Workspace nutzen, außer man erlaubt ihr alle eigenen. Refresh-Tokens rotieren; wird ein altes erneut verwendet, wird die gesamte Berechtigung widerrufen. Entfernt man jemanden aus einem Workspace oder ändert dessen Passwort, werden die zugehörigen Tokens widerrufen.
@@ -364,7 +367,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 564 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 603 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Auf Tern aufbauen
 

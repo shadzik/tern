@@ -70,6 +70,8 @@ export type EditProblem = { why: 'missing' | 'badUrl' | 'badTime' | 'empty' | 'a
 const PRIVACY = ['public', 'unlisted', 'private'] as const;
 const BUTTONS = ['BOOK', 'ORDER', 'SHOP', 'LEARN_MORE', 'SIGN_UP', 'CALL'] as const;
 
+const AI: EditField = { path: 'madeWithAi', label: 'madeWithAi', kind: 'yesNo', standard: 'false' };
+
 /** The fields of a step, in the order in which the form shows them. `creator` is what TikTok allows its account right now, if it said so. */
 export function editFields(ctx: AppContext, workspaceId: string, step: Step, creator?: Creator): EditField[] {
   const kindOf = (id: string) => ctx.media.get(workspaceId, id)?.kind;
@@ -80,16 +82,20 @@ export function editFields(ctx: AppContext, workspaceId: string, step: Step, cre
       return [
         { path: 'caption', label: 'caption', kind: 'long', max: 2200 },
         { path: 'altText', label: 'altText', kind: 'short', max: 1000, picture: 1 },
+        AI,
       ];
     case 'ig_publish_carousel':
-      return [{ path: 'caption', label: 'caption', kind: 'long', max: 2200 }];
+      return [{ path: 'caption', label: 'caption', kind: 'long', max: 2200 }, AI];
     case 'ig_publish_reel':
       return [
         { path: 'caption', label: 'caption', kind: 'long', max: 2200 },
         { path: 'shareToFeed', label: 'inFeed', kind: 'yesNo', standard: 'true' },
+        AI,
       ];
-    // The picture or video is all there is.
     case 'ig_publish_story':
+      // A sequence can have ten of them, so it only stands there if somebody or Tern has decided about it.
+      return step.args.madeWithAi === undefined ? [] : [AI];
+    // The picture or video is all there is.
     case 'page_publish_story':
       return [];
     case 'page_create_post':
@@ -111,7 +117,7 @@ export function editFields(ctx: AppContext, workspaceId: string, step: Step, cre
           : [{ path: 'link', label: 'link', kind: 'url', max: 2000 } as const]),
         { path: 'topicTag', label: 'topicTag', kind: 'line', max: 50 },
         { path: 'replyControl', label: 'replyControl', kind: 'choice', choices: THREADS_REPLIES, standard: 'everyone' },
-        { path: 'madeWithAi', label: 'madeWithAi', kind: 'yesNo', standard: 'false' },
+        AI,
       ];
     }
     case 'tiktok_create_post': {
@@ -126,7 +132,7 @@ export function editFields(ctx: AppContext, workspaceId: string, step: Step, cre
         box('allowComments', creator?.comments),
         ...(video ? [box('allowDuet', creator?.duet), box('allowStitch', creator?.stitch)] : [{ path: 'addMusic', label: 'addMusic', kind: 'check', standard: 'false' } as const]),
         { path: 'advertises', label: 'advertises', kind: 'choice', choices: TIKTOK_ADVERTISES, standard: 'no' },
-        { path: 'madeWithAi', label: 'madeWithAi', kind: 'yesNo', standard: 'false' },
+        AI,
       ];
     }
     case 'tiktok_send_draft':
@@ -141,7 +147,7 @@ export function editFields(ctx: AppContext, workspaceId: string, step: Step, cre
       return [
         { path: 'text', label: 'text', kind: 'long', max: hasLongPosts(channel?.data['subscription']) ? X_LONG_POST : X_POST },
         ...alts(step.args.mediaIds, 1000),
-        { path: 'madeWithAi', label: 'madeWithAi', kind: 'yesNo', standard: 'false' },
+        AI,
       ];
     }
     case 'youtube_upload_video':

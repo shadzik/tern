@@ -23,6 +23,7 @@ interface File {
   kind: 'image' | 'video';
   bytes: number;
   created_at: number;
+  made_with_ai: number;
   in_use: number;
 }
 
@@ -31,7 +32,7 @@ export function filePages(r: Router, ctx: AppContext, membership: (req: Request,
   const { db } = ctx;
 
   const files = (wsId: string, more: string, ...params: Array<string | number>): File[] =>
-    db.all<File & Record<string, any>>(`SELECT m.id, m.filename, m.kind, m.byte_size AS bytes, m.created_at, ${MEDIA_IN_USE} AS in_use FROM media m WHERE m.workspace_id = ? AND m.status = 'ready' ${more}`, wsId, ...params);
+    db.all<File & Record<string, any>>(`SELECT m.id, m.filename, m.kind, m.byte_size AS bytes, m.created_at, m.ai_model IS NOT NULL AS made_with_ai, ${MEDIA_IN_USE} AS in_use FROM media m WHERE m.workspace_id = ? AND m.status = 'ready' ${more}`, wsId, ...params);
 
   /** The files that somebody ticked: one is sent as text, several as a list. */
   const picked = (wsId: string, value: unknown): File[] => {
@@ -77,7 +78,7 @@ export function filePages(r: Router, ctx: AppContext, membership: (req: Request,
     const sort = (label: string, sorted: boolean) => (sorted === bySize ? html`<strong aria-current="true">${label}</strong>` : html`<a href="${address(sorted)}">${label}</a>`);
     const row = (f: File) => html`<li style="grid-template-columns:${isOwner ? 'auto ' : ''}52px minmax(0,1fr)">${
       isOwner ? html`<input type="checkbox" name="file" value="${f.id}" aria-label="${t.select(f.filename)}" style="width:20px;height:20px;margin:0;accent-color:var(--sea)"${f.in_use ? raw(' disabled') : ''}>` : ''
-    }${show(wsId, f, html`<span class="small muted">${size(f.bytes)}, ${t.added(day(f.created_at))}</span>${f.in_use ? html`<span class="small">${t.inUse}</span>` : ''}`)}</li>`;
+    }${show(wsId, f, html`<span class="small muted">${size(f.bytes)}, ${t.added(day(f.created_at))}${f.made_with_ai ? `, ${t.madeWithAi}` : ''}</span>${f.in_use ? html`<span class="small">${t.inUse}</span>` : ''}`)}</li>`;
     page(
       res,
       t.title,

@@ -27,6 +27,19 @@ export interface Caller {
   clientId: string;
 }
 
+/** What a promise says, or 'timeout' if that takes longer. */
+export async function inTime<T>(work: Promise<T>, seconds: number): Promise<T | 'timeout'> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), seconds * 1000);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function ok(data: Record<string, unknown>): CallToolResult {
   return { content: [{ type: 'text', text: JSON.stringify({ ok: true, ...data }) }] };
 }

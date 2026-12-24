@@ -328,6 +328,10 @@ const MIGRATIONS: string[] = [
   ALTER TABLE workspaces ADD COLUMN reported_week TEXT;
   ALTER TABLE users ADD COLUMN mail_report INTEGER NOT NULL DEFAULT 1;
   `,
+  // 11: pictures that an AI made for Tern.
+  `
+  ALTER TABLE media ADD COLUMN ai_model TEXT;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

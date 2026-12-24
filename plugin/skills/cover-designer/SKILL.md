@@ -80,7 +80,7 @@ Upload: Instagram app at posting (or coverMediaId via Tern if available) | YouTu
 ```
 
 ## Never
-- Generate or AI-edit an image, or promise a generated photo. Frames and photos come from the user.
+- Generate or AI-edit an image, unless the user asks for that and `media_create_image` is in the tool list (rule 6), or promise a generated photo without it. Frames and photos come from the user.
 - Use a frame with burned-in captions or titles, or paint over them.
 - Publish or schedule the reel; that's a separate approved step.
 - Put a claim on the cover that `brand/facts.md` doesn't allow.

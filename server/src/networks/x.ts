@@ -1,6 +1,6 @@
 import fsp from 'node:fs/promises';
 import type { AppContext } from '../context.js';
-import type { Charge } from '../extension.js';
+import type { XCharge } from '../extension.js';
 import type { MediaRecord } from '../media/store.js';
 import { num, str, toUnixSeconds } from '../meta/instagram.js';
 import { ApiError, callApi } from './http.js';
@@ -24,7 +24,7 @@ const toAccount = (u: any) => ({
 });
 
 /** X charges whoever runs the server, so extensions can count what each workspace uses. */
-const charge = (ctx: AppContext, account: Channel, what: Charge['what'], count = 1): void => ctx.extensions.charge({ network: 'x', what, count, workspaceId: account.workspaceId });
+const charge = (ctx: AppContext, account: Channel, what: XCharge['what'], count = 1): void => ctx.extensions.charge({ network: 'x', what, count, workspaceId: account.workspaceId });
 
 /** A post, by the answer to it. X writes links as t.co addresses, and gives one to the pictures or the video as well. */
 function chargePost(ctx: AppContext, account: Channel, sent: string | undefined, answer: string | null, withMedia = false): void {

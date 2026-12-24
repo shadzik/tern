@@ -2,6 +2,7 @@ import type { AppContext } from '../context.js';
 import { describeStep, type DetailName } from '../networks/ops.js';
 import { getChannel, getNetworkConnection, loginEndsAt } from '../networks/store.js';
 import { shownName } from '../networks/types.js';
+import { isAiMade } from '../plans/common.js';
 import { accountOf, isIgStep, networkOf, type Plan, type Step } from '../plans/service.js';
 import { listIgAccounts } from '../repo.js';
 import { html, raw, type Raw } from './html.js';
@@ -29,6 +30,7 @@ export function contentOf(st: Step): { text: string | undefined; mediaIds: strin
   const details: Array<[DetailName, string | boolean]> = [];
   if (st.op === 'ig_publish_image' && st.args.altText) details.push(['altTexts', st.args.altText]);
   if (st.op === 'ig_publish_reel' && st.args.shareToFeed === false) details.push(['inFeed', false]);
+  if (st.args.madeWithAi !== undefined) details.push(['madeWithAi', st.args.madeWithAi]);
   return { text: st.op === 'ig_publish_story' ? undefined : st.args.caption, mediaIds, coverId: st.op === 'ig_publish_reel' ? st.args.coverMediaId : undefined, details };
 }
 
@@ -83,6 +85,12 @@ export const mediaPreview = (ctx: AppContext, t: Texts, wsId: string, ids: strin
     const url = ctx.media.signedUrl(rec, 3600);
     return rec.kind === 'video' ? html`<video src="${url}" controls playsinline preload="metadata"></video>` : html`<img src="${url}" alt="">`;
   })}</div>`;
+
+/** Says which pictures of a post Tern had made by an AI, for whoever approves it. */
+export function aiNote(ctx: AppContext, t: Texts, wsId: string, ids: string[]): Raw | '' {
+  const made = ids.flatMap((id, i) => (isAiMade(ctx, wsId, id) ? [i + 1] : []));
+  return made.length > 0 ? html`<p class="small muted">${ids.length > 1 ? t.post.aiPictures(made.map((n) => t.post.aiPlace(String(n))).join(', ')) : t.post.aiPicture}</p>` : '';
+}
 
 const MUSIC_RULES = 'https://www.tiktok.com/legal/page/global/music-usage-confirmation/en';
 const BRAND_RULES = 'https://www.tiktok.com/legal/page/global/bc-policy/en';

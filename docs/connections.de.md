@@ -30,6 +30,7 @@ Einige Dienste brauchen keine App. Bei ihnen fügt ein Inhaber auf der Workspace
 | [X Ads](#x-ads) | `X_ADS_CLIENT_ID`, `X_ADS_CLIENT_SECRET` | `https://DEIN-HOST/connect/x/callback` |
 | [ChatGPT Ads](#chatgpt-ads), [WordPress](#wordpress), [Shopify](#shopify), [GitHub](#github-und-vercel), [Vercel](#github-und-vercel) | keine: Schlüssel auf der Workspace-Seite einfügen | keine |
 | [Ladezeiten und Reddit](#ladezeiten-und-reddit) | `PAGESPEED_API_KEY`, `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` (alle optional) | keine; diese muss niemand verbinden |
+| [Bilder mit KI](#bilder-mit-ki) | `OPENAI_IMAGE_KEY` | keine; das muss niemand verbinden |
 
 `https://DEIN-HOST` ist der Wert von `PUBLIC_BASE_URL`, und die Adresse muss genau dazu passen. Starte Tern nach einer Änderung an `.env` neu (`sudo systemctl restart tern`). Öffne dann die Workspace-Seite und klicke neben dem Netzwerk oder Dienst auf **Verbinden**. Konten verbinden können nur Inhaber des Workspace.
 
@@ -255,3 +256,18 @@ Dafür braucht es kein Konto. Beides steht allen zur Verfügung, die dieses Tern
 
 - **PageSpeed** funktioniert ohne Schlüssel, bis Googles gemeinsames Limit erreicht ist. Für ein eigenes Limit aktivierst du in deinem Google-Cloud-Projekt die **PageSpeed Insights API**, erstellst unter **Credentials** einen **API key**, beschränkst ihn auf diese API und trägst ihn in `PAGESPEED_API_KEY` ein.
 - Die Suche in **Reddit** gibt es nur mit `REDDIT_CLIENT_ID` und `REDDIT_CLIENT_SECRET`, aus einer App vom Typ „web app“ oder „script“ unter <https://www.reddit.com/prefs/apps>. Reddit gibt nur Apps Zugang, die es freigegeben hat, und ist bei neuen zurückhaltend geworden. Die Skills kommen ohne aus.
+
+## Bilder mit KI
+
+Mit einem Schlüssel von OpenAI kann Claude Bilder für Beiträge erstellen lassen, etwa einen Hintergrund, eine Szene oder eine Illustration. Ohne Schlüssel bietet Tern das nicht an.
+
+**OpenAI berechnet jedes Bild.** Stand Dezember 2026 kostet ein Bild mit etwa einem Megapixel in der Qualität `low` rund 0,02 $, in `medium` 0,04 $, in `high` 0,05 $, in `xhigh` 0,09 $ und in `max` 0,21 $. Größere Bilder, zum Beispiel für Storys, kosten mehr. Auch Bilder, die als Vorlage mitgehen, werden berechnet.
+
+1. Lege unter <https://platform.openai.com> ein eigenes **Projekt** für Tern an, lade Guthaben auf und setze ein **Ausgabenlimit** für das Projekt. Alle in deinen Workspaces können Bilder erstellen lassen, also ist es dieses Limit, das die Rechnung im Rahmen hält.
+2. Erstelle in diesem Projekt einen **API key** und trage ihn in `OPENAI_IMAGE_KEY` ein. Der Name weicht mit Absicht vom üblichen ab, damit ein Schlüssel, den du für etwas anderes hast, das hier nicht einschaltet.
+3. Antwortet OpenAI, dass deine Organisation verifiziert sein muss, hol das in den Einstellungen der Organisation nach.
+4. Optional: `OPENAI_IMAGE_QUALITY` (Standard: `medium`) und `OPENAI_IMAGE_MODEL` (Standard: `gpt-image-2.6-flare`; `gpt-image-2.6-sunburst` ändert vorhandene Bilder genauer).
+
+Was OpenAI bekommt: die Beschreibung, die Bilder aus der Bibliothek, die jemand als Vorlage ausgewählt hat, und eine Kennung für die Person, die OpenAI nicht zurückverfolgen kann. Ein Bild kann bis zu zwei Minuten brauchen. Tern speichert es genau so, wie es kommt, samt den Markierungen darin, die es als KI-Bild ausweisen. Ein Workspace kann drei Bilder gleichzeitig erstellen lassen.
+
+**Die Kennzeichnung.** Realistische KI-Bilder ohne Kennzeichnung empfiehlt Instagram laut Presseberichten vom Dezember 2026 neuen Leuten nicht mehr. Deshalb kennzeichnet Tern Beiträge mit seinen eigenen KI-Bildern auf Instagram, Threads, TikTok und X von selbst. Ein Inhaber kann die Kennzeichnung auf der Seite zum Bearbeiten des Beitrags entfernen, etwa bei einer einfachen Zeichnung. Ist anderes Material mit KI entstanden, sag es Claude oder stell es dort ein.

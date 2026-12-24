@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { SERVER_NAME, SERVER_VERSION } from '../config.js';
 import { noteMetaError, tokenForAccount } from '../context.js';
 import { deleteFiles } from '../media/library.js';
-import { mediaView } from '../media/store.js';
+import { MAX_REFERENCES, SHAPES, type Shape } from '../media/images.js';
+import { mediaView, type MediaRecord } from '../media/store.js';
 import {
   accountInsights,
   businessDiscovery,
@@ -20,16 +21,17 @@ import { configuredNetworks, configuredProviders } from '../networks/index.js';
 import { needsChoice } from '../networks/ops.js';
 import { getChannel, getNetworkConnection, listChannels, listNetworkConnections, loginEndsAt } from '../networks/store.js';
 import { ACCOUNT_ARGS, LABELS, PROVIDERS, SOURCES, isService, providerOfSource, usesKeys, type NetworkId, type ProviderId } from '../networks/types.js';
-import { storyShapeNote } from '../plans/common.js';
+import { isAiMade, storyShapeNote } from '../plans/common.js';
 import { PlanError, accountOf, isIgStep, planView, resolveAccount, type Plan } from '../plans/service.js';
 import { getWorkspace, listConnections, listIgAccounts, updateIgProfile, type IgAccount } from '../repo.js';
 import { registerServices } from '../services/index.js';
 import { endOfDayInZone, formatInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
+import { contentOf } from '../web/posts.js';
 import { registerBusinessTools } from './business.js';
 import { registerFacebookTools } from './facebook.js';
 import { DESTRUCTIVE, LOCAL_WRITE, READ, WRITE, confirmArg, createKit, dateArg, workspaceIdArg, type ToolDeps } from './kit.js';
 import { registerLinkedInPageTools, registerLinkedInProfileTools } from './linkedin.js';
-import { ToolError, connectLink, ok, type Caller } from './util.js';
+import { ToolError, connectLink, inTime, ok, type Caller } from './util.js';
 import { registerThreadsTools } from './threads.js';
 import { registerTikTokTools } from './tiktok.js';
 import { registerXTools } from './x.js';
@@ -73,7 +75,7 @@ const RELOAD = 'Its tools appear once your AI app loads the tools again after co
 /** The steps a plan can have, per network. */
 const PLAN_STEPS: Record<NetworkId, string> = {
   meta_ig:
-    'ig_publish_image (igAccountId, mediaId or imageUrl, caption, altText), ig_publish_carousel (igAccountId, mediaIds or imageUrls 2-20, caption), ig_publish_reel (igAccountId, mediaId, caption, coverMediaId or thumbOffsetMs, shareToFeed), ig_publish_story (igAccountId, mediaId of one image or a video of 3-60 s, 9:16; one step per frame, up to 10 frames in order)',
+    'ig_publish_image (igAccountId, mediaId or imageUrl, caption, altText, madeWithAi), ig_publish_carousel (igAccountId, mediaIds or imageUrls 2-20, caption, madeWithAi), ig_publish_reel (igAccountId, mediaId, caption, coverMediaId or thumbOffsetMs, shareToFeed, madeWithAi), ig_publish_story (igAccountId, madeWithAi, mediaId of one image or a video of 3-60 s, 9:16; one step per frame, up to 10 frames in order)',
   meta_pages:
     'page_create_post (pageId, message, link or mediaIds 1-10 photos, altTexts), page_publish_video (pageId, mediaId, description, title, coverMediaId, format "reel" or "video"), page_publish_story (pageId, mediaId; one step per frame)',
   threads: 'threads_create_post (threadsAccountId, text, link or mediaIds 1-20 photos and videos, altTexts, topicTag, replyControl, madeWithAi)',
@@ -93,6 +95,7 @@ const igAccountIdArg = z
   .regex(/^\d+$/, 'igAccountId is the numeric Instagram account id from meta_page_list')
   .optional()
   .describe('Instagram account id (instagramBusinessAccountId from meta_page_list). Optional when the workspace has exactly one.');
+const madeWithAiArg = z.boolean().optional().describe('Puts Instagram\'s AI label on the post. Set by itself for pictures from media_create_image; true if other realistic content was made with AI.');
 const numericId = (what: string) => z.string().regex(/^\d+$/, `${what} must be a numeric Instagram id`);
 
 export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller): void {
@@ -162,7 +165,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
         instagramAccounts: accounts.length,
         metaChecks: checks,
         networks: listNetworkConnections(ctx.db, wsId).map((c) => ({ provider: c.network, status: c.status, statusDetail: c.statusDetail })),
-        capabilities: { read: true, replies: true, publish: true, scheduling: true, mediaLibrary: true, stories: true, storyStickers: false, dms: false },
+        capabilities: { read: true, replies: true, publish: true, scheduling: true, mediaLibrary: true, createPictures: ctx.images !== undefined, stories: true, storyStickers: false, dms: false },
       });
     },
   );
@@ -605,6 +608,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
         imageUrl: z.string().optional(),
         caption: z.string().max(20000).optional(),
         altText: z.string().max(1000).optional(),
+        madeWithAi: madeWithAiArg,
         confirm: confirmArg,
       },
       annotations: WRITE,
@@ -624,6 +628,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
         mediaIds: z.array(z.string()).min(2).max(20).optional(),
         imageUrls: z.array(z.string()).min(2).max(20).optional(),
         caption: z.string().max(20000).optional(),
+        madeWithAi: madeWithAiArg,
         confirm: confirmArg,
       },
       annotations: WRITE,
@@ -645,6 +650,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
         coverMediaId: z.string().optional(),
         thumbOffsetMs: z.number().int().min(0).optional(),
         shareToFeed: z.boolean().optional(),
+        madeWithAi: madeWithAiArg,
         confirm: confirmArg,
       },
       annotations: WRITE,
@@ -662,6 +668,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
         workspaceId: workspaceIdArg,
         igAccountId: igAccountIdArg,
         mediaIds: z.array(z.string()).min(1).max(10).describe('In the order in which people see them.'),
+        madeWithAi: madeWithAiArg,
         confirm: confirmArg,
       },
       annotations: WRITE,
@@ -686,6 +693,19 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
   );
 
   // ---------------- Media library ----------------
+
+  /** A file from the library. A picture also comes along in small, so that the AI sees it. */
+  const showMedia = async (rec: MediaRecord, more: Record<string, unknown> = {}) => {
+    const result = ok({ media: mediaView(ctx.media, rec, true), ...more });
+    if (rec.status === 'ready' && rec.kind === 'image') {
+      try {
+        result.content.push({ type: 'image', data: (await ctx.media.preview(rec)).toString('base64'), mimeType: 'image/jpeg' });
+      } catch (err) {
+        ctx.log.warn('no preview of a picture', { mediaId: rec.id, err: String(err) });
+      }
+    }
+    return result;
+  };
 
   tool(
     'media_create_upload',
@@ -770,17 +790,47 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
       const wsId = workspaceFor(a.workspaceId);
       const rec = ctx.media.get(wsId, a.mediaId);
       if (!rec) throw new ToolError('not_found', `No media ${a.mediaId} in this workspace.`);
-      const result = ok({ media: mediaView(ctx.media, rec, true) });
-      if (rec.status === 'ready' && rec.kind === 'image') {
-        try {
-          result.content.push({ type: 'image', data: (await ctx.media.preview(rec)).toString('base64'), mimeType: 'image/jpeg' });
-        } catch (err) {
-          ctx.log.warn('no preview of a picture', { mediaId: rec.id, err: String(err) });
-        }
-      }
-      return result;
+      return showMedia(rec);
     },
   );
+
+  const { images } = ctx;
+  if (images) {
+    tool(
+      'media_create_image',
+      {
+        title: 'Make a picture with AI',
+        description:
+          'Has a picture made by an AI (OpenAI) and puts it into the media library, ready for every network. Each one costs money and may count towards a monthly limit, so make one only when the user asked for a picture or said yes to one, and only one at a time: show it, then ask before you make another. ' +
+          'Good for backgrounds, illustrations, moods and scenes; for a chart, a table or a picture with much text, use your own code instead if you can. ' +
+          'Never make a picture that passes for a real photo of a real person, of the user\'s customers, team, place or results, and never one that changes how a real person looks. Never use the logo, characters or style of somebody else. ' +
+          'Posts with it get the AI label on Instagram, Threads, TikTok and X by themselves; set madeWithAi: false there only if the user decides that this picture needs none, such as a plain drawing. Other networks have no label that Tern can set: if the picture could be taken for a real photo, say in the text that it was made with AI. ' +
+          'It can take two minutes. If the status is "creating", call media_get with the mediaId after 20 seconds, and do not start the picture again.',
+        inputSchema: {
+          workspaceId: workspaceIdArg,
+          prompt: z.string().trim().min(3).max(8000).describe('What to see: the subject, the place, the light, the colors, the style and the angle, and what must not be in it. Words that should stand in the picture go in quotation marks. With referenceMediaIds: what to change, and what to keep.'),
+          shape: z.enum(Object.keys(SHAPES) as [Shape, ...Shape[]]).describe('portrait (4:5) for the feed, square (1:1), story (9:16) for stories and covers of reels, landscape (16:9) for X, LinkedIn and YouTube thumbnails.'),
+          referenceMediaIds: z.array(z.string().regex(/^med_[A-Za-z0-9_-]+$/)).min(1).max(MAX_REFERENCES).optional().describe(`Up to ${MAX_REFERENCES} pictures from the library to change or to go by, such as the user\'s product. They are sent to OpenAI too.`),
+        },
+        annotations: WRITE,
+      },
+      async (a) => {
+        const wsId = workspaceFor(a.workspaceId);
+        const references = [...new Set(a.referenceMediaIds)];
+        for (const id of references) {
+          const rec = ctx.media.get(wsId, id);
+          if (rec?.status !== 'ready' || rec.kind !== 'image') throw new ToolError('media_not_found', `${id} is not a picture in the library of this workspace.`);
+        }
+        const { mediaId, done } = images.start({ workspaceId: wsId, userId: caller.userId, prompt: a.prompt, shape: a.shape, references });
+        const problem = await inTime(done, ctx.cfg.publishWaitSeconds);
+        if (problem === 'timeout') return ok({ mediaId, status: 'creating', message: 'The picture is still being made. Call media_get with this mediaId in 20 seconds; do not start it again.' });
+        if (problem) throw problem;
+        const rec = ctx.media.get(wsId, mediaId);
+        if (!rec) throw new ToolError('not_found', `No media ${mediaId} in this workspace.`);
+        return showMedia(rec);
+      },
+    );
+  }
 
   tool(
     'media_delete',
@@ -825,8 +875,14 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     return {};
   };
 
+  /** Where Tern can't set a label, the text has to say it. */
+  const aiWarning = (plan: Plan): string | undefined =>
+    plan.steps.some((step) => !('madeWithAi' in step.args) && contentOf(step).mediaIds.some((id) => isAiMade(ctx, plan.workspaceId, id)))
+      ? `A picture in this post was made with AI, and Tern can't put a label on it on ${LABELS[plan.provider]}. If it could be taken for a real photo, the post should say so.`
+      : undefined;
+
   const warningsOf = (plan: Plan): { warning?: string } => {
-    const all = [loginWarning(plan).warning, storyShapeNote(ctx, plan.workspaceId, plan.steps)].filter(Boolean);
+    const all = [loginWarning(plan).warning, storyShapeNote(ctx, plan.workspaceId, plan.steps), aiWarning(plan)].filter(Boolean);
     return all.length > 0 ? { warning: all.join(' ') } : {};
   };
 

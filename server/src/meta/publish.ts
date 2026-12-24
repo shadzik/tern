@@ -26,13 +26,15 @@ export async function createImageContainer(
   graph: GraphClient,
   token: string,
   igUserId: string,
-  o: { imageUrl: string; caption?: string; altText?: string; isCarouselItem?: boolean },
+  o: { imageUrl: string; caption?: string; altText?: string; isCarouselItem?: boolean; madeWithAi?: boolean },
 ): Promise<string> {
   return createContainer(graph, token, igUserId, {
     image_url: o.imageUrl,
     caption: o.isCarouselItem ? undefined : o.caption,
     alt_text: o.altText,
     is_carousel_item: o.isCarouselItem ? true : undefined,
+    // Instagram refuses it on the slides of a carousel. There, the carousel has it.
+    is_ai_generated: o.madeWithAi && !o.isCarouselItem ? true : undefined,
   });
 }
 
@@ -44,7 +46,7 @@ export async function createReelContainer(
   graph: GraphClient,
   token: string,
   igUserId: string,
-  o: { videoUrl: string; caption?: string; coverUrl?: string; thumbOffsetMs?: number; shareToFeed: boolean },
+  o: { videoUrl: string; caption?: string; coverUrl?: string; thumbOffsetMs?: number; shareToFeed: boolean; madeWithAi?: boolean },
 ): Promise<string> {
   return createContainer(graph, token, igUserId, {
     media_type: 'REELS',
@@ -53,21 +55,22 @@ export async function createReelContainer(
     share_to_feed: o.shareToFeed,
     cover_url: o.coverUrl,
     thumb_offset: o.coverUrl ? undefined : o.thumbOffsetMs,
+    is_ai_generated: o.madeWithAi || undefined,
   });
 }
 
 /** A story takes no caption and no alt text, and Instagram offers no stickers here. */
-export async function createStoryContainer(graph: GraphClient, token: string, igUserId: string, o: { url: string; kind: 'image' | 'video' }): Promise<string> {
-  return createContainer(graph, token, igUserId, { media_type: 'STORIES', [o.kind === 'video' ? 'video_url' : 'image_url']: o.url });
+export async function createStoryContainer(graph: GraphClient, token: string, igUserId: string, o: { url: string; kind: 'image' | 'video'; madeWithAi?: boolean }): Promise<string> {
+  return createContainer(graph, token, igUserId, { media_type: 'STORIES', [o.kind === 'video' ? 'video_url' : 'image_url']: o.url, is_ai_generated: o.madeWithAi || undefined });
 }
 
 export async function createCarouselContainer(
   graph: GraphClient,
   token: string,
   igUserId: string,
-  o: { children: string[]; caption?: string },
+  o: { children: string[]; caption?: string; madeWithAi?: boolean },
 ): Promise<string> {
-  return createContainer(graph, token, igUserId, { media_type: 'CAROUSEL', children: o.children.join(','), caption: o.caption });
+  return createContainer(graph, token, igUserId, { media_type: 'CAROUSEL', children: o.children.join(','), caption: o.caption, is_ai_generated: o.madeWithAi || undefined });
 }
 
 /**
