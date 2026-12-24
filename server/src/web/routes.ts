@@ -5,12 +5,11 @@ import { storageOf } from '../media/library.js';
 import { MetaApiError } from '../meta/graph.js';
 import { ApiError } from '../networks/http.js';
 import { KEY_LOGINS, beginLogin, callbackOf, finishLogin, isConfigured, missingPermissions, type PageLogin } from '../networks/index.js';
-import { describeStep, type DetailName } from '../networks/ops.js';
-import { getChannel, getNetworkConnection, listChannels, listNetworkConnections, loginEndsAt, saveConnection } from '../networks/store.js';
+import { listChannels, listNetworkConnections, loginEndsAt, saveConnection } from '../networks/store.js';
 import { NETWORKS, SOURCES, isService, providerOfSource, usesKeys, type KeyService, type ProviderId } from '../networks/types.js';
 import { YOUTUBE_KEEP_DAYS } from '../networks/youtube-upkeep.js';
 import type { TernOAuthProvider } from '../oauth/provider.js';
-import { PlanError, accountOf, isIgStep, networkOf, type Plan, type PlanService, type Step } from '../plans/service.js';
+import type { Plan, PlanService } from '../plans/service.js';
 import {
   getRole,
   getUserByEmail,
@@ -32,6 +31,8 @@ import { passwordPages } from './password.js';
 import { disconnectPages } from './disconnect.js';
 import { filePages } from './files.js';
 import { invitationPages, peoplePages } from './people.js';
+import { postPages } from './post-pages.js';
+import { postTypes, statusPill, thumb, toAccount } from './posts.js';
 import { signIn, twoFactorPages } from './two-factor.js';
 import { nameForm, workspacePages } from './workspaces.js';
 import {
@@ -80,33 +81,7 @@ const ID_TELLS: readonly ProviderId[] = [...GROUPS.ads, 'wordpress', 'shopify'];
 /** A Google account can have access to hundreds of properties. */
 const ACCOUNTS_SHOWN = 6;
 
-/** Tells the server which version of the post the owner was looking at. */
-const versionField = (p: Plan) => html`<input type="hidden" name="version" value="${p.updatedAt}">`;
-
 const command = (text: string) => html`<span class="mono">${text}</span>`;
-const stepType = (t: Texts, st: Step) => (st.op === 'page_publish_video' && st.args.format === 'video' ? t.facebookVideo : t.postType[st.op]);
-const postTypes = (t: Texts, p: Plan) => p.steps.map((st) => stepType(t, st)).join(', ');
-
-/** What a step shows: its files, its cover, and all details of posts on other networks. */
-function contentOf(st: Step): { text: string | undefined; mediaIds: string[]; coverId?: string; details: Array<[DetailName, string | boolean]> } {
-  if (!isIgStep(st)) return describeStep(st);
-  const mediaIds = st.op === 'ig_publish_carousel' ? (st.args.mediaIds ?? []) : st.args.mediaId ? [st.args.mediaId] : [];
-  return { text: st.args.caption, mediaIds, coverId: st.op === 'ig_publish_reel' ? st.args.coverMediaId : undefined, details: [] };
-}
-const statusName = (t: Texts, status: string) => t.status[status as keyof Texts['status']] ?? status;
-
-function statusPill(t: Texts, status: string): Raw {
-  const cls =
-    status === 'published' || status === 'approved' || status === 'connected'
-      ? 'ok'
-      : status === 'pending_approval' || status === 'publishing' || status === 'needs_reconnect'
-        ? 'warn'
-        : status === 'failed' || status === 'rejected'
-          ? 'bad'
-          : '';
-  return html`<span class="pill ${cls}">${statusName(t, status)}</span>`;
-}
-
 export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: TernOAuthProvider }): Router {
   const r = express.Router();
   const csrf = requireCsrf(ctx);
@@ -203,38 +178,9 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
   workspacePages(r, ctx, membership);
   disconnectPages(r, ctx, membership);
   filePages(r, ctx, membership);
+  postPages(r, ctx, deps.plans, membership);
 
   // ---------- Dashboard ----------
-  /** A small picture of the post: its cover or first image, or a symbol for a video without a cover or a text. */
-  const thumb = (p: Plan): Raw => {
-    const posts = p.steps.map(contentOf);
-    const ids = posts.flatMap((c) => [c.coverId, ...c.mediaIds]);
-    for (const id of ids) {
-      const rec = id ? ctx.media.get(p.workspaceId, id) : undefined;
-      if (rec?.status === 'ready' && rec.kind === 'image') return html`<span class="thumb"><img src="${ctx.media.signedUrl(rec, 3600)}" alt="" loading="lazy"></span>`;
-    }
-    const isVideo = posts.some((c) => c.mediaIds.some((id) => ctx.media.get(p.workspaceId, id)?.kind === 'video'));
-    const hasMedia = posts.some((c) => c.mediaIds.length > 0) || p.provider === 'meta_ig';
-    const shape = isVideo ? '<path d="M8 5v14l11-7z"/>' : hasMedia ? '<path d="M4 5h16v14H4zm2 11h12l-4-5-3 3.5-2-2z" fill-rule="evenodd"/>' : '<path d="M5 6h14v2H5zm0 5h14v2H5zm0 5h9v2H5z"/>';
-    return html`<span class="thumb" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">${raw(shape)}</svg></span>`;
-  };
-
-  /** The account a step posts to, the way people know it. Undefined if Tern had to forget it. */
-  const accountName = (wsId: string, st: Step): string | undefined => {
-    if (isIgStep(st)) {
-      const username = listIgAccounts(ctx.db, wsId).find((a) => a.igUserId === st.args.igAccountId)?.username;
-      return username ? `@${username}` : st.args.igAccountId;
-    }
-    const network = networkOf(st);
-    const channel = network === 'meta_ig' ? undefined : getChannel(ctx.db, wsId, network, accountOf(st));
-    if (!channel) return accountOf(st);
-    return network === 'x' && channel.handle ? `@${channel.handle}` : channel.name;
-  };
-  const toAccount = (t: Texts, wsId: string, st: Step): string => {
-    const name = accountName(wsId, st);
-    return name ? t.toAccount(name) : '';
-  };
-
   r.get('/app', requireLogin, (req, res) => {
     const s = currentSession(res)!;
     const { t, when } = tr(res);
@@ -340,8 +286,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     const postRow = (p: Plan) => {
       const types = postTypes(t, p);
       const name = p.summary || types;
-      return html`<li>${thumb(p)}<div><a class="name" href="/app/plans/${p.id}">${name}</a>
-        <span class="small muted">${types} ${toAccount(t, wsId, p.steps[0]!)}${p.source === 'direct' ? ` ${t.fromChat}` : ''}</span>
+      return html`<li>${thumb(ctx, p)}<div><a class="name" href="/app/plans/${p.id}">${name}</a>
+        <span class="small muted">${types} ${toAccount(ctx, t, wsId, p.steps[0]!)}${p.source === 'direct' ? ` ${t.fromChat}` : ''}</span>
         <span class="small muted">${when(p.publishAt, p.timeZone)}</span></div>
         <div class="end">${waiting.includes(p) ? html`<a class="btn slim" href="/app/plans/${p.id}" aria-label="${w.reviewPost(name)}">${w.review}</a>` : statusPill(t, p.status)}</div></li>`;
     };
@@ -681,181 +627,6 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       failed(err instanceof MetaApiError || err instanceof ApiError ? err.message : null);
     }
   });
-
-  // ---------- Plan approval ----------
-  const loadPlanFor = (req: Request, res: Response): { plan: Plan; role: Role } | undefined => {
-    const plan = deps.plans.get(String(req.params['id']));
-    if (!plan) {
-      errorPage(res, 404, tr(res).t.error.notFound, tr(res).t.error.noSuchPost);
-      return undefined;
-    }
-    const role = membership(req, res, plan.workspaceId);
-    return role ? { plan, role } : undefined;
-  };
-
-  const mediaPreview = (t: Texts, wsId: string, ids: string[], kind = ids.length > 1 ? 'many' : '') =>
-    html`<div class="media ${kind}">${ids.map((id) => {
-      const rec = ctx.media.get(wsId, id);
-      if (!rec || rec.status !== 'ready') return html`<span class="pill bad">${t.post.missingMedia(id)}</span>`;
-      const url = ctx.media.signedUrl(rec, 3600);
-      return rec.kind === 'video' ? html`<video src="${url}" controls playsinline preload="metadata"></video>` : html`<img src="${url}" alt="">`;
-    })}</div>`;
-
-  /** When the login ends that a plan needs, if it has a fixed end. */
-  const loginEndOf = (plan: Plan): number | null => {
-    if (plan.provider === 'meta_ig') return null;
-    const channel = getChannel(ctx.db, plan.workspaceId, plan.provider, accountOf(plan.steps[0]!));
-    const conn = channel && getNetworkConnection(ctx.db, channel.connectionId);
-    return conn ? loginEndsAt(conn) : null;
-  };
-
-  const detailValue = (t: Texts, name: DetailName, value: string | boolean): Raw | string => {
-    if (typeof value === 'boolean') return value ? t.post.yes : t.post.no;
-    if (name === 'privacy') return t.post.privacy[value as keyof Texts['post']['privacy']] ?? value;
-    if (name === 'format') return value === 'video' ? t.facebookVideo : t.postType.page_publish_video;
-    if (name === 'button') {
-      const [type, ...url] = value.split(': ');
-      const label = t.post.button[type as keyof Texts['post']['button']] ?? type!;
-      return url.length > 0 ? html`${label}<br><a href="${url.join(': ')}" rel="noreferrer">${url.join(': ')}</a>` : label;
-    }
-    return /^https?:\/\//.test(value) ? html`<a href="${value}" rel="noreferrer">${value}</a>` : value;
-  };
-
-  r.get('/app/plans/:id', requireLogin, (req, res) => {
-    const s = currentSession(res)!;
-    const loaded = loadPlanFor(req, res);
-    if (!loaded) return;
-    const { plan, role } = loaded;
-    const { t, when, number } = tr(res);
-    const problem = (text: string) => ctx.extensions.problem(text, tr(res));
-    const publishAt = when(plan.publishAt, plan.timeZone);
-    const overdue = plan.publishAt < Date.now();
-    const open = plan.status === 'pending_approval' || plan.status === 'approved' || plan.status === 'publishing';
-    const endsAt = open && plan.provider !== 'meta_ig' ? loginEndOf(plan) : null;
-    const label = !open ? t.post.plannedFor : plan.status === 'pending_approval' && overdue ? t.post.wasDue : t.post.publishes;
-    page(
-      res,
-      t.post.title,
-      html`<p class="crumb"><a href="/app/w/${plan.workspaceId}">${t.post.backTo(getWorkspace(ctx.db, plan.workspaceId)!.name)}</a></p>
-      <h1>${plan.summary || t.post.title}</h1>
-      <div class="card"><div class="row"><span>${label} <strong>${publishAt}</strong></span>
-        <span class="spacer"></span>${statusPill(t, plan.status)}</div>
-        ${plan.status === 'pending_approval' && overdue
-          ? html`<p class="flash error">${t.post.overdue(publishAt)}</p>`
-          : ''}
-        ${endsAt && endsAt < plan.publishAt ? html`<p class="flash error">${t.post.loginEnds(t.network[plan.provider], when(endsAt, plan.timeZone))}</p>` : ''}
-        ${plan.error ? html`<p class="flash error">${problem(plan.error)}</p>` : ''}</div>
-      ${plan.steps.map((st) => {
-        const { text, mediaIds: ids, coverId, details } = contentOf(st);
-        const urls = st.op === 'ig_publish_carousel' ? (st.args.imageUrls ?? []) : st.op === 'ig_publish_image' && st.args.imageUrl ? [st.args.imageUrl] : [];
-        const result = plan.results.find((x) => x.stepId === st.id);
-        return html`<div class="card review ${ids.length > 0 ? '' : 'plain'}">
-          ${ids.length > 0 ? mediaPreview(t, plan.workspaceId, ids) : ''}
-          <div><h2>${stepType(t, st)} <span class="muted">${toAccount(t, plan.workspaceId, st)}</span></h2>
-          ${urls.length > 0 ? html`<p class="small">${t.post.externalImages}</p><ul>${urls.map((u) => html`<li class="mono">${u}</li>`)}</ul>` : ''}
-          ${st.op === 'ig_publish_reel' && st.args.thumbOffsetMs !== undefined ? html`<p class="small muted">${t.post.coverFrame(number(st.args.thumbOffsetMs))}</p>` : ''}
-          <p class="small muted">${isIgStep(st) ? t.post.caption : t.post.text}</p><div class="caption">${text || html`<span class="muted">${isIgStep(st) ? t.post.noCaption : t.post.noText}</span>`}</div>
-          ${details.length > 0 ? html`<dl class="times details">${details.map(([name, value]) => html`<dt>${t.post.detail[name]}</dt><dd>${detailValue(t, name, value)}</dd>`)}</dl>` : ''}
-          ${coverId ? html`<p class="small muted">${t.post.cover}</p>${mediaPreview(t, plan.workspaceId, [coverId], 'cover')}` : ''}
-          ${result ? html`<p>${statusPill(t, result.status)} ${result.permalink ? html`<a href="${result.permalink}" rel="noreferrer">${result.permalink}</a>` : ''} ${result.error ? problem(result.error) : ''}</p>${!isIgStep(st) && result.note ? result.note.split('\n').map((n) => html`<p class="small">${problem(n)}</p>`) : ''}` : ''}
-        </div></div>`;
-      })}
-      ${plan.status === 'pending_approval'
-        ? role === 'owner'
-          ? html`<div class="actions"><form method="post" action="/app/plans/${plan.id}/approve">${csrfField(s)}${versionField(plan)}<button type="submit">${t.post.approve}</button></form>
-              <form method="post" action="/app/plans/${plan.id}/reject">${csrfField(s)}${versionField(plan)}<button class="secondary" type="submit">${t.post.reject}</button></form></div>`
-          : html`<p class="muted">${t.post.ownerNeeded}</p>`
-        : ''}`,
-      200,
-      flashFrom(req, res),
-    );
-  });
-
-  const decide = (decision: 'approve' | 'reject') => (req: Request, res: Response) => {
-    const s = currentSession(res)!;
-    const loaded = loadPlanFor(req, res);
-    if (!loaded) return;
-    try {
-      deps.plans.decide(loaded.plan.id, s.user.id, decision, Number(req.body?.version));
-      res.redirect(303, `/app/plans/${loaded.plan.id}?msg=${decision === 'approve' ? 'approved' : 'rejected'}`);
-    } catch (err) {
-      if (err instanceof PlanError) {
-        const { t } = tr(res);
-        const text =
-          err.code === 'forbidden'
-            ? t.error.ownersDecide
-            : err.code === 'not_pending'
-              ? t.error.notWaiting(statusName(t, deps.plans.get(loaded.plan.id)!.status))
-              : err.code === 'plan_changed'
-                ? t.error.postChanged
-                : err.message;
-        return errorPage(res, 409, t.error.notSaved, text, { href: `/app/plans/${loaded.plan.id}`, label: t.error.openAgain });
-      }
-      throw err;
-    }
-  };
-  r.post('/app/plans/:id/approve', form, requireLogin, csrf, decide('approve'));
-  r.post('/app/plans/:id/reject', form, requireLogin, csrf, decide('reject'));
-
-  // ---------- Schedule change confirmation ----------
-  r.get('/app/changes/:id', requireLogin, (req, res) => {
-    const s = currentSession(res)!;
-    const { t, when } = tr(res);
-    const change = deps.plans.getChange(String(req.params['id']));
-    if (!change) return errorPage(res, 404, t.error.notFound, t.error.noSuchChange);
-    const plan = deps.plans.get(change.plan_id)!;
-    const role = membership(req, res, plan.workspaceId);
-    if (!role) return;
-    const tooLate = change.status === 'pending' && change.kind === 'move' && change.new_publish_at <= Date.now();
-    page(
-      res,
-      t.change.title,
-      html`<div class="card"><h1 style="margin-top:0">${change.kind === 'cancel' ? t.change.cancel : t.change.move}</h1>
-        <p class="row"><a href="/app/plans/${plan.id}">${plan.summary || t.scheduledPost}</a> ${statusPill(t, plan.status)}</p>
-        <dl class="times"><dt>${change.kind === 'move' && change.status === 'pending' ? t.change.now : t.change.time}</dt><dd>${when(plan.publishAt, plan.timeZone)}</dd>
-        ${change.kind === 'move' ? html`<dt>${t.change.newTime}</dt><dd>${when(change.new_publish_at, change.new_time_zone)}</dd>` : ''}
-        <dt>${t.change.request}</dt><dd>${statusPill(t, change.status)}</dd></dl>
-        ${tooLate ? html`<p class="flash error">${t.change.tooLate}</p>` : ''}
-      ${change.status === 'pending' && role === 'owner'
-        ? html`<div class="row" style="margin-top:22px">${tooLate ? '' : html`<form method="post" action="/app/changes/${change.id}/confirm">${csrfField(s)}<button type="submit">${t.change.confirm}</button></form>`}
-            <form method="post" action="/app/changes/${change.id}/reject">${csrfField(s)}<button class="secondary" type="submit">${t.change.keep}</button></form></div>`
-        : ''}</div>`,
-      200,
-      flashFrom(req, res),
-      'center',
-    );
-  });
-
-  const decideChange = (decision: 'confirm' | 'reject') => (req: Request, res: Response) => {
-    const s = currentSession(res)!;
-    const { t, when } = tr(res);
-    const change = deps.plans.getChange(String(req.params['id']));
-    if (!change) return errorPage(res, 404, t.error.notFound, t.error.noSuchChange);
-    const plan = deps.plans.get(change.plan_id)!;
-    if (!membership(req, res, plan.workspaceId)) return;
-    try {
-      deps.plans.decideChange(change.id, s.user.id, decision);
-      res.redirect(303, `/app/changes/${change.id}?msg=${decision === 'confirm' ? 'change_confirmed' : 'change_rejected'}`);
-    } catch (err) {
-      if (err instanceof PlanError) {
-        const now = deps.plans.get(plan.id)!;
-        const text =
-          err.code === 'forbidden'
-            ? t.error.ownersConfirm
-            : err.code === 'not_pending'
-              ? t.error.changeClosed(statusName(t, deps.plans.getChange(change.id)!.status))
-              : err.code === 'publish_at_in_past'
-                ? t.error.timePassed(when(now.publishAt, now.timeZone))
-                : err.code === 'not_changeable'
-                  ? t.error.postMovedOn(statusName(t, now.status))
-                  : err.message;
-        return errorPage(res, 409, t.error.notApplied, text);
-      }
-      throw err;
-    }
-  };
-  r.post('/app/changes/:id/confirm', form, requireLogin, csrf, decideChange('confirm'));
-  r.post('/app/changes/:id/reject', form, requireLogin, csrf, decideChange('reject'));
 
   // ---------- MCP OAuth consent ----------
   r.get('/oauth/consent', requireLogin, (req, res) => {

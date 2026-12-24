@@ -447,13 +447,100 @@ export class PlanService {
     return this.get(planId)!;
   }
 
-  list(workspaceId: string, o: { status: 'upcoming' | 'past' | 'all'; from?: number; to?: number; limit: number }): Plan[] {
+  /**
+   * Changes a post on the website. Somebody who edits a post that waits leaves it waiting, unless an owner approves it with
+   * the same click. A scheduled post can only be changed by an owner: what they save is approved by them. `args` holds the
+   * new args of each step, in order; `publishAt` is local time in the zone of the plan, or undefined to leave the time alone.
+   */
+  edit(planId: string, userId: string, change: { args: Array<Record<string, unknown>>; publishAt?: string; approve?: boolean; seenUpdatedAt: number }): Plan {
+    const plan = this.get(planId);
+    const role = plan && getRole(this.ctx.db, plan.workspaceId, userId);
+    if (!plan || !role) throw new PlanError('not_found', 'Plan not found.');
+    if (plan.status !== 'pending_approval' && plan.status !== 'approved') throw new PlanError('not_changeable', `This plan is ${plan.status}; it can no longer be edited.`);
+    if (role !== 'owner' && (plan.status === 'approved' || change.approve)) throw new PlanError('forbidden', 'Only a workspace owner can edit a scheduled post or approve one.');
+    const changedMessage = 'This post was changed after you opened the page, so nothing was saved.';
+    if (plan.updatedAt !== change.seenUpdatedAt) throw new PlanError('plan_changed', changedMessage);
+    const now = Date.now();
+    let { publishAt } = plan;
+    // The form only knows minutes, so an unchanged time must not move the post by a few seconds.
+    const moved = change.publishAt !== undefined && change.publishAt !== formatInZone(plan.publishAt, plan.timeZone).slice(0, 16);
+    if (moved) {
+      try {
+        publishAt = parseDateTimeInZone(change.publishAt!, plan.timeZone);
+      } catch (err) {
+        throw new PlanError('invalid_publish_at', (err as Error).message);
+      }
+      if (publishAt < now + 60_000) throw new PlanError('publish_at_in_past', 'publishAt must be at least one minute in the future.');
+      if (publishAt > now + 366 * 86_400_000) throw new PlanError('publish_at_too_far', 'publishAt must be within a year.');
+    }
+    const steps = plan.steps.map((s, i) => {
+      try {
+        return validateStep(this.ctx, plan.workspaceId, plan.provider, { id: s.id, op: s.op, args: change.args[i] ?? s.args }, i);
+      } catch (err) {
+        if (err instanceof PlanError) err.detail['step'] = i;
+        throw err;
+      }
+    });
+    const rewritten = JSON.stringify(steps) !== JSON.stringify(plan.steps);
+    if (!moved && !rewritten && !change.approve) return plan;
+    const approved = plan.status === 'approved' || change.approve === true;
+    this.ctx.db.transaction(() => {
+      const res = this.ctx.db.run(
+        // updated_at must grow even within one millisecond: approvals use it to notice this change.
+        `UPDATE plans SET steps = ?, publish_at = ?, error = ?, status = ?, approved_by = ?, approved_at = ?, updated_at = MAX(?, updated_at + 1)
+         WHERE id = ? AND status = ? AND updated_at = ?`,
+        JSON.stringify(steps),
+        publishAt,
+        moved || approved ? null : plan.error,
+        approved ? 'approved' : 'pending_approval',
+        approved ? userId : null,
+        approved ? now : null,
+        now,
+        planId,
+        plan.status,
+        change.seenUpdatedAt,
+      );
+      if (res.changes !== 1) throw new PlanError('plan_changed', changedMessage);
+      // Whoever asked for another time did not know about this one.
+      if (moved) this.ctx.db.run("UPDATE plan_changes SET status = 'obsolete' WHERE plan_id = ? AND kind = 'move' AND status = 'pending'", planId);
+      if (moved || rewritten) this.ctx.db.audit(plan.workspaceId, userId, 'plan.edit', { planId, text: rewritten, time: moved });
+      if (change.approve && plan.status !== 'approved') this.ctx.db.audit(plan.workspaceId, userId, 'plan.approve', { planId });
+    });
+    return this.get(planId)!;
+  }
+
+  /** An owner calls off a scheduled post on the website. */
+  cancel(planId: string, userId: string, seenUpdatedAt: number): Plan {
+    const plan = this.get(planId);
+    if (!plan) throw new PlanError('not_found', 'Plan not found.');
+    if (getRole(this.ctx.db, plan.workspaceId, userId) !== 'owner') throw new PlanError('forbidden', 'Only a workspace owner can cancel a scheduled post.');
+    this.ctx.db.transaction(() => {
+      const res = this.ctx.db.run(
+        "UPDATE plans SET status = 'canceled', updated_at = ? WHERE id = ? AND status = 'approved' AND updated_at = ?",
+        Date.now(),
+        planId,
+        seenUpdatedAt,
+      );
+      if (res.changes !== 1) {
+        const { status } = this.get(planId)!;
+        if (status !== 'approved') throw new PlanError('not_changeable', `This plan is ${status}; it can no longer be canceled.`);
+        throw new PlanError('plan_changed', 'This post was changed after you opened the page, so nothing was saved.');
+      }
+      this.ctx.db.run("UPDATE plan_changes SET status = 'obsolete' WHERE plan_id = ? AND status = 'pending'", planId);
+      this.ctx.db.audit(plan.workspaceId, userId, 'plan.cancel', { planId });
+    });
+    return this.get(planId)!;
+  }
+
+  list(workspaceId: string, o: { status: 'upcoming' | 'past' | 'all' | 'calendar'; from?: number; to?: number; limit: number }): Plan[] {
     const statuses =
       o.status === 'upcoming'
         ? ['pending_approval', 'approved', 'publishing']
         : o.status === 'past'
           ? ['published', 'failed', 'rejected', 'canceled', 'superseded']
-          : null;
+          : o.status === 'calendar'
+            ? ['pending_approval', 'approved', 'publishing', 'published', 'failed']
+            : null;
     const where: string[] = ['workspace_id = ?'];
     const params: Array<string | number> = [workspaceId];
     if (statuses) {
@@ -575,7 +662,7 @@ export class PlanService {
         change.kind === 'cancel'
           ? this.ctx.db.run("UPDATE plans SET status = 'canceled', updated_at = ? WHERE id = ? AND status = 'approved'", now, plan.id)
           : this.ctx.db.run(
-              "UPDATE plans SET publish_at = ?, time_zone = ?, updated_at = ? WHERE id = ? AND status = 'approved'",
+              "UPDATE plans SET publish_at = ?, time_zone = ?, updated_at = MAX(?, updated_at + 1) WHERE id = ? AND status = 'approved'",
               change.new_publish_at,
               change.new_time_zone,
               now,

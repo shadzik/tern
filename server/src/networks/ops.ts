@@ -158,10 +158,10 @@ type Checks = { [K in NetworkOp]: (ctx: AppContext, channel: Channel, a: OpArgsO
 const checkLinkedIn = (ctx: AppContext, c: Channel, a: OpArgsOf<'linkedin_create_post'> | OpArgsOf<'linkedin_profile_create_post'>, role: string) => {
   const length = [...a.text].length;
   if (length > 3000) throw new PlanError('text_too_long', `${role}: the text is ${length} characters; LinkedIn allows 3,000.`);
-  if (!a.text.trim()) throw new PlanError('invalid_args', `${role}: text is required.`);
+  if (!a.text.trim()) throw new PlanError('invalid_args', `${role}: text is required.`, { why: 'empty' });
   if (a.link && a.mediaIds) throw new PlanError('invalid_args', `${role}: give a link card or media, not both. A link can also stand in the text.`);
-  if (a.link && !a.linkTitle) throw new PlanError('invalid_args', `${role}: linkTitle is required with link, because LinkedIn does not read the page itself.`);
-  if (!a.link && (a.linkTitle || a.linkDescription)) throw new PlanError('invalid_args', `${role}: linkTitle and linkDescription need a link.`);
+  if (a.link && !a.linkTitle) throw new PlanError('invalid_args', `${role}: linkTitle is required with link, because LinkedIn does not read the page itself.`, { why: 'linkTitle' });
+  if (!a.link && (a.linkTitle || a.linkDescription)) throw new PlanError('invalid_args', `${role}: linkTitle and linkDescription need a link.`, { why: 'linkMissing' });
   const [first] = checkGallery(ctx, c.workspaceId, a.mediaIds, a.altTexts, role);
   if (a.videoTitle && first?.kind !== 'video') throw new PlanError('invalid_args', `${role}: videoTitle needs a video.`);
   if (first?.kind === 'video') {
@@ -181,17 +181,17 @@ export function checkLocalPost(ctx: AppContext, c: Channel, a: Partial<OpArgsOf<
     }
   }
   if (a.button?.type === 'CALL' && a.button.url) throw new PlanError('invalid_args', `${role}: a CALL button takes no url.`);
-  if (a.button && a.button.type !== 'CALL' && !a.button.url) throw new PlanError('invalid_args', `${role}: the button needs a url.`);
+  if (a.button && a.button.type !== 'CALL' && !a.button.url) throw new PlanError('invalid_args', `${role}: the button needs a url.`, { why: 'buttonUrl' });
   if (a.offer && !a.event) throw new PlanError('invalid_args', `${role}: an offer needs an event with its title and dates.`);
   if (a.offer && a.button) throw new PlanError('invalid_args', `${role}: Google shows no button on offers; use offer.redeemUrl.`);
   if (a.event && parseDateTimeInZone(a.event.end, 'UTC') <= parseDateTimeInZone(a.event.start, 'UTC')) {
-    throw new PlanError('invalid_args', `${role}: the event ends before it starts.`);
+    throw new PlanError('invalid_args', `${role}: the event ends before it starts.`, { why: 'eventTimes' });
   }
 }
 
 const CHECKS: Checks = {
   page_create_post(ctx, c, a, role) {
-    if (!a.message?.trim() && !a.link && !a.mediaIds) throw new PlanError('invalid_args', `${role}: give a message, a link or mediaIds.`);
+    if (!a.message?.trim() && !a.link && !a.mediaIds) throw new PlanError('invalid_args', `${role}: give a message, a link or mediaIds.`, { why: 'empty' });
     if (a.link && a.mediaIds) throw new PlanError('invalid_args', `${role}: give a link or photos, not both. A link can also stand in the message.`);
     for (const rec of checkGallery(ctx, c.workspaceId, a.mediaIds, a.altTexts, role)) {
       if (rec.kind === 'video') throw new PlanError('wrong_media_kind', `${role}: use page_publish_video for a video.`);
@@ -203,7 +203,7 @@ const CHECKS: Checks = {
     if (a.coverMediaId) requireReadyMedia(ctx, c.workspaceId, a.coverMediaId, 'image', `${role} cover`);
   },
   x_create_post(ctx, c, a, role) {
-    if (!a.text?.trim() && !a.mediaIds) throw new PlanError('invalid_args', `${role}: give text or mediaIds.`);
+    if (!a.text?.trim() && !a.mediaIds) throw new PlanError('invalid_args', `${role}: give text or mediaIds.`, { why: 'empty' });
     const length = xLength(a.text ?? '');
     const max = hasLongPosts(c.data['subscription']) ? X_LONG_POST : X_POST;
     if (length > max) {
@@ -219,11 +219,11 @@ const CHECKS: Checks = {
     if (a.thumbnailMediaId) requireReadyMedia(ctx, c.workspaceId, a.thumbnailMediaId, 'image', `${role} thumbnail`);
     if (!a.title.trim()) throw new PlanError('invalid_args', `${role}: title is required.`);
     if (/[<>]/.test(a.title + (a.description ?? ''))) {
-      throw new PlanError('invalid_args', `${role}: YouTube allows no < or > in the title and description.`);
+      throw new PlanError('invalid_args', `${role}: YouTube allows no < or > in the title and description.`, { why: 'angle' });
     }
     // YouTube puts tags with spaces in quotes and counts those and the commas too.
     const tags = (a.tags ?? []).reduce((n, t) => n + [...t].length + (t.includes(' ') ? 2 : 0), Math.max(0, (a.tags?.length ?? 0) - 1));
-    if (tags > 500) throw new PlanError('text_too_long', `${role}: the tags add up to ${tags} characters; YouTube allows 500.`);
+    if (tags > 500) throw new PlanError('text_too_long', `${role}: the tags add up to ${tags} characters; YouTube allows 500.`, { why: 'tags', count: tags, max: 500 });
   },
   linkedin_create_post: checkLinkedIn,
   linkedin_profile_create_post: checkLinkedIn,
@@ -254,6 +254,7 @@ export type DetailName =
   | 'linkDescription'
   | 'videoTitle'
   | 'altTexts'
+  | 'inFeed'
   | 'madeWithAi'
   | 'privacy'
   | 'madeForKids'

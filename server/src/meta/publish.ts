@@ -209,15 +209,19 @@ export async function getPublishingLimit(graph: GraphClient, token: string, igUs
 const HASHTAG_RE = /#[\p{L}\p{N}_]+/gu;
 const MENTION_RE = /@[A-Za-z0-9._]+/g;
 
+export const captionCounts = (caption: string): { hashtags: number; mentions: number } => ({
+  hashtags: caption.match(HASHTAG_RE)?.length ?? 0,
+  mentions: caption.match(MENTION_RE)?.length ?? 0,
+});
+
 /** Instagram caption limits: 2,200 characters, 30 hashtags, 20 @-mentions. */
 export function captionProblems(caption: string | undefined): string[] {
   if (!caption) return [];
   const problems: string[] = [];
   const chars = [...caption].length;
   if (chars > 2200) problems.push(`Caption is ${chars} characters; Instagram allows 2,200.`);
-  const tags = caption.match(HASHTAG_RE)?.length ?? 0;
-  if (tags > 30) problems.push(`Caption has ${tags} hashtags; Instagram allows 30.`);
-  const mentions = caption.match(MENTION_RE)?.length ?? 0;
+  const { hashtags, mentions } = captionCounts(caption);
+  if (hashtags > 30) problems.push(`Caption has ${hashtags} hashtags; Instagram allows 30.`);
   if (mentions > 20) problems.push(`Caption has ${mentions} @-mentions; Instagram allows 20.`);
   return problems;
 }
