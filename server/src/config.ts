@@ -11,7 +11,7 @@ const boolish = z
   .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'yes', 'on'].includes(v.trim().toLowerCase())));
 
 /** What GOOGLE_SERVICES can name, and Tern's id for each. */
-const GOOGLE_SERVICES = { google_analytics: 'ga4', search_console: 'gsc', tag_manager: 'gtm', google_sheets: 'sheets', google_ads: 'google_ads' } as const;
+export const GOOGLE_SERVICES = { google_analytics: 'ga4', search_console: 'gsc', tag_manager: 'gtm', google_sheets: 'sheets', google_ads: 'google_ads' } as const;
 export type GoogleService = (typeof GOOGLE_SERVICES)[keyof typeof GOOGLE_SERVICES];
 
 const EnvSchema = z.object({

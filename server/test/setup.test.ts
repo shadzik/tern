@@ -31,6 +31,19 @@ describe('what a network needs in .env', () => {
     expect(missingSettings(loadConfig({ ...BASE, META_APP_ID: '1' }), 'meta_ads')).toEqual(['META_APP_SECRET', 'META_ADS=true']);
   });
 
+  it('keeps the services of Google that are there already', () => {
+    const google = { ...BASE, ...env(settingsOf('youtube')) };
+    const cfg = loadConfig({ ...google, GOOGLE_SERVICES: 'google_sheets, google_analytics' });
+    expect(missingSettings(cfg, 'gsc')).toEqual(['GOOGLE_SERVICES=google_analytics,google_sheets,search_console']);
+    expect(missingSettings(cfg, 'gbp')).toEqual(['GOOGLE_BUSINESS_PROFILE=true']);
+    // Whoever follows this for one service after the other ends up with all of them.
+    let line = '';
+    const services = ['ga4', 'gsc', 'gtm', 'sheets', 'google_ads'] as const;
+    for (const id of services) line = missingSettings(loadConfig({ ...google, GOOGLE_SERVICES: line.split('=')[1] ?? '' }), id)[0]!;
+    const all = loadConfig({ ...google, GOOGLE_SERVICES: line.split('=')[1]! });
+    expect(services.filter((id) => !isConfigured(all, id))).toEqual([]);
+  });
+
   it('is what the example and the guides say', () => {
     const example = docs('server/.env.example');
     for (const file of ['docs/connections.md', 'docs/connections.de.md']) {

@@ -1,5 +1,5 @@
 /** What whoever runs the server has to set up before a network or service can be connected. */
-import type { Config } from '../config.js';
+import { GOOGLE_SERVICES, type Config } from '../config.js';
 import type { Lang } from '../web/i18n/index.js';
 import { loginApp } from './oauth.js';
 import { usesKeys, type KeyService, type ProviderId } from './types.js';
@@ -37,12 +37,20 @@ const isOn = ({ meta, google }: Config, id: PageLogin): boolean => {
   return true;
 };
 
-/** The lines that are still missing in .env. None for services where people paste a key of their own. */
+/** One line names all of Google's services, so whoever adds one has to keep the others. */
+function withOthers({ google }: Config, line: string): string {
+  const [name, service] = line.split('=');
+  if (name !== 'GOOGLE_SERVICES') return line;
+  const others = Object.entries(GOOGLE_SERVICES).flatMap(([other, id]) => (google.services.includes(id) ? [other] : []));
+  return `${name}=${[...others, service].join(',')}`;
+}
+
+/** The lines that are still missing in .env, or have to change there. None for services where people paste a key of their own. */
 export function missingSettings(cfg: Config, id: ProviderId): readonly string[] {
   if (usesKeys(id)) return [];
   const app = id === 'meta_ig' || id === 'meta_pages' || id === 'meta_ads' ? { clientId: cfg.meta.appId, clientSecret: cfg.meta.appSecret } : loginApp(cfg, id);
   const isSet = [app.clientId !== '', app.clientSecret !== '', isOn(cfg, id)];
-  return settingsOf(id).filter((_, i) => !isSet[i]);
+  return settingsOf(id).flatMap((line, i) => (isSet[i] ? [] : [withOthers(cfg, line)]));
 }
 
 const GUIDE = 'https://github.com/shadzik/tern/blob/main/docs';
