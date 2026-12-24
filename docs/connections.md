@@ -38,20 +38,29 @@ The portals change their menus often. If a name below doesn't match what you see
 
 ## Instagram and Facebook Pages
 
-Both use one Meta app. Meta's guide: <https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login>.
+Both use one Meta app. Meta's guides: [creating an app](https://developers.facebook.com/documentation/development/create-an-app), [the Instagram use case](https://developers.facebook.com/documentation/development/create-an-app/instagram-use-case), [the Page use case](https://developers.facebook.com/documentation/development/create-an-app/pages-use-case).
 
-1. At <https://developers.facebook.com/apps>, create a **Business** app and add the **Facebook Login for Business** product.
-2. In Facebook Login settings, add `https://YOUR-HOST/connect/meta/callback` to **Valid OAuth Redirect URIs**.
-3. Tern asks for these permissions:
-   - for Instagram: `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`
-   - for Facebook Pages: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_posts`, `pages_manage_engagement`, `read_insights`, `business_management`
+1. At <https://developers.facebook.com/apps>, create an app. In the step **Use cases**, choose the filter **Content management** and tick **Manage messaging and content on Instagram** and **Manage everything on your Page**. If you need only one of the two networks, its use case is enough.
 
-   If you use a Facebook Login for Business *configuration*, put its id in `META_LOGIN_CONFIG_ID` and include the Instagram permissions in it. For Facebook Pages, make a second configuration and put its id in `META_PAGES_LOGIN_CONFIG_ID`. Leave that out only if the first one contains both lists.
-4. Copy the **App ID** and **App Secret** from App settings > Basic.
+   You can add use cases later, but you can't remove any. Those that don't go with the ones you ticked are grayed out. Leave out the one for **Facebook Login**: Meta doesn't allow it together with the one for Pages.
+2. In the step **Business**, choose your business portfolio, or connect one later. You need it only to connect accounts of people outside the app.
+3. In the dashboard, open the Instagram use case and choose **API setup with Facebook Login**. An app can have only one of the two setups, and Tern doesn't work with the one for Instagram Login. Under content management, click **Add all required permissions**. Then open **Permissions and features** and add `instagram_manage_comments` and `instagram_manage_insights`.
+4. Open the Page use case and add `pages_read_engagement`, `pages_read_user_content`, `pages_manage_posts`, `pages_manage_engagement` and `read_insights`.
+5. Under **Facebook Login for Business > Settings**, add `https://YOUR-HOST/connect/meta/callback` to **Valid OAuth Redirect URIs**.
+6. Under **App settings > Basic**, copy the **App ID** and the **App secret** into `META_APP_ID` and `META_APP_SECRET`.
 
-People with a role on the app (**App roles**: admin, developer or tester) can connect without App Review. That is all you need for your own and your team's accounts. App Review and Business Verification are only needed to connect accounts of people outside the app.
+An older app of the type **Business** with the product **Facebook Login for Business** works too.
 
-**Check that others can see your posts.** Some apps have a switch between **Development** and **Live** in the dashboard. Meta shows what an app publishes in Development mode only to people with a role on it. Publish a test post on Facebook and look at it without being logged in. If it isn't there, switch the app to Live.
+In the end, the app needs all the permissions that Tern asks for:
+
+- for Instagram: `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`
+- for Facebook Pages: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_posts`, `pages_manage_engagement`, `read_insights`, `business_management`
+
+You don't need a Facebook Login for Business *configuration*. If you use one, put its id in `META_LOGIN_CONFIG_ID` and include the Instagram permissions in it. For Facebook Pages, make a second configuration and put its id in `META_PAGES_LOGIN_CONFIG_ID`. Leave that out only if the first one contains both lists.
+
+People with a role on the app (**App roles**: admin, developer or tester) can connect without App Review. That is all you need for your own and your team's accounts. To connect accounts of people outside the app, you need Business Verification and App Review, and the app has to be published.
+
+**Check that others can see your posts.** A new app is in **Development** mode, and Meta shows what it publishes on Facebook only to people with a role on it. Publish a test post on Facebook and look at it without being logged in. If it isn't there, publish the app: choose **Publish** in the menu on the left. Meta asks for some details first, which you enter under **App settings > Basic**: an app icon (512 to 1024 pixels wide and high), the address of your privacy policy, and an address that tells people how to have their data deleted. If you do business in the EU, it also wants a contact for data protection. For apps with the Instagram use case, Meta's guide asks for a verified business as well.
 
 Good to know:
 
@@ -62,9 +71,9 @@ Good to know:
 
 ## Threads
 
-Threads belongs to Meta, but it needs an app with the **Threads** use case, and that has an id and a secret of its own. Meta's guide: <https://developers.facebook.com/docs/threads/get-started>.
+Threads belongs to Meta, but it needs the **Threads** use case, and that has an id and a secret of its own. Meta's guide: <https://developers.facebook.com/docs/threads/get-started>.
 
-1. At <https://developers.facebook.com/apps>, create an app and choose the use case **Access the Threads API**.
+1. At <https://developers.facebook.com/apps>, create an app and choose the use case **Access the Threads API**. You can also add it to the Meta app you already have, unless it is grayed out there.
 2. Tern asks for these permissions, so add them to the use case: `threads_basic`, `threads_content_publish`, `threads_read_replies`, `threads_manage_replies`, `threads_manage_insights`, `threads_delete`.
 3. In the **Settings** of the use case, enter these three addresses:
    - **Client OAuth Settings** (valid OAuth redirect URIs): `https://YOUR-HOST/connect/threads/callback`
@@ -192,7 +201,7 @@ Accounts below a manager account work too. Tern builds Search campaigns; it can 
 
 ## Meta Ads and the Ad Library
 
-1. In the Meta app you use for Instagram, add the **Marketing API**.
+1. In the Meta app you use for Instagram, add the use case **Create & manage ads with Marketing API**.
 2. Tern asks for `ads_read`, `ads_management`, `pages_show_list`, `pages_read_engagement` and `business_management`. If you use a Facebook Login for Business configuration, make one with these permissions and put its id in `META_ADS_LOGIN_CONFIG_ID`.
 3. Set `META_ADS=true`, restart Tern and connect Meta Ads.
 

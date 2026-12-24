@@ -44,7 +44,7 @@ Workspace owner's browser  ──sign in, connect accounts, approve posts──�
 
 ## 1. Create the developer apps
 
-Tern uses apps of your own to talk to the networks. For Instagram, create a Meta app; the same app also covers Facebook Pages. The same Meta app can also cover Meta Ads, and one Google app covers everything from Google. Threads, TikTok, X and LinkedIn need apps of their own. Everything is optional, and a network without keys isn't offered anywhere in Tern. ChatGPT Ads, WordPress, Shopify, GitHub and Vercel need no app here: you paste a key in the browser.
+Tern uses apps of your own to talk to the networks. For Instagram, create a Meta app; the same app also covers Facebook Pages. The same Meta app can also cover Meta Ads, and one Google app covers everything from Google. Threads has keys of its own, and TikTok, X and LinkedIn need apps of their own. Everything is optional, and a network without keys isn't offered anywhere in Tern. ChatGPT Ads, WordPress, Shopify, GitHub and Vercel need no app here: you paste a key in the browser.
 
 **[Setting up connections](docs/connections.md)** has the steps for each one, the redirect address to enter and what the network charges or limits.
 

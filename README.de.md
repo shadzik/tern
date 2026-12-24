@@ -46,7 +46,7 @@ Menü- und Schaltflächennamen der Netzwerke und von Claude stehen in dieser Anl
 
 ## 1. Die Entwickler-Apps anlegen
 
-Tern spricht mit den Netzwerken über Apps, die dir gehören. Für Instagram legst du eine Meta-App an; dieselbe App gilt auch für Facebook-Seiten. Sie kann auch Meta Ads abdecken, und eine Google-App reicht für alles von Google. Threads, TikTok, X und LinkedIn brauchen eigene Apps. Alles ist optional, und ein Netzwerk ohne Schlüssel taucht in Tern nirgends auf. ChatGPT Ads, WordPress, Shopify, GitHub und Vercel brauchen hier keine App: Dort fügst du im Browser einen Schlüssel ein.
+Tern spricht mit den Netzwerken über Apps, die dir gehören. Für Instagram legst du eine Meta-App an; dieselbe App gilt auch für Facebook-Seiten. Sie kann auch Meta Ads abdecken, und eine Google-App reicht für alles von Google. Threads hat eigene Schlüssel, und TikTok, X und LinkedIn brauchen eigene Apps. Alles ist optional, und ein Netzwerk ohne Schlüssel taucht in Tern nirgends auf. ChatGPT Ads, WordPress, Shopify, GitHub und Vercel brauchen hier keine App: Dort fügst du im Browser einen Schlüssel ein.
 
 **[Verbindungen einrichten](docs/connections.de.md)** beschreibt für jedes Netzwerk die Schritte, die Redirect-Adresse, die du eintragen musst, und was das Netzwerk berechnet oder begrenzt.
 

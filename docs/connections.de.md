@@ -38,20 +38,29 @@ Die Namen in den Portalen stehen hier auf Englisch. Die Portale ändern ihre Men
 
 ## Instagram und Facebook-Seiten
 
-Beide nutzen dieselbe Meta-App. Metas Anleitung: <https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login>.
+Beide nutzen dieselbe Meta-App. Metas Anleitungen: [eine App anlegen](https://developers.facebook.com/documentation/development/create-an-app), [der Use Case für Instagram](https://developers.facebook.com/documentation/development/create-an-app/instagram-use-case), [der Use Case für Seiten](https://developers.facebook.com/documentation/development/create-an-app/pages-use-case).
 
-1. Lege unter <https://developers.facebook.com/apps> eine **Business**-App an und füge das Produkt **Facebook Login for Business** hinzu.
-2. Trage in den Einstellungen von Facebook Login unter **Valid OAuth Redirect URIs** die Adresse `https://DEIN-HOST/connect/meta/callback` ein.
-3. Tern fordert diese Berechtigungen an:
-   - für Instagram: `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`
-   - für Facebook-Seiten: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_posts`, `pages_manage_engagement`, `read_insights`, `business_management`
+1. Lege unter <https://developers.facebook.com/apps> eine App an. Wähle im Schritt **Use cases** (Anwendungsfälle) den Filter **Content management** und setze ein Häkchen bei **Manage messaging and content on Instagram** und bei **Manage everything on your Page**. Brauchst du nur eines der beiden Netzwerke, reicht dessen Use Case.
 
-   Wenn du eine *Konfiguration* von Facebook Login for Business verwendest, trag ihre ID in `META_LOGIN_CONFIG_ID` ein und nimm die Instagram-Berechtigungen darin auf. Lege für Facebook-Seiten eine zweite Konfiguration an und trag ihre ID in `META_PAGES_LOGIN_CONFIG_ID` ein. Weglassen kannst du sie nur, wenn die erste beide Listen enthält.
-4. Kopiere **App ID** und **App Secret** unter App settings > Basic.
+   Du kannst später Use Cases hinzufügen, aber keinen entfernen. Was nicht zu deiner Auswahl passt, ist ausgegraut. Lass den Use Case für **Facebook Login** weg: Meta erlaubt ihn nicht zusammen mit dem für Seiten.
+2. Wähle im Schritt **Business** dein Business-Portfolio oder verbinde später eines. Du brauchst es nur, um Konten von Personen außerhalb der App zu verbinden.
+3. Öffne im Dashboard den Use Case für Instagram und wähle **API setup with Facebook Login**. Eine App kann nur eine der beiden Varianten haben, und mit der für Instagram Login funktioniert Tern nicht. Klicke bei Content Management auf **Add all required permissions**. Öffne dann **Permissions and features** und füge `instagram_manage_comments` und `instagram_manage_insights` hinzu.
+4. Öffne den Use Case für Seiten und füge `pages_read_engagement`, `pages_read_user_content`, `pages_manage_posts`, `pages_manage_engagement` und `read_insights` hinzu.
+5. Trag unter **Facebook Login for Business > Settings** bei **Valid OAuth Redirect URIs** die Adresse `https://DEIN-HOST/connect/meta/callback` ein.
+6. Kopiere unter **App settings > Basic** die **App ID** und das **App secret** nach `META_APP_ID` und `META_APP_SECRET`.
 
-Personen mit einer Rolle in der App (**App roles**: Admin, Developer oder Tester) können sich ohne App Review verbinden. Für deine eigenen Konten und die deines Teams reicht das. App Review und Business Verification brauchst du nur, um Konten von Personen außerhalb der App zu verbinden.
+Eine ältere App vom Typ **Business** mit dem Produkt **Facebook Login for Business** funktioniert auch.
 
-**Prüfe, ob andere deine Beiträge sehen.** Manche Apps haben im Dashboard einen Schalter zwischen **Development** und **Live**. Was eine App im Modus Development veröffentlicht, zeigt Meta nur Personen mit einer Rolle in der App. Veröffentliche einen Testbeitrag auf Facebook und sieh ihn dir an, ohne angemeldet zu sein. Ist er nicht da, stell die App auf Live.
+Am Ende braucht die App alle Berechtigungen, die Tern anfordert:
+
+- für Instagram: `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`
+- für Facebook-Seiten: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_posts`, `pages_manage_engagement`, `read_insights`, `business_management`
+
+Eine *Konfiguration* von Facebook Login for Business brauchst du nicht. Wenn du eine verwendest, trag ihre ID in `META_LOGIN_CONFIG_ID` ein und nimm die Instagram-Berechtigungen darin auf. Lege für Facebook-Seiten eine zweite Konfiguration an und trag ihre ID in `META_PAGES_LOGIN_CONFIG_ID` ein. Weglassen kannst du sie nur, wenn die erste beide Listen enthält.
+
+Personen mit einer Rolle in der App (**App roles**: Admin, Developer oder Tester) können sich ohne App Review verbinden. Für deine eigenen Konten und die deines Teams reicht das. Um Konten von Personen außerhalb der App zu verbinden, brauchst du Business Verification und App Review, und die App muss veröffentlicht sein.
+
+**Prüfe, ob andere deine Beiträge sehen.** Eine neue App ist im Modus **Development**, und was sie auf Facebook veröffentlicht, zeigt Meta nur Personen mit einer Rolle in der App. Veröffentliche einen Testbeitrag auf Facebook und sieh ihn dir an, ohne angemeldet zu sein. Ist er nicht da, veröffentliche die App: Wähle links im Menü **Publish**. Vorher will Meta einige Angaben, die du unter **App settings > Basic** einträgst: ein App-Icon (512 bis 1024 Pixel breit und hoch), die Adresse deiner Datenschutzerklärung und eine Adresse, unter der steht, wie man seine Daten löschen lassen kann. Bist du in der EU geschäftlich tätig, will Meta auch einen Kontakt für den Datenschutz. Bei Apps mit dem Use Case für Instagram verlangt Metas Anleitung außerdem ein verifiziertes Unternehmen.
 
 Gut zu wissen:
 
@@ -62,9 +71,9 @@ Gut zu wissen:
 
 ## Threads
 
-Threads gehört zu Meta, braucht aber eine App mit dem Anwendungsfall (Use Case) **Threads**, und der hat eine eigene ID und ein eigenes Secret. Metas Anleitung: <https://developers.facebook.com/docs/threads/get-started>.
+Threads gehört zu Meta, braucht aber den Use Case **Threads**, und der hat eine eigene ID und ein eigenes Secret. Metas Anleitung: <https://developers.facebook.com/docs/threads/get-started>.
 
-1. Lege unter <https://developers.facebook.com/apps> eine App an und wähle den Use Case **Access the Threads API**.
+1. Lege unter <https://developers.facebook.com/apps> eine App an und wähle den Use Case **Access the Threads API**. Du kannst ihn auch der Meta-App hinzufügen, die du schon hast, falls er dort nicht ausgegraut ist.
 2. Tern fragt nach diesen Berechtigungen, füge sie also dem Use Case hinzu: `threads_basic`, `threads_content_publish`, `threads_read_replies`, `threads_manage_replies`, `threads_manage_insights`, `threads_delete`.
 3. Trag in den **Settings** des Use Case diese drei Adressen ein:
    - **Client OAuth Settings** (Valid OAuth Redirect URIs): `https://DEIN-HOST/connect/threads/callback`
@@ -192,7 +201,7 @@ Konten unter einem Verwaltungskonto funktionieren ebenfalls. Anlegen kann Tern S
 
 ## Meta Ads und die Werbebibliothek
 
-1. Füge der Meta-App, die du für Instagram nutzt, die **Marketing API** hinzu.
+1. Füge der Meta-App, die du für Instagram nutzt, den Use Case **Create & manage ads with Marketing API** hinzu.
 2. Tern fordert `ads_read`, `ads_management`, `pages_show_list`, `pages_read_engagement` und `business_management` an. Wenn du eine Konfiguration von Facebook Login for Business verwendest, lege eine mit diesen Berechtigungen an und trag ihre ID in `META_ADS_LOGIN_CONFIG_ID` ein.
 3. Setze `META_ADS=true`, starte Tern neu und verbinde Meta Ads.
 
