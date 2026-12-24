@@ -1,5 +1,6 @@
 /** Emails about what happens while nobody is looking. */
 import { describe, expect, it } from 'vitest';
+import type { Extension } from '../src/extension.js';
 import { letterHtml, letterText, type Letter } from '../src/mail.js';
 import { getNetworkConnection, markNetworkConnection, saveConnection } from '../src/networks/store.js';
 import type { LoginId } from '../src/networks/types.js';
@@ -10,13 +11,13 @@ import { DAY, HOUR, IG_A, PASSWORD, startTern } from './support.js';
 const [OWNER, MEMBER] = ['owner@example.test', 'member@example.test'];
 const MINUTE = 60_000;
 
-async function open(o: { mail?: false } = {}) {
+async function open(o: { mail?: false; extensions?: Extension[] } = {}) {
   const sent: Array<Letter & { to: string }> = [];
   const lines: string[] = [];
   const server = { answer: undefined as (() => Promise<void>) | undefined };
   const mail = { send: async (to: string, letter: Letter) => { await server.answer?.(); sent.push({ to, ...letter }); } };
   const log = { debug() {}, info() {}, warn() {}, error: (m: string) => void lines.push(m) };
-  const t = await startTern({ log, env: { SCHEDULER_INTERVAL_MS: '60000' }, ...(o.mail === false ? { extensions: [{ name: 'ears', onEvent() {} }] } : { mail }) });
+  const t = await startTern({ log, env: { SCHEDULER_INTERVAL_MS: '60000' }, ...(o.mail === false ? { extensions: [{ name: 'ears', onEvent() {} }] } : { mail, extensions: o.extensions }) });
   const { db, notices } = t.ctx;
   const { plans } = t.tern;
   const media = (await t.image()).id;
@@ -263,6 +264,24 @@ describe('who gets the emails', () => {
     t.db.audit(t.a, null, 'plan.failed', { planId: id });
     removeMembership(t.db, t.a, t.member.id);
     expect((await t.send()).map((m) => [m.to, m.subject])).toEqual([[OWNER, 'A post was not published']]);
+  });
+
+  it('is also decided by extensions, and a mistake there holds up nobody else', async () => {
+    const answer: Record<string, () => boolean> = {};
+    const t = await open({ extensions: [{ name: 'blocks', mayEmail: (userId) => answer[userId]?.() ?? true }] });
+    const second = await createUser(t.db, 'second@example.test', PASSWORD);
+    const third = await createUser(t.db, 'third@example.test', PASSWORD);
+    for (const u of [second, third]) setMembership(t.db, t.a, u.id, 'owner');
+    answer[second.id] = () => false;
+    answer[t.owner.id] = () => {
+      throw new Error('oops');
+    };
+    await t.submit('X');
+    expect((await t.send()).map((m) => m.to)).toEqual(['third@example.test']);
+    expect(t.lines).toEqual(['email about a workspace not sent, trying again later']);
+    // What failed is tried again, what was refused isn't.
+    answer[t.owner.id] = answer[second.id] = () => true;
+    expect((await t.send()).map((m) => m.to)).toEqual([OWNER]);
   });
 
   it('is nobody without a mail server', async () => {

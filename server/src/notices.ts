@@ -208,10 +208,10 @@ export class Notices {
     );
     const done = () => db.transaction(() => rows.forEach((r) => db.run('DELETE FROM notices WHERE id = ?', r.id)));
     const user = getUserById(db, g.user_id);
-    const letter = user && this.letter(g, rows);
-    if (!letter) return done();
     const failures = this.next.get(keyOf(g))?.failures ?? 0;
     try {
+      const letter = user && this.letter(g, rows);
+      if (!letter) return done();
       await mail!.send(user.email, letter);
       if (this.stopped) return;
       done();
@@ -229,7 +229,7 @@ export class Notices {
   private letter(g: Group, rows: Array<{ kind: Kind; subject_id: string }>): Letter | undefined {
     const { ctx } = this;
     const role = getRole(ctx.db, g.workspace_id, g.user_id);
-    if (!role || !emailChoice(ctx, g.user_id)[CHOICE[g.topic]]) return undefined;
+    if (!role || !emailChoice(ctx, g.user_id)[CHOICE[g.topic]] || !ctx.extensions.mayEmail(g.user_id)) return undefined;
     const lang = languageOf(ctx, g.user_id) ?? 'en';
     if (g.topic === 'report') {
       const found = storedReport(ctx, g.workspace_id, rows.at(-1)!.subject_id);

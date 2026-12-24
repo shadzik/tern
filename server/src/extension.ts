@@ -138,6 +138,11 @@ export interface Extension {
    * numbers are not even read, and nobody gets an email.
    */
   beforeReport?(workspaceId: string, ctx: AppContext): void;
+  /**
+   * Whether somebody gets the emails about their workspaces, such as posts that wait for approval and the weekly report. Return false
+   * for a person whose account is blocked, for example. Those emails are then dropped, not kept for later.
+   */
+  mayEmail?(userId: string, ctx: AppContext): boolean;
   /** Runs before each post goes out, scheduled or not. Throw a PlanError to stop it: the post fails with that message. */
   beforePublish?(plan: Plan, ctx: AppContext): void | Promise<void>;
   /** Hears what the use of a network costs, right after it. An error here is logged and stops nothing. */
@@ -261,6 +266,10 @@ export class Extensions {
 
   beforeReport(workspaceId: string): void {
     for (const e of this.list) e.beforeReport?.(workspaceId, this.ctx());
+  }
+
+  mayEmail(userId: string): boolean {
+    return this.list.every((e) => e.mayEmail?.(userId, this.ctx()) ?? true);
   }
 
   async beforePublish(plan: Plan): Promise<void> {

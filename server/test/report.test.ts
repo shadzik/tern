@@ -378,6 +378,9 @@ describe('who gets it', () => {
     // Whoever takes a plan the same day gets the report.
     error = undefined;
     expect(await t.run(NOW + 4 * HOUR)).toHaveLength(2);
+
+    const owners = await open({ extensions: [{ name: 'blocks', mayEmail: (userId, { db }) => getUserById(db, userId)!.email === OWNER }] });
+    expect((await owners.run()).map((m) => m.to)).toEqual([OWNER]);
   });
 
   it('is nobody without a mail server', async () => {
