@@ -12,6 +12,7 @@ A few services need no app. For those, an owner pastes a key on the workspace pa
 |---|---|---|
 | [Instagram and Facebook Pages](#instagram-and-facebook-pages) | `META_APP_ID`, `META_APP_SECRET` | `https://YOUR-HOST/connect/meta/callback` |
 | [Threads](#threads) | `THREADS_APP_ID`, `THREADS_APP_SECRET` | `https://YOUR-HOST/connect/threads/callback` |
+| [TikTok](#tiktok) | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | `https://YOUR-HOST/connect/tiktok/callback` |
 | [X](#x) | `X_CLIENT_ID`, `X_CLIENT_SECRET` | `https://YOUR-HOST/connect/x/callback` |
 | [YouTube](#youtube) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://YOUR-HOST/connect/google/callback` |
 | [Google Business Profile](#google-business-profile) | the same, plus `GOOGLE_BUSINESS_PROFILE=true` | the same |
@@ -79,6 +80,28 @@ Good to know:
 - A login lasts 60 days. Tern renews it by itself about once a month, so it goes on for as long as the server runs.
 - An app can answer only under the posts of the account that is connected.
 - When somebody removes your app in Threads, the second address tells Tern that the login has ended. When they ask for their data to be deleted, the third one makes Tern delete the login, the account's name and numbers and the links to its posts, and cancel what was still waiting to go out.
+
+## TikTok
+
+1. At <https://developers.tiktok.com>, open **Manage apps**, click **Connect an app**, and choose the platform **Web** with your website's address. TikTok's guide: <https://developers.tiktok.com/doc/getting-started-create-an-app/>.
+2. Under **Products**, click **Add products** and add **Login Kit** and **Content Posting API**. Enter `https://YOUR-HOST/connect/tiktok/callback` as the **Redirect URI** of Login Kit, and switch on **Direct Post** in the Content Posting API.
+3. Under **Scopes**, click **Add Scopes** and add the ones Tern asks for: `user.info.basic`, `user.info.profile`, `user.info.stats`, `video.list`, `video.publish`, `video.upload`.
+4. For photos, TikTok has to know that the address they come from is yours. Click **URL properties**, then **Verify properties**, and confirm the domain of `PUBLIC_BASE_URL` (or of `MEDIA_PUBLIC_BASE_URL`, if you set it). Videos also work without this: Tern then uploads them itself.
+5. Copy the **Client key** and the **Client secret** into `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`.
+
+**What TikTok has to check.** There are two steps, and TikTok decides both:
+
+- **The app itself.** Until TikTok has reviewed it, it works in a **Sandbox** only: create one with the switch next to the app's name, and add up to 10 accounts under **Sandbox settings > Target users**. For the review, TikTok wants a public website that links to its terms and privacy policy, a text on how the app uses each scope, and a video of the whole way from signing in to the post. Its [guidelines](https://developers.tiktok.com/doc/app-review-guidelines/) turn down apps for private use. A server for your own team alone will therefore probably stay in the sandbox.
+- **Public posts.** Until TikTok has also [audited](https://developers.tiktok.com/application/content-posting-api) the app, every post that Tern publishes is visible to the account itself only, the account has to be set to private at that moment, and only 5 people can post in 24 hours. Once the audit is through, set `TIKTOK_AUDITED=true`: only then does Tern offer the other choices.
+
+**Drafts don't need the audit.** Tern sends the video to the inbox of the TikTok app, where somebody adds the text and TikTok's own sounds and posts it. Without the audit, this is the better way.
+
+Good to know:
+
+- TikTok wants a person to choose who sees a post, whether others may comment or use it, and whether it advertises something. So Claude can't schedule a finished TikTok post, not even with auto-approve: an owner makes these choices on the approval page.
+- An account can post about 15 times a day through apps like Tern, and five drafts can wait at a time. How long a video may be depends on the account, up to 10 minutes.
+- TikTok gives apps the views, likes, comments and shares of public posts, but no watch time and no texts of comments. Those are in TikTok Studio.
+- A login lasts 180 days. Tern asks TikTok for a new one in time, also when nobody uses the account. Should TikTok not give one, the workspace's owners get an email a week before the login ends.
 
 ## X
 

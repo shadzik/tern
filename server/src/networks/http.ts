@@ -42,12 +42,24 @@ export class ApiError extends Error {
     const label = LABELS[this.network];
     if (this.wrongApp) return `${label} does not accept the app's client id and secret. Check them in the server's settings.`;
     if (this.kind === 'auth') return `The ${label} login must be reconnected.`;
+    if (this.network === 'tiktok' && this.code && TIKTOK_HINTS[this.code]) return TIKTOK_HINTS[this.code];
     if (this.network === 'x' && this.httpStatus === 402) return 'X charges for API calls: the developer account needs credits (console.x.com).';
     if (this.kind === 'permission') return `The ${label} connection may lack a permission, or the account may not be allowed to do this.`;
     if (this.kind === 'rate_limit') return `${label} limit reached; try later.`;
     return undefined;
   }
 }
+
+/** What TikTok's own words leave open. */
+const TIKTOK_HINTS: Record<string, string> = {
+  unaudited_client_can_only_post_to_private_accounts: 'Until TikTok has checked the app of this server, the TikTok account must be set to private.',
+  url_ownership_unverified: 'TikTok only loads pictures from a domain that the server admin has confirmed in the TikTok app.',
+  spam_risk_too_many_pending_share: 'Five drafts are already waiting in the TikTok app: post or delete one there first.',
+  spam_risk_too_many_posts: 'TikTok takes no more posts from apps for this account today.',
+  spam_risk_user_banned_from_posting: 'TikTok does not let this account post at the moment.',
+  reached_active_user_cap: 'TikTok lets no more people post through the app of this server today.',
+  app_version_check_failed: 'The TikTok app on the phone is too old for this and needs an update.',
+};
 
 export interface ApiRequest {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -73,7 +85,7 @@ export interface ApiResponse {
 
 const QUOTA = /quota|ratelimit|rate_limit|uploadlimit|limitexceeded/i;
 
-/** Finds the code and message in the error formats of X, Google, LinkedIn, Threads and Facebook's upload address. */
+/** Finds the code and message in the error formats of X, Google, LinkedIn, Threads, TikTok and Facebook's upload address. */
 function explain(body: any): { code?: string; reason?: string; message?: string } {
   if (!body || typeof body !== 'object') return {};
   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.replace(/<[^>]+>/g, '').trim() : undefined);
@@ -108,6 +120,24 @@ function metaKind(error: any): ErrorKind | undefined {
   return TRANSIENT_CODES.has(code) || error?.is_transient === true ? 'transient' : undefined;
 }
 
+/** TikTok uses 401 and 403 for all sorts of things. What a problem means is in its code. */
+function tiktokKind(code: string | undefined): ErrorKind | undefined {
+  if (code === 'scope_not_authorized' || code === 'scope_permission_missed') return 'permission';
+  if (code === 'rate_limit_exceeded' || code === 'reached_active_user_cap' || code?.startsWith('spam_risk_too_many')) return 'rate_limit';
+  if (code && TIKTOK_HINTS[code]) return 'rejected';
+  return code === 'access_token_invalid' ? 'auth' : code === 'internal_error' ? 'transient' : undefined;
+}
+
+/** TikTok says "ok" next to every good answer, and reports some problems with HTTP status 200. */
+const tiktokRefused = (body: any): boolean => {
+  const error = body?.error;
+  return typeof error === 'string' ? error !== '' : error !== undefined && error !== null && error.code !== 'ok';
+};
+
+/** Numbers that JavaScript can't hold exactly, such as TikTok's ids of posts, stay the text they were. */
+const exactly = (_key: string, value: unknown, context?: { source?: string }): unknown =>
+  typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value) && context?.source ? context.source : value;
+
 function errorFrom(network: ApiId, res: Response, body: any, uncertainIfTransient: boolean): ApiError {
   const { status } = res;
   const { code, reason, message } = explain(body);
@@ -118,6 +148,7 @@ function errorFrom(network: ApiId, res: Response, body: any, uncertainIfTransien
   else if (status === 403) kind = 'permission';
   else if (status >= 500) kind = 'transient';
   if (network === 'threads') kind = metaKind(body?.error) ?? kind;
+  if (network === 'tiktok') kind = tiktokKind(code) ?? kind;
   return new ApiError(network, {
     kind,
     httpStatus: status,
@@ -165,11 +196,12 @@ export async function callApi(fetchImpl: typeof fetch, network: ApiId, req: ApiR
     }
     let parsed: any = {};
     try {
-      if (text) parsed = JSON.parse(text);
+      if (text) parsed = JSON.parse(text, network === 'tiktok' ? exactly : undefined);
     } catch {
       parsed = undefined;
     }
-    if (res.ok || req.accept?.includes(res.status)) return { status: res.status, headers: res.headers, body: parsed ?? {} };
+    const good = res.ok && !(network === 'tiktok' && tiktokRefused(parsed));
+    if (good || req.accept?.includes(res.status)) return { status: res.status, headers: res.headers, body: parsed ?? {} };
     throw errorFrom(network, res, parsed, req.publishes === true);
   };
 

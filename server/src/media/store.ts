@@ -620,20 +620,44 @@ export class MediaStore {
     return this.signedUrl(rec, MEDIA_LIMITS.publishUrlTtlSeconds, this.cfg.mediaPublicBaseUrl);
   }
 
-  /** Express handler for GET /m/:mediaId/:exp/:sig/:name — public, signature-checked downloads (Meta fetches these). */
-  handleGet = (req: Request, res: Response): void => {
+  /** The same for a network that takes pictures up to 1080p: a bigger one is made smaller when it is fetched. */
+  publishUrl1080(rec: MediaRecord): string {
+    const { width, height } = rec;
+    if (!width || !height || (Math.min(width, height) <= 1080 && Math.max(width, height) <= 1920)) return this.publishUrl(rec);
+    this.requirePublicBaseUrl();
+    const exp = Math.floor(Date.now() / 1000) + MEDIA_LIMITS.publishUrlTtlSeconds;
+    const sig = this.keys.sign(this.keys.mediaSigningKey, `${rec.id}.${exp}.1080`);
+    return `${this.cfg.mediaPublicBaseUrl}/m/${rec.id}/${exp}/${sig}/1080/${encodeURIComponent(this.fileName(rec))}`;
+  }
+
+  /** Express handler for GET /m/:mediaId/:exp/:sig/1080/:name. */
+  handleGet1080 = async (req: Request, res: Response): Promise<void> => {
+    const rec = this.publicFile(req, res, '.1080');
+    if (!rec) return;
+    const [width, height] = (rec.width ?? 0) > (rec.height ?? 0) ? [1920, 1080] : [1080, 1920];
+    const picture = await sharp(this.filePath(rec)).resize({ width, height, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 90, mozjpeg: true }).toBuffer();
+    res.set({ 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' }).type('image/jpeg').send(picture);
+  };
+
+  /** The file that a signed link leads to. Undefined if the link is not good, which the visitor has then been told. */
+  private publicFile(req: Request, res: Response, variant = ''): MediaRecord | undefined {
     const mediaId = String(req.params['mediaId'] ?? '');
     const exp = Number(req.params['exp']);
     const sig = String(req.params['sig'] ?? '');
-    if (!Number.isInteger(exp) || !this.keys.verify(this.keys.mediaSigningKey, `${mediaId}.${exp}`, sig) || exp * 1000 < Date.now()) {
+    if (!Number.isInteger(exp) || !this.keys.verify(this.keys.mediaSigningKey, `${mediaId}.${exp}${variant}`, sig) || exp * 1000 < Date.now()) {
       res.status(403).type('text/plain').send('Link expired or invalid.');
-      return;
+      return undefined;
     }
     const rec = this.getAny(mediaId);
-    if (!rec || rec.status !== 'ready') {
-      res.status(404).type('text/plain').send('Not found.');
-      return;
-    }
+    if (rec?.status === 'ready') return rec;
+    res.status(404).type('text/plain').send('Not found.');
+    return undefined;
+  }
+
+  /** Express handler for GET /m/:mediaId/:exp/:sig/:name — public, signature-checked downloads (Meta fetches these). */
+  handleGet = (req: Request, res: Response): void => {
+    const rec = this.publicFile(req, res);
+    if (!rec) return;
     // Relative to the media folder: with a full path, `dotfiles` would also refuse a data folder such as ~/.tern.
     res.sendFile(path.relative(this.root, this.filePath(rec)), {
       root: this.root,

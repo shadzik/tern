@@ -202,10 +202,15 @@ describe('editing a post on the website', () => {
   it('says so when the account is gone', async () => {
     const t = await startTern();
     const id = await t.plan((await t.image()).id, { approve: false });
+    // A story has no texts, so there is no field that a problem could point at.
+    const frame = { op: 'ig_publish_story', args: { igAccountId: IG_A, mediaId: (await t.image(1080, 1920)).id } };
+    const { plan: story } = await t.tern.plans.submit({ workspaceId: t.a, userId: t.owner.id, clientId: null, provider: 'meta_ig', steps: [frame], publishAt: new Date(Date.now() + DAY).toISOString(), timeZone: 'UTC', additional: true });
     const e = await editor(t, id);
+    const s = await editor(t, story.id);
     t.ctx.db.run('DELETE FROM ig_accounts WHERE ig_user_id = ?', IG_A);
     const r = await e.save({ 's0.caption': 'New' });
     expect([r.status, r.html.includes(`Instagram account ${IG_A} is not connected to this workspace.`)]).toEqual([422, true]);
+    expect((await s.save()).status).toBe(422);
   });
 
   it('takes no form from another site', async () => {

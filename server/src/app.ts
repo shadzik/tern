@@ -57,6 +57,9 @@ export function createApp(ctx: AppContext): TernApp {
 
   // Public media downloads (Meta and Google fetch these) and signed upload targets. No cookies, no body parsers.
   app.get('/m/:mediaId/:exp/:sig/:name', ctx.media.handleGet);
+  app.get('/m/:mediaId/:exp/:sig/1080/:name', (req, res, next) => {
+    ctx.media.handleGet1080(req, res).catch(next);
+  });
   app.put('/uploads/:mediaId/:part', (req, res, next) => {
     ctx.media.handlePut(req, res).catch(next);
   });

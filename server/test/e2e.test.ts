@@ -392,7 +392,7 @@ describe('MCP tools', () => {
     const link = await call('tern_connect_link', { source: 'youtube' });
     expect(link.isError).toBe(true);
     expect(link.data.error).toBe('source_not_set_up');
-    expect((await call('tern_connect_link', { source: 'tiktok' })).data.error).toBe('source_not_supported');
+    expect((await call('tern_connect_link', { source: 'pinterest' })).data.error).toBe('source_not_supported');
     expect((await call('tern_connect_link', { source: 'facebook' })).data.url).toBe(`${base}/app/w/${wsId}/connect/facebook`);
   });
 

@@ -1,6 +1,6 @@
 ---
 name: viral-reel-planner
-description: Plan a short-form video (Instagram Reel, YouTube Short; TikTok from what you paste) backwards from the one result you want, building the hook checklist from your own winners and losers pulled through the Tern MCP (skip rate, watch time, shares, saves). Use when someone says "help me go viral", "plan a reel", "I have an idea for a video", "how do I get more shares", "my reels get no views", or "what should my next reel be".
+description: Plan a short-form video (Instagram Reel, YouTube Short, TikTok) backwards from the one result you want, building the hook checklist from your own winners and losers pulled through the Tern MCP (skip rate, watch time, shares, saves). Use when someone says "help me go viral", "plan a reel", "I have an idea for a video", "how do I get more shares", "my reels get no views", or "what should my next reel be".
 license: MIT
 ---
 
@@ -22,6 +22,7 @@ Follow the settings, scope and capability rules in `rules.md` (in this skill's f
 - `meta_ig_list_media` (rowLimit 60) and `meta_ig_media_insights` in batches of 25: `views, reach, likes, comments, shares, saved, ig_reels_avg_watch_time, reels_skip_rate`. Reels at least 3 days old only. Request `ig_reels_avg_watch_time` and `reels_skip_rate` only for `mediaType: VIDEO` ids (one image in the batch fails the whole call).
 - If `brand/winners.md` is under 2 weeks old, use it and only pull reels posted since.
 - YouTube Shorts: `youtube_top_videos` (last 90 days) for views and averageViewDuration; `youtube_channel_analytics` with dimensions `["video"]`, metrics `["views","averageViewPercentage","subscribersGained","shares"]`, sort `-views`, rowLimit 200 for which videos earned subscribers.
+- TikTok (if in scope): `tiktok_list_posts` (rowLimit 60) for `views, likes, comments, shares` and `durationSeconds`. Watch time and skips are only in TikTok Studio: ask for a screenshot if they matter.
 - Read each reel's length from `durationSec` (Tern reads it from the video link); ask only when it is null. Ask the first spoken line for the top and bottom 5 if it isn't in `brand/winners.md`.
 
 **Second source: other accounts' reels (comparison only).** If `meta_ig_business_discovery` is in the tool list, pull recent reels from accounts the user names (or that `trend-radar` found) with their likes and comments. Otherwise use examples the user supplies (links or files), analysed with `reel-breakdown`. Your own winners stay the primary evidence; other accounts show formats and hook shapes worth trying, never wording to copy.

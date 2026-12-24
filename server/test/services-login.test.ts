@@ -226,7 +226,7 @@ describe('who sees and does what', () => {
     const { t } = await connected(SERVICES);
     const { tools } = await listed(t, t.owner.id);
     for (const tool of tools) {
-      const writes = /_(create|update|delete|remove|set|append|submit|request|trash|upload|redeploy|open|publish|reply|cancel|move|complete)(_|$)/.test(tool.name) && !/publish_status|list_|get_|gsc_get/.test(tool.name);
+      const writes = /_(create|update|delete|remove|set|append|submit|request|trash|upload|redeploy|open|publish|send|reply|cancel|move|complete)(_|$)/.test(tool.name) && !/publish_status|list_|get_|gsc_get/.test(tool.name);
       expect([tool.name, tool.annotations?.readOnlyHint !== true]).toEqual([tool.name, writes]);
       expect([tool.name, tool.description!.length < 2000]).toEqual([tool.name, true]);
       if (/_(delete|remove|trash)_/.test(tool.name)) expect([tool.name, 'confirm' in tool.inputSchema.properties!]).toEqual([tool.name, true]);

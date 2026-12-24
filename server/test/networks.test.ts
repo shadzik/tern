@@ -11,7 +11,7 @@ import { ENV, fakeNetworks } from './mock-networks.js';
 import { DAY, IG_A, json, rawServer, startTern } from './support.js';
 
 type Net = ReturnType<typeof fakeNetworks>;
-const OTHERS = ['meta_pages', 'threads', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp'] as const;
+const OTHERS = ['meta_pages', 'threads', 'tiktok', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp'] as const;
 
 async function start(o: { connect?: readonly NetworkId[]; env?: Record<string, string>; timeout?: number; extensions?: Extension[] } = {}) {
   const net: Net = fakeNetworks();
@@ -45,6 +45,7 @@ describe('logging in at a network', () => {
   const EXPECTED: Record<(typeof OTHERS)[number], { host: string; id: string; name: string; expires: boolean; refresh: boolean }> = {
     meta_pages: { host: 'www.facebook.com', id: '700', name: 'Tennis Page', expires: false, refresh: false },
     threads: { host: 'threads.com', id: '26300000000000001', name: 'Coach Threads', expires: true, refresh: true },
+    tiktok: { host: 'www.tiktok.com', id: '-000Coach_1', name: 'Coach on TikTok', expires: true, refresh: true },
     x: { host: 'x.com', id: '900', name: 'Coach', expires: true, refresh: true },
     youtube: { host: 'accounts.google.com', id: 'UCcoach', name: 'Coach TV', expires: true, refresh: true },
     linkedin_pages: { host: 'www.linkedin.com', id: '55', name: 'Tennis GmbH', expires: true, refresh: false },
@@ -66,7 +67,7 @@ describe('logging in at a network', () => {
     // Nothing in the database gives a token away.
     expect(JSON.stringify([t.ctx.db.all('SELECT * FROM connections'), t.ctx.db.all('SELECT * FROM channels'), t.ctx.db.all('SELECT * FROM audit_log')])).not.toMatch(/at-|rt-|PAGE|LONG/);
     const html = await (await get(`/app/w/${ws}`)).text();
-    expect(html).toContain(network === 'x' ? '@coach' : want.name);
+    expect(html).toContain(network === 'x' ? '@coach' : network === 'tiktok' ? '@coach.tok' : want.name);
     const list = ok(await call('tern_list_connections'));
     expect(list.notConnected).not.toContain(network);
     expect(list.connections.find((c: any) => c.provider === network)).toMatchObject({ status: 'connected', selectedIds: [want.id] });
@@ -82,6 +83,9 @@ describe('logging in at a network', () => {
     const threads = await scopes('threads');
     expect(threads.p.get('scope')!.split(',')).toEqual(['threads_basic', 'threads_content_publish', 'threads_read_replies', 'threads_manage_replies', 'threads_manage_insights', 'threads_delete']);
     expect([threads.p.get('client_id'), threads.p.get('redirect_uri')]).toEqual(['4400', `${t.base}/connect/threads/callback`]);
+    const tiktok = await scopes('tiktok');
+    expect(tiktok.p.get('scope')).toBe('user.info.basic,user.info.profile,user.info.stats,video.list,video.publish,video.upload');
+    expect([tiktok.p.get('client_key'), tiktok.p.get('client_id'), tiktok.p.get('redirect_uri')]).toEqual(['tt-key', null, `${t.base}/connect/tiktok/callback`]);
     const x = await scopes('x');
     expect(x.scopes).toContain('offline.access');
     expect([x.p.get('code_challenge_method'), x.p.get('client_id'), x.p.get('redirect_uri')]).toEqual(['S256', 'x-id', `${t.base}/connect/x/callback`]);
@@ -166,14 +170,14 @@ describe('logging in at a network', () => {
     const cookie = await t.login();
     const page = (await t.open(`/app/w/${t.a}`, cookie)).html;
     expect(page).toContain('/connect/facebook');
-    for (const s of ['threads', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'business_profile']) {
+    for (const s of ['threads', 'tiktok', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'business_profile']) {
       expect([s, page.includes(`/connect/${s}"`)]).toEqual([s, false]);
       expect([s, (await fetch(`${t.base}/app/w/${t.a}/connect/${s}`, { redirect: 'manual', headers: { cookie } })).status]).toEqual([s, 500]);
     }
     const call = await t.tools(t.owner.id);
     expect(await call('tern_list_connections')).toMatchObject({
       notConnected: ['meta_pages', 'chatgpt_ads', 'wordpress', 'shopify', 'github', 'vercel'],
-      notAvailable: ['threads', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp', 'ga4', 'gsc', 'gtm', 'sheets', 'meta_ads', 'google_ads', 'linkedin_ads', 'x_ads'],
+      notAvailable: ['threads', 'tiktok', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp', 'ga4', 'gsc', 'gtm', 'sheets', 'meta_ads', 'google_ads', 'linkedin_ads', 'x_ads'],
     });
     expect((await call('channel_submit_plan', { provider: 'x', steps: [{ op: 'x_create_post', args: { text: 'x' } }], publishAt: '2027-01-01T10:00', timeZone: 'UTC' })).error).toBe('provider_not_supported');
   });

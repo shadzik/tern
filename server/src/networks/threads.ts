@@ -3,11 +3,12 @@ import { num, str, toUnixSeconds } from '../meta/instagram.js';
 import { ApiError, callApi } from './http.js';
 import type { OpArgsOf } from './ops.js';
 import { isPassing, mediaRefused, poll, readyMedia, stillProcessing, uncertain } from './publishing.js';
-import { checkLogin, Session } from './session.js';
-import { toConnection, updateChannel } from './store.js';
+import { Session } from './session.js';
+import { updateChannel } from './store.js';
 import type { Channel, Discovered, Published } from './types.js';
 
 const API = 'https://graph.threads.com/v1.0';
+const DAY = 86_400_000;
 const PROFILE = 'id,username,name,threads_biography,is_verified';
 
 const profileUrl = (username: string | null) => (username ? `https://www.threads.com/@${username}` : null);
@@ -20,24 +21,6 @@ export async function discoverThreads(ctx: AppContext, token: string): Promise<D
   const username = str(me.username);
   const name = str(me.name) || username || id;
   return { account: { id, name }, channels: [{ id, name, handle: username, url: profileUrl(username) }] };
-}
-
-const DAY = 86_400_000;
-/** Threads renews a login only while it is valid, so a workspace that rests for two months would lose it. */
-const RENEW_WITH_DAYS_LEFT = 30;
-const PER_RUN = 100;
-
-/** Renews the logins that have less than half of their 60 days left. The scheduler calls this every hour. */
-export async function keepThreads(ctx: AppContext, o: { stopping: () => boolean }): Promise<void> {
-  const due = ctx.db.all(
-    "SELECT * FROM connections WHERE network = 'threads' AND status = 'connected' AND token_expires_at < ? ORDER BY token_expires_at LIMIT ?",
-    Date.now() + RENEW_WITH_DAYS_LEFT * DAY,
-    PER_RUN,
-  );
-  for (const row of due) {
-    if (o.stopping()) return;
-    await checkLogin(ctx, toConnection(row));
-  }
 }
 
 // ---------- Reading ----------

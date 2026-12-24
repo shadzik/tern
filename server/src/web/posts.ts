@@ -38,7 +38,7 @@ export const statusName = (t: Texts, status: string) => t.status[status as keyof
 export const statusKind = (status: string): 'ok' | 'warn' | 'bad' | '' =>
   status === 'published' || status === 'approved' || status === 'connected'
     ? 'ok'
-    : status === 'pending_approval' || status === 'publishing' || status === 'needs_reconnect'
+    : status === 'pending_approval' || status === 'publishing' || status === 'needs_reconnect' || status === 'draft_sent'
       ? 'warn'
       : status === 'failed' || status === 'rejected'
         ? 'bad'
@@ -84,6 +84,19 @@ export const mediaPreview = (ctx: AppContext, t: Texts, wsId: string, ids: strin
     return rec.kind === 'video' ? html`<video src="${url}" controls playsinline preload="metadata"></video>` : html`<img src="${url}" alt="">`;
   })}</div>`;
 
+const MUSIC_RULES = 'https://www.tiktok.com/legal/page/global/music-usage-confirmation/en';
+const BRAND_RULES = 'https://www.tiktok.com/legal/page/global/bc-policy/en';
+
+/** What somebody agrees to by posting on TikTok. TikTok wants it to stand next to the button. */
+export function tiktokConsent(t: Texts, advertises: string | undefined, undecided = false): Raw {
+  const { tiktok } = t.post;
+  const link = (href: string, name: string) => html`<a href="${href}" target="_blank" rel="noreferrer">${name}</a>`;
+  const music = link(MUSIC_RULES, tiktok.music);
+  const branded = link(BRAND_RULES, tiktok.branded);
+  const paid = advertises === 'paid_partnership' || advertises === 'both';
+  return html`<p>${tiktok.agree(paid ? html`${branded} ${tiktok.and} ${music}` : music)}${undecided && !paid ? html` ${tiktok.agreePaid(branded)}` : ''} ${tiktok.wait}</p>`;
+}
+
 /** When the login ends that a plan needs, if it has a fixed end. */
 export function loginEndOf(ctx: AppContext, plan: Plan): number | null {
   if (plan.provider === 'meta_ig') return null;
@@ -95,6 +108,9 @@ export function loginEndOf(ctx: AppContext, plan: Plan): number | null {
 export function detailValue(t: Texts, name: DetailName, value: string | boolean): Raw | string {
   if (typeof value === 'boolean') return value ? t.post.yes : t.post.no;
   if (name === 'privacy') return t.post.privacy[value as keyof Texts['post']['privacy']] ?? value;
+  if (name === 'visibility') return t.post.visibility[value as keyof Texts['post']['visibility']] ?? value;
+  if (name === 'advertises') return t.post.advertises[value as keyof Texts['post']['advertises']] ?? value;
+  if (name === 'coverMs') return `${value} ms`;
   if (name === 'replyControl') return t.post.replyControl[value as keyof Texts['post']['replyControl']] ?? value;
   if (name === 'format') return value === 'video' ? t.facebookVideo : t.postType.page_publish_video;
   if (name === 'button') {

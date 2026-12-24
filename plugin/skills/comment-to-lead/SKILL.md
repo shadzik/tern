@@ -30,7 +30,7 @@ For each post from the last 7 days, plus any older keyword post that's still liv
 - YouTube: `youtube_list_comments` (the whole channel, or one `videoId`).
 - Threads: `threads_list_posts` (last 30 days), then `threads_list_replies` for each post with `hasReplies`; leave out what is `byMe` or already `answered`.
 - X: `x_list_mentions`. X lets an app reply only to posts whose author mentioned or quoted the account; hand over the text for all others.
-- Tern can't read TikTok or comments on a personal LinkedIn profile: say so and ask the owner to check those apps.
+- TikTok gives no app its comments, and LinkedIn none from a personal profile: say so and ask the owner to check those apps.
 
 Skip comments the account already replied to. Read the oldest unanswered first: a question that waited two days goes to the top.
 

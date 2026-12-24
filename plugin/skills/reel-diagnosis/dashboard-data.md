@@ -27,7 +27,7 @@
     "footnote": "",
     "focusPost": "…"               // optional: open this post's diagnosis on load (reel-diagnosis uses this)
   },
-  "kpis": [   // 4-6 per platform. platform: "instagram" | "facebook" | "linkedin" | "youtube" | "x" | "gbp" | "all"
+  "kpis": [   // 4-6 per platform. platform: "instagram" | "facebook" | "linkedin" | "youtube" | "threads" | "tiktok" | "x" | "gbp" | "all"
     {"platform": "instagram", "label": "Views on this week's reels", "value": 21400, "baseline": 15800, "hero": true,
      "sub": "Median 1,180 reach per reel (usual 855)", "vsLabel": "last week"},   // vsLabel: what the baseline is ("vs last week"); default "usual"   // hero: the big number on the platform's card. Use a TOTAL for the period (vs the previous period); put the per-post median in sub
     {"platform": "instagram", "label": "Median reach", "value": 1180, "baseline": 855},
@@ -66,7 +66,7 @@
 
 `status_label` sets the wording on both the pills and the filter buttons (e.g. "Taking off" instead of "Winner").
 
-Posts are always listed newest first. Instagram rows use `reach`; Facebook, YouTube, LinkedIn and X rows use `views` (on X: `impressions`). With more than one platform in `meta.platforms` the page opens on an overview card per platform (its `hero` KPI, daily chart and 3 more KPIs), with a tab per platform.
+Posts are always listed newest first. Instagram rows use `reach`; Facebook, YouTube, LinkedIn, Threads, TikTok and X rows use `views` (on X: `impressions`). With more than one platform in `meta.platforms` the page opens on an overview card per platform (its `hero` KPI, daily chart and 3 more KPIs), with a tab per platform.
 
 **Write the verdict last.** It's the sentence people read first, so it comes from the numbers already on the page: every claim in it (best, worst, up, down, how much) must match a number shown in a KPI, chart or table. Re-read it against them before showing the dashboard.
 

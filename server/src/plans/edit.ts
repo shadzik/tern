@@ -1,7 +1,8 @@
 import type { AppContext } from '../context.js';
-import { THREADS_REPLIES } from '../networks/ops.js';
+import { THREADS_REPLIES, TIKTOK_ADVERTISES, TIKTOK_TEXT } from '../networks/ops.js';
 import { getChannel } from '../networks/store.js';
 import { THREADS_POST, threadsLength } from '../networks/threads-text.js';
+import type { Creator } from '../networks/tiktok.js';
 import { X_LONG_POST, X_POST, hasLongPosts, xLength } from '../networks/x-text.js';
 import { captionCounts } from '../meta/publish.js';
 import type { PlanError } from './common.js';
@@ -25,6 +26,12 @@ export type FieldLabel =
   | 'madeWithAi'
   | 'topicTag'
   | 'replyControl'
+  | 'visibility'
+  | 'allowComments'
+  | 'allowDuet'
+  | 'allowStitch'
+  | 'advertises'
+  | 'addMusic'
   | 'privacy'
   | 'madeForKids'
   | 'synthetic'
@@ -43,8 +50,8 @@ export interface EditField {
   /** Where the value is in the step's args, such as "event.title" or "altTexts.0". Also its name in the form. */
   path: string;
   label: FieldLabel;
-  /** 'long' and 'short' are for several lines, 'tags' is a list with commas. */
-  kind: 'long' | 'short' | 'line' | 'url' | 'time' | 'tags' | 'yesNo' | 'choice';
+  /** 'long' and 'short' are for several lines, 'tags' is a list with commas, 'check' is a box that starts empty. */
+  kind: 'long' | 'short' | 'line' | 'url' | 'time' | 'tags' | 'yesNo' | 'check' | 'choice';
   max?: number;
   required?: boolean;
   choices?: readonly string[];
@@ -54,15 +61,17 @@ export interface EditField {
   picture?: number;
   /** That file is a video. */
   video?: boolean;
+  /** The network doesn't allow this at the moment, so the box can't be ticked. */
+  off?: boolean;
 }
 
-export type EditProblem = { why: 'missing' | 'badUrl' | 'badTime' | 'empty' | 'angle' | 'linkTitle' | 'eventTimes' | 'topic' } | { why: 'tooLong' | 'hashtags' | 'mentions' | 'tags' | 'links'; count: number; max: number };
+export type EditProblem = { why: 'missing' | 'badUrl' | 'badTime' | 'empty' | 'angle' | 'linkTitle' | 'eventTimes' | 'topic' | 'paidPrivate' } | { why: 'tooLong' | 'hashtags' | 'mentions' | 'tags' | 'links'; count: number; max: number };
 
 const PRIVACY = ['public', 'unlisted', 'private'] as const;
 const BUTTONS = ['BOOK', 'ORDER', 'SHOP', 'LEARN_MORE', 'SIGN_UP', 'CALL'] as const;
 
-/** The fields of a step, in the order in which the form shows them. */
-export function editFields(ctx: AppContext, workspaceId: string, step: Step): EditField[] {
+/** The fields of a step, in the order in which the form shows them. `creator` is what TikTok allows its account right now, if it said so. */
+export function editFields(ctx: AppContext, workspaceId: string, step: Step, creator?: Creator): EditField[] {
   const kindOf = (id: string) => ctx.media.get(workspaceId, id)?.kind;
   const alts = (ids: string[] | undefined, max: number): EditField[] =>
     (ids ?? []).flatMap((id, i) => (kindOf(id) === 'video' ? [] : [{ path: `altTexts.${i}`, label: 'altText', kind: 'short', max, picture: i + 1 }]));
@@ -105,6 +114,28 @@ export function editFields(ctx: AppContext, workspaceId: string, step: Step): Ed
         { path: 'madeWithAi', label: 'madeWithAi', kind: 'yesNo', standard: 'false' },
       ];
     }
+    case 'tiktok_create_post': {
+      const { mediaIds, visibility } = step.args;
+      const video = kindOf(mediaIds[0]!) === 'video';
+      const box = (path: 'allowComments' | 'allowDuet' | 'allowStitch', allowed: boolean | undefined): EditField => ({ path, label: path, kind: 'check', standard: 'false', off: allowed === false });
+      return [
+        ...(video ? [] : [{ path: 'title', label: 'title', kind: 'line', max: TIKTOK_TEXT.title } as const]),
+        { path: 'text', label: 'text', kind: 'long', max: video ? TIKTOK_TEXT.video : TIKTOK_TEXT.photos },
+        // Nothing is chosen in advance here: TikTok wants the owner to do it. Without its answer, what was chosen before can stay.
+        { path: 'visibility', label: 'visibility', kind: 'choice', choices: creator?.visibility ?? (visibility ? [visibility] : []), standard: '' },
+        box('allowComments', creator?.comments),
+        ...(video ? [box('allowDuet', creator?.duet), box('allowStitch', creator?.stitch)] : [{ path: 'addMusic', label: 'addMusic', kind: 'check', standard: 'false' } as const]),
+        { path: 'advertises', label: 'advertises', kind: 'choice', choices: TIKTOK_ADVERTISES, standard: 'no' },
+        { path: 'madeWithAi', label: 'madeWithAi', kind: 'yesNo', standard: 'false' },
+      ];
+    }
+    case 'tiktok_send_draft':
+      return kindOf(step.args.mediaIds[0]!) === 'video'
+        ? []
+        : [
+            { path: 'title', label: 'title', kind: 'line', max: TIKTOK_TEXT.title },
+            { path: 'text', label: 'text', kind: 'long', max: TIKTOK_TEXT.photos },
+          ];
     case 'x_create_post': {
       const channel = getChannel(ctx.db, workspaceId, 'x', accountOf(step));
       return [
@@ -168,6 +199,14 @@ export function shownValue(step: Step, field: EditField): string {
   return Array.isArray(v) ? v.join(', ') : String(v);
 }
 
+/** How long a text is for the network that it goes to. */
+function lengthOf(op: Step['op'], f: EditField, value: string): number {
+  if (op === 'tiktok_create_post' || op === 'tiktok_send_draft') return value.length;
+  if (f.path === 'text' && op === 'x_create_post') return xLength(value);
+  if (f.path === 'text' && op === 'threads_create_post') return threadsLength(value);
+  return [...value].length;
+}
+
 /** Browsers send line breaks as CR LF, and networks would count those as two characters. */
 const lines = (s: string): string => s.replace(/\r\n?/g, '\n');
 
@@ -185,11 +224,11 @@ export function withEdits(step: Step, fields: readonly EditField[], sent: (path:
       put(args, f, undefined);
       continue;
     }
-    const length = f.path === 'text' && step.op === 'x_create_post' ? xLength(value) : f.path === 'text' && step.op === 'threads_create_post' ? threadsLength(value) : [...value].length;
+    const length = lengthOf(step.op, f, value);
     if (f.max !== undefined && length > f.max) problems.set(f.path, { why: 'tooLong', count: length, max: f.max });
     else if (f.kind === 'url' && !(URL.canParse(value) && /^https?:\/\/\S+$/i.test(value))) problems.set(f.path, { why: 'badUrl' });
     else if (f.kind === 'time' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) problems.set(f.path, { why: 'badTime' });
-    else if (f.kind === 'yesNo' && value !== 'true' && value !== 'false') problems.set(f.path, { why: 'missing' });
+    else if ((f.kind === 'yesNo' || f.kind === 'check') && value !== 'true' && value !== 'false') problems.set(f.path, { why: 'missing' });
     else if (f.kind === 'tags' && value.split(',').some((x) => [...x.trim()].length > 100)) problems.set(f.path, { why: 'tooLong', count: Math.max(...value.split(',').map((x) => [...x.trim()].length)), max: 100 });
     else if (f.kind === 'choice' && !f.choices!.includes(value)) problems.set(f.path, { why: 'missing' });
     else if (f.label === 'topicTag' && /[.&]/.test(value)) problems.set(f.path, { why: 'topic' });
@@ -198,7 +237,7 @@ export function withEdits(step: Step, fields: readonly EditField[], sent: (path:
       if (hashtags > 30) problems.set(f.path, { why: 'hashtags', count: hashtags, max: 30 });
       else if (mentions > 20) problems.set(f.path, { why: 'mentions', count: mentions, max: 20 });
     }
-    put(args, f, f.kind === 'yesNo' ? value === 'true' : f.kind === 'tags' ? value.split(',').map((x) => x.trim()).filter(Boolean) : value);
+    put(args, f, f.kind === 'yesNo' || f.kind === 'check' ? value === 'true' : f.kind === 'tags' ? value.split(',').map((x) => x.trim()).filter(Boolean) : value);
   }
   // Without its link, a link card has nothing left to say.
   if ((step.op === 'linkedin_create_post' || step.op === 'linkedin_profile_create_post') && step.args.link && !args['link']) {
@@ -206,6 +245,10 @@ export function withEdits(step: Step, fields: readonly EditField[], sent: (path:
       delete args[key];
       problems.delete(key);
     }
+  }
+  // Whoever chooses who sees a TikTok post has seen the other questions too, so their answers are written down with it.
+  if (step.op === 'tiktok_create_post' && args['visibility'] !== undefined) {
+    for (const f of fields) if (f.kind === 'check' || f.path === 'advertises') args[f.path] ??= f.kind === 'check' ? false : f.standard;
   }
   // The phone number of the profile is the target of this button, and Google refuses an address next to it.
   const { button } = args as { button?: { type: string; url?: string } };
@@ -240,8 +283,8 @@ function put(args: Record<string, unknown>, field: EditField, value: unknown): v
 /** The field that a refused step is about, if the check said so. */
 export function problemOf(fields: readonly EditField[], args: Record<string, unknown>, err: PlanError): [string, EditProblem] | undefined {
   const { why, count, max } = err.detail as { why?: string; count?: number; max?: number };
-  const path = { empty: fields[0]!.path, angle: /[<>]/.test(String(args['title'])) ? 'title' : 'description', linkTitle: 'linkTitle', linkMissing: 'link', tags: 'tags', buttonUrl: 'button.url', eventTimes: 'event.end', links: 'text' }[why ?? ''];
+  const path = { empty: fields[0]?.path, angle: /[<>]/.test(String(args['title'])) ? 'title' : 'description', linkTitle: 'linkTitle', linkMissing: 'link', tags: 'tags', buttonUrl: 'button.url', eventTimes: 'event.end', links: 'text', visibility: 'visibility', paidPrivate: 'advertises' }[why ?? ''];
   if (!path || !fields.some((f) => f.path === path)) return undefined;
   if (why === 'tags' || why === 'links') return [path, { why, count: count!, max: max! }];
-  return [path, { why: why === 'buttonUrl' || why === 'linkMissing' ? 'missing' : (why as 'empty' | 'angle' | 'linkTitle' | 'eventTimes') }];
+  return [path, { why: why === 'buttonUrl' || why === 'linkMissing' || why === 'visibility' ? 'missing' : (why as 'empty' | 'angle' | 'linkTitle' | 'eventTimes' | 'paidPrivate') }];
 }

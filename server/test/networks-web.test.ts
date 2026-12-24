@@ -8,6 +8,7 @@ import { Db } from '../src/db.js';
 import { createMcpServer } from '../src/mcp/tools.js';
 import { OPS } from '../src/networks/ops.js';
 import { saveConnection } from '../src/networks/store.js';
+import { CHOICE_GONE, TIKTOK_BUSY, TIKTOK_REASONS, tooLongText } from '../src/networks/tiktok-text.js';
 import { NETWORKS, SOURCES, type OtherNetwork } from '../src/networks/types.js';
 import { MediaError } from '../src/media/store.js';
 import { translation } from '../src/web/i18n/index.js';
@@ -17,6 +18,7 @@ import { DAY, json, startTern, tmpDir } from './support.js';
 const ACCOUNTS: Record<OtherNetwork, { id: string; name: string; handle?: string; data?: Record<string, unknown> }> = {
   meta_pages: { id: '700', name: 'Tennis Page' },
   threads: { id: '26300000000000001', name: 'Coach Threads', handle: 'coachthreads' },
+  tiktok: { id: '-000Coach_1', name: 'Coach on TikTok', handle: 'coach.tok' },
   x: { id: '900', name: 'Coach', handle: 'coach', data: { subscription: 'None' } },
   youtube: { id: 'UCcoach', name: 'Coach TV', handle: 'coachtv', data: { uploads: 'UU' } },
   linkedin_pages: { id: '55', name: 'Tennis GmbH', data: { role: 'ADMINISTRATOR' } },
@@ -30,7 +32,7 @@ async function start(o: { timeout?: number } = {}) {
   const t = await startTern({ net: net.net, env: ENV, containerTimeoutSeconds: o.timeout ?? 5 });
   t.meta.state.override = net.facebook;
   for (const [network, c] of Object.entries(ACCOUNTS) as Array<[OtherNetwork, (typeof ACCOUNTS)['x']]>) {
-    const app = network === 'threads' ? 'threads' : network === 'youtube' || network === 'gbp' ? 'google' : network === 'linkedin_profile' ? 'linkedin' : network === 'linkedin_pages' ? 'linkedin_pages' : 'x';
+    const app = network === 'threads' || network === 'tiktok' ? network : network === 'youtube' || network === 'gbp' ? 'google' : network === 'linkedin_profile' ? 'linkedin' : network === 'linkedin_pages' ? 'linkedin_pages' : 'x';
     const accessToken = (net.state.access[app] ||= `at-${app}`);
     saveConnection(t.ctx.db, t.ctx.keys, {
       workspaceId: t.a, userId: t.owner.id, network,
@@ -58,6 +60,9 @@ describe('the review page', () => {
       ['meta_pages', 'page_publish_video', { mediaId: video.id, description: 'mmm-3', title: 'ttt-3', coverMediaId: cover.id, format: 'video' }, ['mmm-3', 'ttt-3', video.id, cover.id]],
       ['threads', 'threads_create_post', { text: 'mmm-t', link: 'https://a.example/t', topicTag: '#ooo-t', replyControl: 'followers_only', madeWithAi: true }, ['mmm-t', 'https://a.example/t', 'ooo-t']],
       ['threads', 'threads_create_post', { mediaIds: [photo.id, video.id], altTexts: ['alt-3', 'alt-4'] }, ['alt-3 / alt-4', photo.id, video.id]],
+      ['tiktok', 'tiktok_create_post', { mediaIds: [video.id], text: 'mmm-k', coverMs: 1500, madeWithAi: true }, ['mmm-k', '1500 ms', video.id]],
+      ['tiktok', 'tiktok_create_post', { mediaIds: [photo.id, cover.id], title: 'ttt-k', text: 'mmm-l', addMusic: true }, ['ttt-k', 'mmm-l', photo.id, cover.id]],
+      ['tiktok', 'tiktok_send_draft', { mediaIds: [video.id] }, [video.id]],
       ['x', 'x_create_post', { text: 'mmm-4 https://a.example', mediaIds: [photo.id], madeWithAi: true }, ['mmm-4 https://a.example', photo.id]],
       [
         'youtube', 'youtube_upload_video',
@@ -87,14 +92,14 @@ describe('the review page', () => {
       const workspace = strip(await page(`/app/w/${t.a}`, lang, cookie));
       for (const [id, network, shown] of plans) {
         const html = strip(await page(`/app/plans/${id}`, lang, cookie));
-        for (const s of [...shown, network === 'x' ? '@coach' : network === 'threads' ? '@coachthreads' : ACCOUNTS[network].name]) expect([lang, network, s, html.includes(s)]).toEqual([lang, network, s, true]);
+        for (const s of [...shown, network === 'x' ? '@coach' : network === 'threads' ? '@coachthreads' : network === 'tiktok' ? '@coach.tok' : ACCOUNTS[network].name]) expect([lang, network, s, html.includes(s)]).toEqual([lang, network, s, true]);
         expect([lang, network, /undefined|\[object|null/.test(html)]).toEqual([lang, network, false]);
         expect([lang, network, workspace.includes(id)]).toEqual([lang, network, true]);
         if (lang === 'en') english.set(id, words(html));
         else {
           // What is the same in both languages is what the user wrote, or a name.
           const same = words(html).filter((w) => english.get(id)!.includes(w));
-          const known = [...shown, ...Object.values(ACCOUNTS).map((a) => a.name), '@coach', '@coachthreads', 'Threads', 'YouTube', 'Facebook', 'X', 'Tern', 'Deutsch', 'English', 'Polski', 'owner@example.test', 'Brand A', 'Link', 'Tags', 'Format', 'Text', 'Google Business Profile', 'Video'];
+          const known = [...shown, ...Object.values(ACCOUNTS).map((a) => a.name), '@coach', '@coachthreads', '@coach.tok', 'Threads', 'TikTok', 'YouTube', 'Facebook', 'X', 'Tern', 'Deutsch', 'English', 'Polski', 'owner@example.test', 'Brand A', 'Link', 'Tags', 'Format', 'Text', 'Google Business Profile', 'Video'];
           expect([lang, id, network, same.filter((w) => !known.some((k) => w === k || k.includes(w) || w.includes(k)))]).toEqual([lang, id, network, []]);
         }
       }
@@ -106,10 +111,10 @@ describe('the review page', () => {
     const { t, page, call } = await start();
     const cookie = await t.login();
     const html = strip(await page(`/app/w/${t.a}`, 'en', cookie));
-    for (const [network, a] of Object.entries(ACCOUNTS)) expect([network, html.includes(network === 'x' ? '@coach' : network === 'threads' ? '@coachthreads' : a.name)]).toEqual([network, true]);
+    for (const [network, a] of Object.entries(ACCOUNTS)) expect([network, html.includes(network === 'x' ? '@coach' : network === 'threads' ? '@coachthreads' : network === 'tiktok' ? '@coach.tok' : a.name)]).toEqual([network, true]);
     const { connections } = await call('tern_list_connections');
     const { id } = t.ctx.db.get<{ id: string }>("SELECT id FROM connections WHERE network = 'youtube'")!;
-    expect(connections).toHaveLength(9);
+    expect(connections).toHaveLength(10);
     const { _csrf } = await t.open(`/app/w/${t.a}`, cookie);
     const other = await t.login('member@example.test');
     const theirs = await t.open(`/app/w/${t.a}`, other);
@@ -167,6 +172,24 @@ describe('messages in the language of the visitor', () => {
     await run('threads post', 'threads_create_post', threads, (c) => (/\/c\d+$/.test(c.at) ? json({ status: 'ERROR', error_message: 'zzz' }) : undefined));
     let sent = 0;
     await run('threads id', 'threads_create_post', threads, (c) => (c.at.endsWith('/threads_publish') && ++sent ? json({}, 500) : /\/c\d+$/.test(c.at) && sent ? json({ status: 'PUBLISHED' }) : undefined));
+    const draft = { mediaIds: [video.id] };
+    const says = (status: number, code: string): Override => (c) => (c.at.endsWith('/video/init/') ? json({ data: {}, error: { code, message: 'zzz' } }, status) : undefined);
+    await run('tiktok drafts', 'tiktok_send_draft', draft, says(403, 'spam_risk_too_many_pending_share'));
+    await run('tiktok today', 'tiktok_send_draft', draft, says(200, 'spam_risk_too_many_posts'));
+    await run('tiktok banned', 'tiktok_send_draft', draft, says(200, 'spam_risk_user_banned_from_posting'));
+    await run('tiktok people', 'tiktok_send_draft', draft, says(200, 'reached_active_user_cap'));
+    await run('tiktok app', 'tiktok_send_draft', draft, says(400, 'app_version_check_failed'));
+    await run('tiktok private', 'tiktok_send_draft', draft, says(403, 'unaudited_client_can_only_post_to_private_accounts'));
+    await run('tiktok domain', 'tiktok_send_draft', { mediaIds: [photo.id] }, (c) => (c.at.endsWith('/content/init/') ? json({ data: {}, error: { code: 'url_ownership_unverified', message: 'zzz' } }, 403) : undefined));
+    await run('tiktok permission', 'tiktok_send_draft', draft, says(401, 'scope_not_authorized'));
+    await run('tiktok login', 'tiktok_send_draft', draft, says(401, 'access_token_invalid'));
+    await run('tiktok unclear', 'tiktok_send_draft', draft, (c) => (c.at.endsWith('/status/fetch/') ? json({ data: {}, error: { code: 'invalid_params', message: 'zzz' } }, 400) : undefined));
+    await run('tiktok upload', 'tiktok_send_draft', draft, (c) => (c.method === 'PUT' ? json({ error: { code: 'x', message: 'zzz' } }, 400) : undefined));
+    await run('tiktok id', 'tiktok_send_draft', draft, (c) => (c.at.endsWith('/video/init/') ? json({ data: {}, error: { code: 'ok' } }) : undefined));
+    await run('tiktok ready', 'tiktok_send_draft', draft, undefined, () => (net.state.tiktok.status = ['SEND_TO_USER_INBOX']));
+    await run('tiktok slow', 'tiktok_send_draft', draft, undefined, () => (net.state.tiktok.status = ['PROCESSING_UPLOAD']));
+    for (const why of [...Object.keys(TIKTOK_REASONS), 'zzz', undefined]) await run(`tiktok ${why}`, 'tiktok_send_draft', draft, undefined, () => (net.state.tiktok.status = [{ status: 'FAILED', fail_reason: why }]));
+    texts.push(['tiktok choice', CHOICE_GONE], ['tiktok busy', TIKTOK_BUSY], ['tiktok long', tooLongText(700, 600)]);
     await run('linkedin photo', 'linkedin_page_create_post', { text: 'a', mediaIds: [photo.id] }, undefined, () => (net.state.linkedInStatus = ['PROCESSING_FAILED']));
     await run('linkedin address', 'linkedin_page_create_post', { text: 'a', mediaIds: [photo.id] }, at('/images', 200, { value: { uploadUrl: 'http://a.example' } }));
     await run('linkedin permission', 'linkedin_profile_create_post', { text: 'a' }, at('/posts', 403, { code: 'ACCESS_DENIED', message: 'zzz' }));
@@ -240,7 +263,7 @@ describe('what Claude is told', () => {
   it('lists the tools of the networks that are set up, and no others', async () => {
     const all = await listed(ENV);
     const count = (tools: Array<{ name: string }>, prefix: string) => tools.filter((x) => x.name.startsWith(prefix)).length;
-    expect(['meta_page_', 'threads_', 'x_', 'youtube_', 'linkedin_page_', 'linkedin_profile_', 'gbp_'].map((p) => count(all.tools, p))).toEqual([13, 9, 7, 15, 7, 1, 11]);
+    expect(['meta_page_', 'threads_', 'tiktok_', 'x_', 'youtube_', 'linkedin_page_', 'linkedin_profile_', 'gbp_'].map((p) => count(all.tools, p))).toEqual([13, 9, 4, 7, 15, 7, 1, 11]);
     const { X_CLIENT_ID, X_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = ENV;
     const some = await listed({ X_CLIENT_ID, X_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET });
     expect(['x_', 'youtube_', 'linkedin_', 'gbp_'].map((p) => count(some.tools, p))).toEqual([7, 15, 0, 0]);
@@ -264,7 +287,7 @@ describe('what Claude is told', () => {
     for (const tool of tools) {
       expect([tool.name, tool.description!.length < 2000]).toEqual([tool.name, true]);
       const writes = !tool.annotations?.readOnlyHint;
-      const needsYes = /_(create_post|publish_\w+|upload_video|reply_\w+|set_\w+_hidden|create_local_post|delete|(delete|update)_\w+)$/.test(tool.name) && tool.name !== 'tern_publish_status';
+      const needsYes = /_(create_post|publish_\w+|upload_video|reply_\w+|set_\w+_hidden|create_local_post|send_draft|delete|(delete|update)_\w+)$/.test(tool.name) && tool.name !== 'tern_publish_status';
       expect([tool.name, writes && 'confirm' in tool.inputSchema.properties!]).toEqual([tool.name, needsYes]);
       if (needsYes) expect([tool.name, tool.description!.includes('confirm: true')]).toEqual([tool.name, true]);
     }
@@ -273,7 +296,7 @@ describe('what Claude is told', () => {
   it('gives a link for every network', async () => {
     const { t, call } = await start();
     for (const n of NETWORKS) expect([n, (await call('tern_connect_link', { source: SOURCES[n] })).url]).toEqual([n, `${t.base}/app/w/${t.a}/connect/${SOURCES[n]}`]);
-    expect((await call('tern_health')).networks).toHaveLength(7);
+    expect((await call('tern_health')).networks).toHaveLength(8);
   });
 });
 

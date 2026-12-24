@@ -1,7 +1,7 @@
 import { ConnectionError, type AppContext } from '../context.js';
 import { ApiError, callApi, type ApiRequest, type ApiResponse } from './http.js';
 import { refreshTokens, shopifyTokens, type PlainNetwork } from './oauth.js';
-import { getNetworkConnection, markNetworkConnection, saveTokens } from './store.js';
+import { getNetworkConnection, markNetworkConnection, saveTokens, toConnection } from './store.js';
 import { LABELS, type Channel, type Connection } from './types.js';
 
 /** X replaces the refresh token with each use, so two refreshes at once would end the login. */
@@ -59,6 +59,30 @@ function renew(ctx: AppContext, conn: Connection, refused?: string): Promise<str
 export async function checkLogin(ctx: AppContext, conn: Connection): Promise<void> {
   // A passing problem says nothing about the login.
   if (conn.refreshEnc) await renew(ctx, conn).catch(() => undefined);
+}
+
+const DAY = 86_400_000;
+const RENEW_WITH_DAYS_LEFT = 30;
+const PER_RUN = 100;
+
+/**
+ * Threads (60 days) and TikTok (180 days) renew a login only while it is valid, so a workspace that rests for longer would
+ * lose it. The scheduler calls this every hour. TikTok is asked once a day at most, when the last access token has ended.
+ */
+export async function keepLogins(ctx: AppContext, o: { stopping: () => boolean }): Promise<void> {
+  const now = Date.now();
+  const due = ctx.db.all(
+    `SELECT * FROM connections WHERE status = 'connected' AND (
+       (network = 'threads' AND token_expires_at < ?1) OR (network = 'tiktok' AND refresh_expires_at < ?1 AND token_expires_at < ?2)
+     ) ORDER BY COALESCE(refresh_expires_at, token_expires_at) LIMIT ?3`,
+    now + RENEW_WITH_DAYS_LEFT * DAY,
+    now,
+    PER_RUN,
+  );
+  for (const row of due) {
+    if (o.stopping()) return;
+    await checkLogin(ctx, toConnection(row));
+  }
 }
 
 async function refresh(ctx: AppContext, conn: Connection, refused: string | undefined): Promise<string> {

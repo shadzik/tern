@@ -12,7 +12,7 @@ A once-a-month look at your recent posts, wide enough to see patterns a weekly r
 
 Follow the settings, scope and capability rules ("How every skill talks to the user" in this folder's `rules.md`). In short:
 - Read `brand/settings.md` (or your memory of the user's Tern settings) first: workspace, accounts, default platforms, output mode. Ask only what's missing, as one multiple-choice question, and save the answers.
-- Scope is the platforms the user names; otherwise the default from settings; otherwise ask once, listing connected platforms plus "All connected". A platform in scope with no posts in the window gets one line, never an empty table. TikTok and X aren't available through Tern: ask for an export or screenshot if they matter.
+- Scope is the platforms the user names; otherwise the default from settings; otherwise ask once, listing connected platforms plus "All connected". A platform in scope with no posts in the window gets one line, never an empty table. What each platform gives, and how to read it, is in `rules.md`.
 - Read `brand/offer.md`, `brand/winners.md` and `social-data/posts.csv` if they exist (the CSV may already hold most of the numbers).
 
 Skill-specific questions (ask together, multiple choice):
@@ -88,7 +88,7 @@ Account job: <job>  Deciding metric: <metric>
 | # | Idea | Format | Hook pattern | Why (number) |
 
 ### What this data can't tell you
-- <e.g. per-reel follows, TikTok, posts without UTM links>
+- <e.g. per-reel follows, watch time on TikTok, posts without UTM links>
 ```
 
 End with one sentence: the single change that would move the deciding metric most.

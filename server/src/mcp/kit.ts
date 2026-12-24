@@ -5,7 +5,7 @@ import type { AppContext } from '../context.js';
 import { resolveChannel } from '../networks/ops.js';
 import { LABELS, type Channel, type LoginId, type NetworkId } from '../networks/types.js';
 import type { PlanExecutor } from '../plans/executor.js';
-import { validateStep, type Plan, type PlanService } from '../plans/service.js';
+import { shownStatus, validateStep, type Plan, type PlanService } from '../plans/service.js';
 import { getRole, getWorkspace, listMemberships } from '../repo.js';
 import { ToolError, ok, run, type Caller } from './util.js';
 
@@ -86,8 +86,8 @@ export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
     const payload = {
       jobId: plan.id,
       provider: plan.provider,
-      status: plan.status,
-      published: plan.status === 'published',
+      status: shownStatus(plan),
+      published: shownStatus(plan) === 'published',
       ...(plan.provider === 'meta_ig' ? { mediaId: first?.mediaId ?? null } : { postId: first?.postId ?? null }),
       permalink: first?.permalink ?? null,
       results: plan.results,
@@ -115,13 +115,14 @@ export function createKit(server: McpServer, deps: ToolDeps, caller: Caller) {
   ): Promise<CallToolResult> => {
     const wsId = workspaceFor(workspaceId);
     requirePublisher(wsId);
-    requireConfirm(confirm, `Publishing ${what}`);
+    const draft = op === 'tiktok_send_draft';
+    requireConfirm(confirm, `${draft ? 'Sending' : 'Publishing'} ${what}`);
     const steps = split(given).map((all, i) => {
       const args = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined));
       return validateStep(ctx, wsId, provider, { id: `step-${i + 1}`, op, args }, i);
     });
     const name = what.replace(/^an? /, '');
-    const summary = `${name[0]!.toUpperCase()}${name.slice(1)} (published from chat)`;
+    const summary = `${name[0]!.toUpperCase()}${name.slice(1)} (${draft ? 'sent' : 'published'} from chat)`;
     const plan = plans.createDirect({ workspaceId: wsId, userId: caller.userId, clientId: caller.clientId, steps, summary });
     const runP = executor.run(plan.id);
     if (!runP) throw new ToolError('internal_error', 'Could not start publishing.');

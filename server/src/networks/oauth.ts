@@ -28,7 +28,7 @@ const THREADS = 'https://graph.threads.com';
 
 const LOGINS: Record<
   PlainNetwork,
-  { app: (cfg: Config) => OAuthApp; scopes: string[]; authorizeUrl: string; tokenUrl: string; callback: string; extra: Record<string, string>; pkce?: boolean; basic?: boolean; comma?: boolean }
+  { app: (cfg: Config) => OAuthApp; scopes: string[]; authorizeUrl: string; tokenUrl: string; callback: string; extra: Record<string, string>; pkce?: boolean; basic?: boolean; comma?: boolean; idName?: string }
 > = {
   threads: {
     app: (cfg) => cfg.threads,
@@ -38,6 +38,16 @@ const LOGINS: Record<
     callback: 'threads',
     extra: {},
     comma: true,
+  },
+  tiktok: {
+    app: (cfg) => cfg.tiktok,
+    scopes: ['user.info.basic', 'user.info.profile', 'user.info.stats', 'video.list', 'video.publish', 'video.upload'],
+    authorizeUrl: 'https://www.tiktok.com/v2/auth/authorize/',
+    tokenUrl: 'https://open.tiktokapis.com/v2/oauth/token/',
+    callback: 'tiktok',
+    extra: {},
+    comma: true,
+    idName: 'client_key',
   },
   x: {
     app: (cfg) => cfg.x,
@@ -79,7 +89,7 @@ export function startLogin(cfg: Config, network: PlainNetwork, state: string): {
   const u = new URL(l.authorizeUrl);
   const params: Record<string, string> = {
     response_type: 'code',
-    client_id: l.app(cfg).clientId,
+    [l.idName ?? 'client_id']: l.app(cfg).clientId,
     redirect_uri: redirectUri(cfg, network),
     scope: l.scopes.join(l.comma ? ',' : ' '),
     state,
@@ -102,7 +112,7 @@ async function tokenCall(fetchImpl: typeof fetch, cfg: Config, network: PlainNet
   const headers: Record<string, string> = {};
   // X takes the app's credentials as a header, Google and LinkedIn as form fields.
   if (l.basic) headers['authorization'] = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`;
-  else form = { ...form, client_id: clientId, client_secret: clientSecret };
+  else form = { ...form, [l.idName ?? 'client_id']: clientId, client_secret: clientSecret };
   return tokensFrom(network, await callApi(fetchImpl, network, { method: 'POST', url: l.tokenUrl, form, headers }));
 }
 
@@ -115,8 +125,8 @@ function tokensFrom(network: LoginId, { body }: ApiResponse): Tokens {
     accessToken: body.access_token,
     expiresAt: at(body.expires_in),
     refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : null,
-    refreshExpiresAt: at(body.refresh_token_expires_in),
-    // LinkedIn separates scopes with commas, the others with spaces.
+    refreshExpiresAt: at(body.refresh_token_expires_in ?? body.refresh_expires_in),
+    // LinkedIn and TikTok separate scopes with commas, the others with spaces.
     scopes: typeof body.scope === 'string' ? body.scope.split(/[\s,]+/).filter(Boolean) : [],
   };
 }

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { listChannels, listNetworkConnections } from '../src/networks/store.js';
 import { threadsLength, threadsLinks } from '../src/networks/threads-text.js';
-import { keepThreads } from '../src/networks/threads.js';
+import { keepLogins } from '../src/networks/session.js';
 import { signedUser } from '../src/web/data-deletion.js';
 import { ENV, fakeNetworks } from './mock-networks.js';
 import { DAY, json, startTern } from './support.js';
@@ -78,13 +78,13 @@ describe('the login', () => {
 
   it('is renewed by itself once less than half of its time is left', async () => {
     const { t, net, conn } = await start();
-    const keep = () => keepThreads(t.ctx, { stopping: () => false });
+    const keep = () => keepLogins(t.ctx, { stopping: () => false });
     const first = net.state.access.threads;
     await keep();
     expect(net.state.calls).toEqual([]);
     const ends = (at: number) => t.ctx.db.run('UPDATE connections SET token_expires_at = ?', at);
     ends(Date.now() + 29 * DAY);
-    await keepThreads(t.ctx, { stopping: () => true });
+    await keepLogins(t.ctx, { stopping: () => true });
     expect(net.state.calls).toEqual([]);
     await keep();
     expect(net.state.calls.map((c) => c.at)).toEqual(['graph.threads.com/refresh_access_token']);
@@ -104,7 +104,7 @@ describe('the login', () => {
 
   it('counts as over only when Threads says so, or when its time is up', async () => {
     const { t, net, conn, call } = await start();
-    const keep = () => keepThreads(t.ctx, { stopping: () => false });
+    const keep = () => keepLogins(t.ctx, { stopping: () => false });
     const ends = (at: number) => t.ctx.db.run('UPDATE connections SET token_expires_at = ?', at);
     ends(Date.now() + 9 * DAY);
     for (const answer of [json({}, 503), json({ error: { code: 4, message: 'zzz' } }, 400), json({ error: { code: 100, message: 'zzz' } }, 400)]) {

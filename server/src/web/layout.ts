@@ -41,7 +41,7 @@ label{display:block;margin:16px 0 6px;font-weight:600}
 input.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;letter-spacing:.12em}
 .scan{display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px;align-items:start}.scan svg{border:1px solid var(--line);border-radius:10px}.scan .mono{font-size:15px;margin:0}
 .codes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 40px;margin:0;padding:0;list-style:none;font:600 19px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
-label.check{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;font-weight:600}label.check input{width:18px;height:18px;margin:3px 0 0;flex:none;accent-color:var(--sea)}
+label.check{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;font-weight:600}label.check input{width:18px;height:18px;margin:3px 0 0;flex:none;accent-color:var(--sea)}.fields :not(.check)+.check{margin-top:16px}
 .pill{display:inline-block;padding:2px 11px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--muted);background:#e6edf2}
 .pill.ok{color:var(--ok);background:#dff2e7}.pill.warn{color:var(--warn);background:#fdeecb}.pill.bad{color:var(--bad);background:#fde3df}
 .flash{padding:12px 16px;border-radius:10px;margin:0 0 20px;background:#dcf0f6;color:#0b3f52}.flash.error{background:#fde3df;color:#7c170e}.flash a{color:inherit;font-weight:600}.card .flash{margin:16px 0 0}

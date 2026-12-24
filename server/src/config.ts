@@ -47,6 +47,10 @@ const EnvSchema = z.object({
   /** The "Threads app ID" and "Threads app secret" of a Meta app with the Threads use case. They differ from the app's own. */
   THREADS_APP_ID: z.string().trim().default(''),
   THREADS_APP_SECRET: z.string().trim().default(''),
+  TIKTOK_CLIENT_KEY: z.string().trim().default(''),
+  TIKTOK_CLIENT_SECRET: z.string().trim().default(''),
+  /** TikTok has checked the app. Before that, posts through it can only be seen by the account itself. */
+  TIKTOK_AUDITED: boolish.default(false),
   /** One developer app per network. A network without one is simply not offered. */
   X_CLIENT_ID: z.string().trim().default(''),
   X_CLIENT_SECRET: z.string().trim().default(''),
@@ -138,6 +142,7 @@ export type Config = {
     redirectUri: string;
   };
   threads: OAuthApp;
+  tiktok: OAuthApp & { audited: boolean };
   x: OAuthApp;
   xAds: OAuthApp;
   google: OAuthApp & { businessProfile: boolean; services: GoogleService[] };
@@ -236,6 +241,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       redirectUri: `${publicBaseUrl}/connect/meta/callback`,
     },
     threads: oauthApp('THREADS', e.THREADS_APP_ID, e.THREADS_APP_SECRET, ['APP_ID', 'APP_SECRET']),
+    tiktok: { ...oauthApp('TIKTOK', e.TIKTOK_CLIENT_KEY, e.TIKTOK_CLIENT_SECRET, ['CLIENT_KEY', 'CLIENT_SECRET']), audited: e.TIKTOK_AUDITED },
     x: oauthApp('X', e.X_CLIENT_ID, e.X_CLIENT_SECRET),
     xAds: oauthApp('X_ADS', e.X_ADS_CLIENT_ID, e.X_ADS_CLIENT_SECRET),
     google: {

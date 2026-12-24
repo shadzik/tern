@@ -1,13 +1,14 @@
 import type { Request, Response, Router } from 'express';
 import type { AppContext } from '../context.js';
-import { PlanError, accountOf, isIgStep, type Plan, type PlanService, type Step } from '../plans/service.js';
+import { needsChoice } from '../networks/ops.js';
+import { PlanError, accountOf, isIgStep, shownStatus, type Plan, type PlanService, type Step } from '../plans/service.js';
 import { getWorkspace, type Role } from '../repo.js';
 import { calendarPath, monthOf } from './calendar.js';
 import { editPages, mayEdit } from './edit.js';
 import { html } from './html.js';
 import { tr } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page } from './page.js';
-import { contentOf, detailValue, isStory, loginEndOf, mediaPreview, postTypes, statusName, statusPill, stepType, toAccount, versionField } from './posts.js';
+import { contentOf, detailValue, isStory, loginEndOf, mediaPreview, postTypes, statusName, statusPill, stepType, tiktokConsent, toAccount, versionField } from './posts.js';
 import { currentSession, requireCsrf, requireLogin } from './session.js';
 
 /** The pages of a single post. `membership` answers visitors who are not in its workspace. */
@@ -42,9 +43,12 @@ export function postPages(r: Router, ctx: AppContext, plans: PlanService, member
     const outcome = (st: Step) => {
       const result = plan.results.find((x) => x.stepId === st.id);
       return result
-        ? html`<p>${statusPill(t, result.status)} ${result.permalink ? html`<a href="${result.permalink}" rel="noreferrer">${result.permalink}</a>` : ''} ${result.error ? problem(result.error) : ''}</p>${!isIgStep(st) && result.note ? result.note.split('\n').map((n) => html`<p class="small">${problem(n)}</p>`) : ''}`
+        ? html`<p>${statusPill(t, result.status === 'published' && st.op === 'tiktok_send_draft' ? 'draft_sent' : result.status)} ${result.permalink ? html`<a href="${result.permalink}" rel="noreferrer">${result.permalink}</a>` : ''} ${result.error ? problem(result.error) : ''}</p>${!isIgStep(st) && result.note ? result.note.split('\n').map((n) => html`<p class="small">${problem(n)}</p>`) : ''}`
         : '';
     };
+    // On TikTok, the owner has to choose some things without any suggestion, and the edit page is the place for that.
+    const undecided = plan.steps.some(needsChoice);
+    const isTextless = (st: Step) => st.op === 'tiktok_send_draft' && ctx.media.get(plan.workspaceId, st.args.mediaIds[0]!)?.kind === 'video';
     const editLink = html`<a class="btn secondary" href="/app/plans/${plan.id}/edit">${t.edit.open}</a>`;
     const label = !open ? t.post.plannedFor : plan.status === 'pending_approval' && overdue ? t.post.wasDue : t.post.publishes;
     page(
@@ -53,7 +57,7 @@ export function postPages(r: Router, ctx: AppContext, plans: PlanService, member
       html`<p class="crumb"><a href="/app/w/${plan.workspaceId}">${t.post.backTo(getWorkspace(ctx.db, plan.workspaceId)!.name)}</a> <a href="${calendarPath(plan.workspaceId, monthOf(plan))}">${t.calendar.title}</a></p>
       <h1>${plan.summary || t.post.title}</h1>
       <div class="card"><div class="row"><span>${label} <strong>${publishAt}</strong></span>
-        <span class="spacer"></span>${statusPill(t, plan.status)}</div>
+        <span class="spacer"></span>${statusPill(t, shownStatus(plan))}</div>
         ${plan.status === 'pending_approval' && overdue
           ? html`<p class="flash error">${t.post.overdue(publishAt)}</p>`
           : ''}
@@ -70,8 +74,11 @@ export function postPages(r: Router, ctx: AppContext, plans: PlanService, member
               <div><h2>${plan.steps.length > 1 ? `${i + 1}/${plan.steps.length} ` : ''}${stepType(t, st)} <span class="muted">${toAccount(ctx, t, plan.workspaceId, st)}</span></h2>
               ${urls.length > 0 ? html`<p class="small">${t.post.externalImages}</p><ul>${urls.map((u) => html`<li class="mono">${u}</li>`)}</ul>` : ''}
               ${st.op === 'ig_publish_reel' && st.args.thumbOffsetMs !== undefined ? html`<p class="small muted">${t.post.coverFrame(number(st.args.thumbOffsetMs))}</p>` : ''}
+              ${st.op === 'tiktok_send_draft' && open ? html`<p>${t.post.tiktok.draft}</p>` : ''}
               ${isStory(st)
                 ? html`<p>${t.post.storyText}</p>`
+                : isTextless(st)
+                  ? html`<p>${t.post.tiktok.draftText}</p>`
                 : html`<p class="small muted">${isIgStep(st) ? t.post.caption : t.post.text}</p><div class="caption">${text || html`<span class="muted">${isIgStep(st) ? t.post.noCaption : t.post.noText}</span>`}</div>`}
               ${details.length > 0 ? html`<dl class="times details">${details.map(([name, value]) => html`<dt>${t.post.detail[name]}</dt><dd>${detailValue(t, name, value)}</dd>`)}</dl>` : ''}
               ${coverId ? html`<p class="small muted">${t.post.cover}</p>${mediaPreview(ctx, t, plan.workspaceId, [coverId], 'cover')}` : ''}
@@ -80,8 +87,11 @@ export function postPages(r: Router, ctx: AppContext, plans: PlanService, member
           })}
       ${plan.status === 'pending_approval'
         ? role === 'owner'
-          ? html`<div class="actions"><form method="post" action="/app/plans/${plan.id}/approve">${csrfField(s)}${versionField(plan)}<button type="submit">${t.post.approve}</button></form>
-              <form method="post" action="/app/plans/${plan.id}/reject">${csrfField(s)}${versionField(plan)}<button class="secondary" type="submit">${t.post.reject}</button></form>${editLink}</div>`
+          ? html`${undecided ? html`<p>${t.post.tiktok.chooseFirst}</p>` : plan.steps.map((st) => (st.op === 'tiktok_create_post' ? tiktokConsent(t, st.args.advertises) : ''))}
+            <div class="actions">${undecided
+              ? html`<a class="btn" href="/app/plans/${plan.id}/edit">${t.post.tiktok.choose}</a>`
+              : html`<form method="post" action="/app/plans/${plan.id}/approve">${csrfField(s)}${versionField(plan)}<button type="submit">${t.post.approve}</button></form>`}
+              <form method="post" action="/app/plans/${plan.id}/reject">${csrfField(s)}${versionField(plan)}<button class="secondary" type="submit">${t.post.reject}</button></form>${undecided ? '' : editLink}</div>`
           : html`<p class="muted">${t.post.ownerNeeded}</p><p>${editLink}</p>`
         : mayEdit(plan, role)
           ? html`<div class="actions">${editLink}<a class="btn secondary" href="/app/plans/${plan.id}/cancel">${t.edit.cancel}</a></div>`
@@ -108,7 +118,9 @@ export function postPages(r: Router, ctx: AppContext, plans: PlanService, member
               ? t.error.notWaiting(statusName(t, plans.get(loaded.plan.id)!.status))
               : err.code === 'plan_changed'
                 ? t.error.postChanged
-                : err.message;
+                : err.code === 'choice_missing'
+                  ? t.post.tiktok.chooseFirst
+                  : err.message;
         return errorPage(res, 409, t.error.notSaved, text, { href: `/app/plans/${loaded.plan.id}`, label: t.error.openAgain });
       }
       throw err;

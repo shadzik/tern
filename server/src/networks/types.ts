@@ -1,5 +1,5 @@
 /** Every network Tern can post to. The ids are also the `provider` of a plan. */
-export const NETWORKS = ['meta_ig', 'meta_pages', 'threads', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp'] as const;
+export const NETWORKS = ['meta_ig', 'meta_pages', 'threads', 'tiktok', 'x', 'youtube', 'linkedin_pages', 'linkedin_profile', 'gbp'] as const;
 export type NetworkId = (typeof NETWORKS)[number];
 /** Instagram came first and keeps its own tables and code; all others share the code in this folder. */
 export type OtherNetwork = Exclude<NetworkId, 'meta_ig'>;
@@ -41,6 +41,7 @@ export const LABELS: Record<ProviderId | OpenService, string> = {
   meta_ig: 'Instagram',
   meta_pages: 'Facebook',
   threads: 'Threads',
+  tiktok: 'TikTok',
   x: 'X',
   youtube: 'YouTube',
   linkedin_pages: 'LinkedIn Pages',
@@ -68,6 +69,7 @@ export const SOURCES: Record<ProviderId, string> = {
   meta_ig: 'instagram',
   meta_pages: 'facebook',
   threads: 'threads',
+  tiktok: 'tiktok',
   x: 'x',
   youtube: 'youtube',
   linkedin_pages: 'linkedin_pages',
@@ -94,6 +96,7 @@ export const providerOfSource = (source: string): ProviderId | undefined => PROV
 export const ACCOUNT_ARGS: Record<LoginId, string> = {
   meta_pages: 'pageId',
   threads: 'threadsAccountId',
+  tiktok: 'tiktokAccountId',
   x: 'xAccountId',
   youtube: 'channelId',
   linkedin_pages: 'organizationId',
@@ -171,7 +174,10 @@ export interface Published {
   postId: string | null;
   permalink: string | null;
   note?: string;
+  /** TikTok's number of a post that it hasn't finished with. The scheduler looks later what became of it. */
+  publishId?: string;
 }
 
-/** On X and Threads, people know each other by their handles. */
-export const shownName = (c: Pick<Channel, 'network' | 'handle' | 'name'>): string => ((c.network === 'x' || c.network === 'threads') && c.handle ? `@${c.handle}` : c.name);
+/** There, people know each other by their handles. */
+const BY_HANDLE: readonly LoginId[] = ['threads', 'tiktok', 'x'];
+export const shownName = (c: Pick<Channel, 'network' | 'handle' | 'name'>): string => (BY_HANDLE.includes(c.network) && c.handle ? `@${c.handle}` : c.name);

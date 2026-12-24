@@ -12,6 +12,7 @@ Einige Dienste brauchen keine App. Bei ihnen fügt ein Inhaber auf der Workspace
 |---|---|---|
 | [Instagram und Facebook-Seiten](#instagram-und-facebook-seiten) | `META_APP_ID`, `META_APP_SECRET` | `https://DEIN-HOST/connect/meta/callback` |
 | [Threads](#threads) | `THREADS_APP_ID`, `THREADS_APP_SECRET` | `https://DEIN-HOST/connect/threads/callback` |
+| [TikTok](#tiktok) | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | `https://DEIN-HOST/connect/tiktok/callback` |
 | [X](#x) | `X_CLIENT_ID`, `X_CLIENT_SECRET` | `https://DEIN-HOST/connect/x/callback` |
 | [YouTube](#youtube) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://DEIN-HOST/connect/google/callback` |
 | [Google Unternehmensprofil](#google-unternehmensprofil) | dieselben, dazu `GOOGLE_BUSINESS_PROFILE=true` | dieselbe |
@@ -79,6 +80,28 @@ Gut zu wissen:
 - Eine Anmeldung gilt 60 Tage. Tern verlängert sie etwa einmal im Monat von selbst, sie bleibt also bestehen, solange der Server läuft.
 - Eine App kann nur unter Beiträgen des verbundenen Kontos antworten.
 - Entfernt jemand deine App in Threads, erfährt Tern über die zweite Adresse, dass die Anmeldung beendet ist. Verlangt jemand, dass seine Daten gelöscht werden, löscht Tern über die dritte Adresse die Anmeldung, den Namen und die Zahlen des Kontos und die Links zu seinen Beiträgen und sagt ab, was noch nicht veröffentlicht war.
+
+## TikTok
+
+1. Öffne unter <https://developers.tiktok.com> **Manage apps**, klick auf **Connect an app** und wähle die Plattform **Web** mit der Adresse deiner Website. TikToks Anleitung: <https://developers.tiktok.com/doc/getting-started-create-an-app/>.
+2. Klick unter **Products** auf **Add products** und füge **Login Kit** und **Content Posting API** hinzu. Trag bei Login Kit `https://DEIN-HOST/connect/tiktok/callback` als **Redirect URI** ein und schalte in der Content Posting API **Direct Post** ein.
+3. Klick unter **Scopes** auf **Add Scopes** und füge die hinzu, nach denen Tern fragt: `user.info.basic`, `user.info.profile`, `user.info.stats`, `video.list`, `video.publish`, `video.upload`.
+4. Bei Fotos will TikTok wissen, dass die Adresse, von der sie kommen, dir gehört. Klick auf **URL properties**, dann auf **Verify properties**, und bestätige die Domain von `PUBLIC_BASE_URL` (oder von `MEDIA_PUBLIC_BASE_URL`, falls gesetzt). Videos gehen auch ohne das: Tern lädt sie dann selbst hoch.
+5. Kopiere **Client key** und **Client secret** nach `TIKTOK_CLIENT_KEY` und `TIKTOK_CLIENT_SECRET`.
+
+**Was TikTok prüfen muss.** Es gibt zwei Schritte, und über beide entscheidet TikTok:
+
+- **Die App selbst.** Bis TikTok sie geprüft hat, funktioniert sie nur in einer **Sandbox**: Leg sie mit dem Schalter neben dem Namen der App an und füge unter **Sandbox settings > Target users** bis zu 10 Konten hinzu. Für die Prüfung will TikTok eine öffentliche Website, die auf ihre Nutzungsbedingungen und ihre Datenschutzerklärung verlinkt, einen Text dazu, wofür die App jeden Scope braucht, und ein Video vom ganzen Weg von der Anmeldung bis zum Beitrag. Seine [Richtlinien](https://developers.tiktok.com/doc/app-review-guidelines/) lehnen Apps für den privaten Gebrauch ab. Ein Server nur für dein eigenes Team bleibt deshalb wahrscheinlich in der Sandbox.
+- **Öffentliche Beiträge.** Bis TikTok die App zusätzlich [geprüft](https://developers.tiktok.com/application/content-posting-api) hat (Audit), sieht jeden Beitrag, den Tern veröffentlicht, nur das Konto selbst, das Konto muss in diesem Moment auf privat stehen, und nur 5 Personen können in 24 Stunden etwas veröffentlichen. Ist das Audit bestanden, setz `TIKTOK_AUDITED=true`: Erst dann bietet Tern die anderen Möglichkeiten an.
+
+**Entwürfe brauchen kein Audit.** Tern schickt das Video in den Posteingang der TikTok-App. Dort ergänzt jemand den Text und TikToks eigene Sounds und veröffentlicht es. Ohne Audit ist das der bessere Weg.
+
+Gut zu wissen:
+
+- TikTok will, dass ein Mensch auswählt, wer einen Beitrag sieht, ob andere ihn kommentieren oder verwenden dürfen und ob er für etwas wirbt. Claude kann einen TikTok-Beitrag deshalb nie fertig einplanen, auch nicht mit automatischer Freigabe: Ein Inhaber trifft diese Wahl auf der Freigabeseite.
+- Ein Konto kann über Apps wie Tern etwa 15 Beiträge am Tag veröffentlichen, und fünf Entwürfe können gleichzeitig warten. Wie lang ein Video sein darf, hängt vom Konto ab, höchstens 10 Minuten.
+- TikTok gibt Apps die Aufrufe, Likes, Kommentare und Shares öffentlicher Beiträge, aber keine Wiedergabezeit und keine Kommentartexte. Die stehen in TikTok Studio.
+- Eine Anmeldung gilt 180 Tage. Tern bittet TikTok rechtzeitig um eine neue, auch wenn niemand das Konto benutzt. Gibt TikTok keine, bekommen die Inhaber des Workspace eine Woche vor dem Ende eine E-Mail.
 
 ## X
 

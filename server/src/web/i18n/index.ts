@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { CHOICE_GONE, DRAFT_BUSY, DRAFT_READY, TIKTOK_BUSY, TIKTOK_REASONS, type TikTokReason } from '../../networks/tiktok-text.js';
 import { LABELS, PROVIDERS } from '../../networks/types.js';
 import { humanInZone } from '../../time.js';
 import { parseCookies } from '../cookies.js';
@@ -23,6 +24,13 @@ const HINTS: Array<[string, keyof NonNullable<Texts['stored']>['hint']]> = [
   ['X charges for API calls', 'credits'],
   ['connection may lack a permission', 'permission'],
   ['limit reached; try later', 'limit'],
+  ['must be set to private', 'tiktokPrivate'],
+  ['a domain that the server admin has confirmed', 'tiktokDomain'],
+  ['Five drafts are already waiting', 'tiktokDrafts'],
+  ['takes no more posts from apps for this account today', 'tiktokToday'],
+  ['does not let this account post', 'tiktokBanned'],
+  ['lets no more people post through the app', 'tiktokPeople'],
+  ['app on the phone is too old', 'tiktokApp'],
 ];
 const API_ERROR = new RegExp(
   `^(${PROVIDERS.map((n) => LABELS[n]).join('|')}) error(?: ([^:]+))?: ([^]*?)\\.( [^.:]*(?:${HINTS.map(([words]) => words).join('|')})(?:[^.]|\\.(?=\\S))*\\.(?: Check them in the server's settings\\.)?)?$`,
@@ -95,13 +103,22 @@ export class Translation {
     }
     if ((m = /^(\w+) was still processing the \w+ after (\d+) s\. Nothing/.exec(text))) return s.tooSlow(m[1]!, m[2]!);
     if ((m = /^(\w+) gave no usable upload address\./.exec(text))) return s.noUpload(m[1]!);
-    if ((m = /^The upload to YouTube broke off \(([^]*)\)\. Nothing/.exec(text))) return s.uploadBroke(m[1]!);
+    if ((m = /^The upload to (YouTube|TikTok) broke off \(([^]*)\)\. Nothing/.exec(text))) return s.uploadBroke(m[1]!, m[2]!);
+    if ((m = /^TikTok did not take the post: ([^]*)\. Nothing was published\.$/.exec(text))) {
+      const code = Object.entries(TIKTOK_REASONS).find(([, words]) => words === m![1])?.[0] as TikTokReason | undefined;
+      return s.tiktokRefused(code ? s.tiktokReason[code] : m[1] === 'it gave no reason' ? s.noReason : m[1]!);
+    }
+    if ((m = /^The video is (\d+) s long; TikTok lets this account post up to (\d+) s\./.exec(text))) return s.tiktokTooLong(m[1]!, m[2]!);
+    if (text === CHOICE_GONE) return s.tiktokChoice;
+    if (text === TIKTOK_BUSY) return s.note.tiktokBusy;
+    if (text === DRAFT_BUSY) return s.note.draftBusy;
+    if (text === DRAFT_READY) return s.note.draftReady;
     if (text.startsWith('Google rejected the post:')) return s.againstPolicy;
     if (text.startsWith('Facebook accepted the video and is still processing it:')) return s.note.facebookBusy;
     if ((m = /^The video is out, but (Facebook|YouTube) did not take the (?:cover|thumbnail) \(([^]*)\)\. Set it/.exec(text))) {
       return m[1] === 'Facebook' ? s.note.cover(m[2]!) : s.note.thumbnail(m[2]!);
     }
-    if ((m = /^(X|LinkedIn|Threads) (?:accepted|took) the post but did not say its id\./.exec(text))) return s.note.noId(m[1]!);
+    if ((m = /^(X|LinkedIn|Threads|TikTok) (?:accepted|took) the post but did not say its id\./.exec(text))) return s.note.noId(m[1]!);
     if ((m = /^YouTube set the video to "(\w+)" instead of "(\w+)"\./.exec(text))) return s.note.privacy(this.visibility(m[1]!), this.visibility(m[2]!));
     if (text.startsWith('YouTube has the video and is still processing it.')) return s.note.youtubeBusy;
     if (text === 'The video is no longer on YouTube.') return s.note.videoGone;

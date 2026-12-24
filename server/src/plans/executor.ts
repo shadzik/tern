@@ -16,18 +16,19 @@ import {
 } from '../meta/publish.js';
 import { ApiError } from '../networks/http.js';
 import { publishStep } from '../networks/index.js';
+import { keepLogins } from '../networks/session.js';
 import { LABELS, type NetworkId } from '../networks/types.js';
-import { keepThreads } from '../networks/threads.js';
 import { forgetYouTube, withdrawGoogle } from '../networks/withdraw.js';
 import { keepYouTube } from '../networks/youtube-upkeep.js';
 import { getIgAccount } from '../repo.js';
 import { PlanError, accountOf, isIgStep, networkOf, validateStep, type IgStep, type Plan, type PlanService, type Step, type StepResult } from './service.js';
 import { keepStoryNumbers } from './story-numbers.js';
+import { followTikTok } from './tiktok-later.js';
 
 /** How long the activity log remembers the network address that somebody signed in from. */
 export const KEEP_IP_DAYS = 90;
 
-function errorMessage(err: unknown, network: NetworkId): string {
+export function errorMessage(err: unknown, network: NetworkId): string {
   if (err instanceof ApiError) {
     return `${LABELS[err.network]} error${err.code ? ` ${err.code}` : ''}: ${err.message.replace(/\.$/, '')}.${err.hint ? ` ${err.hint}` : ''}`;
   }
@@ -130,8 +131,8 @@ export class PlanExecutor {
   }
 
   private async publishOther(plan: Plan, step: Exclude<Step, IgStep>): Promise<StepResult> {
-    const { postId, permalink, note } = await publishStep(this.ctx, plan.workspaceId, step);
-    return { ...resultFor(step), status: 'published', postId, permalink, timestamp: new Date().toISOString(), ...(note ? { note } : {}) };
+    const { postId, permalink, note, publishId } = await publishStep(this.ctx, plan.workspaceId, step);
+    return { ...resultFor(step), status: 'published', postId, permalink, timestamp: new Date().toISOString(), ...(note ? { note } : {}), ...(publishId ? { publishId } : {}) };
   }
 
   private async publishInstagram(plan: Plan, step: IgStep, before: StepResult[]): Promise<StepResult> {
@@ -364,7 +365,8 @@ export class Scheduler {
     await this.ctx.media.cleanupStale();
     await this.ctx.media.removeDeleted();
     await keepStoryNumbers(this.ctx, { stopping: () => this.stopping });
-    await keepThreads(this.ctx, { stopping: () => this.stopping });
+    await followTikTok(this.ctx, { stopping: () => this.stopping });
+    await keepLogins(this.ctx, { stopping: () => this.stopping });
     await withdrawGoogle(this.ctx);
     await keepYouTube(this.ctx, { runningSince: this.runningSince, stopping: () => this.stopping });
   }

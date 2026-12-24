@@ -36,7 +36,7 @@ export const stillProcessing = (ctx: AppContext, label: string, kind: string): P
   new PublishError('container_timeout', `${label} was still processing the ${kind} after ${ctx.cfg.containerTimeoutSeconds} s. Nothing was published.`);
 
 /** An upload address from a network's answer. Files, and sometimes the token, only go to the network's own servers. */
-export function uploadAddress(label: string, domain: 'linkedin.com' | 'googleapis.com', value: unknown): string {
+export function uploadAddress(label: string, domain: 'linkedin.com' | 'googleapis.com' | 'tiktokapis.com', value: unknown): string {
   if (typeof value === 'string' && URL.canParse(value)) {
     const { protocol, hostname } = new URL(value);
     if (protocol === 'https:' && (hostname === domain || hostname.endsWith(`.${domain}`))) return value;

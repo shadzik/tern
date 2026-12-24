@@ -9,7 +9,7 @@ import { listChannels, listNetworkConnections, loginEndsAt, saveConnection } fro
 import { NETWORKS, SOURCES, isService, providerOfSource, shownName, usesKeys, type KeyService, type ProviderId } from '../networks/types.js';
 import { YOUTUBE_KEEP_DAYS } from '../networks/youtube-upkeep.js';
 import type { TernOAuthProvider } from '../oauth/provider.js';
-import type { Plan, PlanService } from '../plans/service.js';
+import { shownStatus, type Plan, type PlanService } from '../plans/service.js';
 import {
   getRole,
   getUserByEmail,
@@ -54,6 +54,7 @@ const SETTINGS: Record<PageLogin, string> = {
   meta_ig: 'META_APP_ID, META_APP_SECRET',
   meta_pages: 'META_APP_ID, META_APP_SECRET',
   threads: 'THREADS_APP_ID, THREADS_APP_SECRET',
+  tiktok: 'TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET',
   x: 'X_CLIENT_ID, X_CLIENT_SECRET',
   youtube: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET',
   linkedin_pages: 'LINKEDIN_PAGES_CLIENT_ID, LINKEDIN_PAGES_CLIENT_SECRET',
@@ -294,7 +295,7 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
       return html`<li>${thumb(ctx, p)}<div><a class="name" href="/app/plans/${p.id}">${name}</a>
         <span class="small muted">${types} ${toAccount(ctx, t, wsId, p.steps[0]!)}${p.source === 'direct' ? ` ${t.fromChat}` : ''}</span>
         <span class="small muted">${when(p.publishAt, p.timeZone)}</span></div>
-        <div class="end">${waiting.includes(p) ? html`<a class="btn slim" href="/app/plans/${p.id}" aria-label="${w.reviewPost(name)}">${w.review}</a>` : statusPill(t, p.status)}</div></li>`;
+        <div class="end">${waiting.includes(p) ? html`<a class="btn slim" href="/app/plans/${p.id}" aria-label="${w.reviewPost(name)}">${w.review}</a>` : statusPill(t, shownStatus(p))}</div></li>`;
     };
     page(
       res,

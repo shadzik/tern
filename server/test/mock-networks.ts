@@ -1,5 +1,5 @@
 /**
- * Stand-ins for Facebook Pages, Threads, X, Google and LinkedIn. They accept only what each network documents (addresses, headers,
+ * Stand-ins for Facebook Pages, Threads, TikTok, X, Google and LinkedIn. They accept only what each network documents (addresses, headers,
  * field names, page sizes, tokens) and answer everything else the way a refusal looks there, so a wrong request fails a test.
  */
 import crypto from 'node:crypto';
@@ -9,6 +9,8 @@ import { json, type Handler, type NetHandler } from './support.js';
 export const ENV = {
   THREADS_APP_ID: '4400',
   THREADS_APP_SECRET: 'th-secret',
+  TIKTOK_CLIENT_KEY: 'tt-key',
+  TIKTOK_CLIENT_SECRET: 'tt-secret',
   X_CLIENT_ID: 'x-id',
   X_CLIENT_SECRET: 'x-secret',
   GOOGLE_CLIENT_ID: 'g-id',
@@ -56,7 +58,10 @@ const GOOGLE_YT = ['youtube.readonly', 'youtube.upload', 'youtube.force-ssl', 'y
 const only = (o: Record<string, unknown>, allowed: string[]) => Object.keys(o).filter((k) => !allowed.includes(k));
 
 /** Which developer app a token call comes from, and what its tokens are allowed to do. */
-type App = 'threads' | 'x' | 'google' | 'linkedin' | 'linkedin_pages';
+type App = 'threads' | 'tiktok' | 'x' | 'google' | 'linkedin' | 'linkedin_pages';
+
+/** The id of the TikTok account. It starts with a hyphen, like many of them. */
+export const TIKTOK_ME = '-000Coach_1';
 
 export function fakeNetworks() {
   const state = {
@@ -65,9 +70,9 @@ export function fakeNetworks() {
     override: undefined as ((c: Call) => Response | undefined | Promise<Response | undefined>) | undefined,
     metaOverride: undefined as Handler | undefined,
     /** What a login grants; tests take scopes away here. */
-    scopes: { threads: 'threads_basic threads_content_publish threads_read_replies threads_manage_replies threads_manage_insights threads_delete', x: 'tweet.read tweet.write tweet.moderate.write users.read media offline.access', google: [...GOOGLE_YT, 'https://www.googleapis.com/auth/business.manage'].join(' '), linkedin: 'openid,profile,w_member_social', linkedin_pages: 'r_organization_social,w_organization_social,rw_organization_admin,r_organization_social_feed,w_organization_social_feed' } as Record<App, string>,
-    access: { threads: '', x: '', google: '', linkedin: '', linkedin_pages: '' } as Record<App, string>,
-    refresh: { threads: '', x: '', google: '', linkedin: '', linkedin_pages: '' } as Record<App, string>,
+    scopes: { threads: 'threads_basic threads_content_publish threads_read_replies threads_manage_replies threads_manage_insights threads_delete', tiktok: 'user.info.basic,user.info.profile,user.info.stats,video.list,video.publish,video.upload', x: 'tweet.read tweet.write tweet.moderate.write users.read media offline.access', google: [...GOOGLE_YT, 'https://www.googleapis.com/auth/business.manage'].join(' '), linkedin: 'openid,profile,w_member_social', linkedin_pages: 'r_organization_social,w_organization_social,rw_organization_admin,r_organization_social_feed,w_organization_social_feed' } as Record<App, string>,
+    access: { threads: '', tiktok: '', x: '', google: '', linkedin: '', linkedin_pages: '' } as Record<App, string>,
+    refresh: { threads: '', tiktok: '', x: '', google: '', linkedin: '', linkedin_pages: '' } as Record<App, string>,
     /** The PKCE challenge from X's login page. */
     challenge: '',
     media: new Map<string, { kind: string; bytes: Uint8Array[]; alt?: string; owner?: string }>(),
@@ -77,6 +82,16 @@ export function fakeNetworks() {
     threads: new Map<string, { args: Record<string, string>; status: string[]; id?: string }>(),
     /** The states that Threads goes through with photos and videos. */
     threadsStatus: ['IN_PROGRESS', 'FINISHED'],
+    tiktok: {
+      /** What the account may do, the way TikTok answers it. */
+      creator: { creator_avatar_url: 'https://p.example/a', creator_username: 'coach.tok', creator_nickname: 'Coach on TikTok', privacy_level_options: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY'], comment_disabled: false, duet_disabled: false, stitch_disabled: false, max_video_post_duration_sec: 600 } as Record<string, unknown>,
+      /** The server's domain is confirmed in the TikTok app. */
+      domain: true,
+      /** The states a post goes through. An object adds the reason, or the id of the post. */
+      status: ['PROCESSING_DOWNLOAD', 'PUBLISH_COMPLETE'] as Array<string | Record<string, unknown>>,
+      /** What was started, by its publish_id. */
+      started: new Map<string, { path: string; body: any; status: Array<string | Record<string, unknown>>; bytes?: Uint8Array[]; ranges?: string[] }>(),
+    },
     xVideo: ['succeeded'] as string[],
     linkedInStatus: ['PROCESSING', 'AVAILABLE'],
     localPost: ['PROCESSING', 'LIVE'],
@@ -105,6 +120,13 @@ export function fakeNetworks() {
       if (grant !== 'refresh_token' || used !== state.refresh.x) return json({ error: 'invalid_request', error_description: 'Value passed for the token was invalid.' }, 400);
       return token('x', true, { expires_in: 7200 });
     }
+    if (c.at === 'open.tiktokapis.com/v2/oauth/token/') {
+      // TikTok reports what is wrong with a login with status 200 too.
+      const wrong = (error: string, about: string) => json({ error, error_description: about, log_id: 'x' });
+      if (c.form['client_key'] !== 'tt-key' || c.form['client_secret'] !== 'tt-secret') return wrong('invalid_client', 'Client key or secret is incorrect.');
+      const good = grant === 'authorization_code' ? code === 'good' && back.endsWith('/connect/tiktok/callback') : grant === 'refresh_token' && used === state.refresh.tiktok;
+      return good ? token('tiktok', true, { expires_in: 86_400, refresh_expires_in: 15_552_000, open_id: TIKTOK_ME }) : wrong('invalid_grant', 'Authorization code is expired.');
+    }
     if (c.at === 'oauth2.googleapis.com/token') {
       if (c.form['client_id'] !== 'g-id' || c.form['client_secret'] !== 'g-secret') return json({ error: 'invalid_client', error_description: 'Unauthorized' }, 401);
       if (grant === 'authorization_code') return code === 'good' && back.endsWith('/connect/google/callback') ? token('google', true, { expires_in: 3599 }) : json({ error: 'invalid_grant', error_description: 'Bad Request' }, 400);
@@ -117,6 +139,108 @@ export function fakeNetworks() {
       return token(app, false, { expires_in: 5_184_000 });
     }
     return undefined;
+  };
+
+  const tiktok = (c: Call): Response | undefined => {
+    const t = state.tiktok;
+    // Ids of posts are bigger than JavaScript's numbers can hold, and TikTok sends some of them as numbers.
+    const answer = (data: unknown, code = 'ok', status = 200, message = '') =>
+      new Response(JSON.stringify({ data, error: { code, message, log_id: 'x' } }).replace(/"#(\d+)"/g, '$1'), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+    const no = (status: number, code: string, message = `about ${code}`) => answer({}, code, status, message);
+    if (c.url.hostname === 'open-upload.tiktokapis.com') {
+      const it = t.started.get(c.query['upload_id'] ?? '');
+      const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(c.headers.get('content-range') ?? '');
+      if (c.method !== 'PUT' || !it?.bytes || !range || c.headers.get('content-type') !== 'video/mp4' || c.headers.get('authorization') || !c.bytes) return no(400, 'invalid_upload');
+      const [from, to, size] = range.slice(1).map(Number) as [number, number, number];
+      const have = it.bytes.reduce((a, x) => a + x.length, 0);
+      const { video_size, chunk_size, total_chunk_count: parts } = it.body.source_info;
+      const last = it.bytes.length === parts - 1;
+      if (from !== have || size !== video_size || to - from + 1 !== c.bytes.length || (last ? to !== size - 1 : c.bytes.length !== chunk_size)) return no(416, 'invalid_range');
+      it.bytes.push(c.bytes);
+      it.ranges!.push(range[0]);
+      return new Response(null, { status: last ? 201 : 206 });
+    }
+    if (c.headers.get('authorization') !== `Bearer ${state.access.tiktok}`) return no(401, 'access_token_invalid', 'The access token is invalid or not found in the request.');
+    const may = (scope: string) => state.scopes.tiktok.split(',').includes(scope);
+    const path = c.url.pathname;
+    const fields = c.query['fields']?.split(',') ?? [];
+    if (path === '/v2/user/info/') {
+      const all = {
+        'user.info.basic': { open_id: TIKTOK_ME, union_id: 'u', avatar_url: 'https://p.example/a', display_name: 'Coach on TikTok' },
+        'user.info.profile': { username: 'coach.tok', bio_description: 'Tennis for everyone', is_verified: false, profile_deep_link: 'https://vm.tiktok.com/x' },
+        'user.info.stats': { follower_count: 1200, following_count: 30, likes_count: 45_000, video_count: 77 },
+      };
+      const user: Record<string, unknown> = {};
+      for (const f of fields) {
+        const [scope, group] = Object.entries(all).find(([, g]) => f in g) ?? [];
+        if (!scope) return no(400, 'invalid_params');
+        if (!may(scope)) return no(401, 'scope_not_authorized', 'The user did not authorize the scope required for completing this request.');
+        user[f] = (group as Record<string, unknown>)[f];
+      }
+      return c.method === 'GET' && fields.length > 0 ? answer({ user }) : no(400, 'invalid_params');
+    }
+    if (c.method !== 'POST' || !c.json) return no(400, 'invalid_params');
+    const b = c.json;
+    const VIDEO = ['id', 'create_time', 'share_url', 'title', 'video_description', 'duration', 'width', 'height', 'like_count', 'comment_count', 'share_count', 'view_count', 'is_aigc'];
+    if (path === '/v2/video/list/' || path === '/v2/video/query/') {
+      if (!may('video.list')) return no(401, 'scope_not_authorized');
+      if (fields.length === 0 || fields.some((f) => !VIDEO.includes(f))) return no(400, 'invalid_params');
+      // 25 posts, one each day back from 2026-12-20, with ids that only text can hold.
+      const all = Array.from({ length: 25 }, (_, i) => {
+        const id = String(7_580_000_000_000_000_001n + BigInt(24 - i));
+        return { id, create_time: Date.UTC(2026, 11, 20 - i, 12) / 1000, share_url: `https://www.tiktok.com/@coach.tok/video/${id}`, title: `post ${i}`, video_description: i === 1 ? '' : `post ${i} #tennis`, duration: 20, width: 1080, height: 1920, like_count: 10 + i, comment_count: 2, share_count: 1, view_count: 1000 + i, is_aigc: i === 0 };
+      });
+      if (path.endsWith('/query/')) {
+        const ids = b.filters?.video_ids;
+        return Array.isArray(ids) && ids.length <= 20 && only(b, ['filters']).length === 0 ? answer({ videos: all.filter((v) => ids.includes(v.id)) }) : no(400, 'invalid_params');
+      }
+      if (only(b, ['cursor', 'max_count']).length > 0 || !(b.max_count <= 20)) return no(400, 'invalid_params');
+      const rest = all.filter((v) => b.cursor === undefined || v.create_time * 1000 < b.cursor);
+      const page = rest.slice(0, b.max_count);
+      return answer({ videos: page, cursor: page.length > 0 ? page.at(-1)!.create_time * 1000 : 0, has_more: rest.length > page.length });
+    }
+    if (path === '/v2/post/publish/creator_info/query/') return may('video.publish') ? answer(t.creator) : no(401, 'scope_not_authorized');
+    if (path === '/v2/post/publish/status/fetch/') {
+      const it = t.started.get(b.publish_id);
+      if (!it) return no(400, 'invalid_publish_id');
+      const now = it.status.length > 1 ? it.status.shift()! : it.status[0]!;
+      return answer({ downloaded_bytes: 1, ...(typeof now === 'string' ? { status: now, fail_reason: '' } : now) });
+    }
+    const init = { '/v2/post/publish/video/init/': 'video', '/v2/post/publish/inbox/video/init/': 'draft', '/v2/post/publish/content/init/': 'photos' }[path];
+    if (!init) return undefined;
+    const source = b.source_info ?? {};
+    const direct = init === 'video' || b.post_mode === 'DIRECT_POST';
+    if (!may(direct ? 'video.publish' : 'video.upload')) return no(401, 'scope_not_authorized');
+    const info = b.post_info ?? {};
+    if (init === 'photos') {
+      const { photo_images: images } = source;
+      if (only(b, ['media_type', 'post_mode', 'post_info', 'source_info', 'is_aigc']).length > 0 || b.media_type !== 'PHOTO' || !['DIRECT_POST', 'MEDIA_UPLOAD'].includes(b.post_mode)) return no(400, 'invalid_params');
+      if (only(source, ['source', 'photo_cover_index', 'photo_images']).length > 0 || source.source !== 'PULL_FROM_URL' || source.photo_cover_index !== 0 || !Array.isArray(images) || images.length < 1 || images.length > 35) return no(400, 'invalid_params');
+      if ((info.title ?? '').length > 90 || (info.description ?? '').length > 4000) return no(400, 'invalid_params');
+      if (only(info, direct ? ['title', 'description', 'privacy_level', 'disable_comment', 'auto_add_music', 'brand_content_toggle', 'brand_organic_toggle'] : ['title', 'description']).length > 0) return no(400, 'invalid_params');
+    } else {
+      if (only(b, init === 'video' ? ['post_info', 'source_info'] : ['source_info']).length > 0) return no(400, 'invalid_params');
+      if (only(info, ['title', 'privacy_level', 'disable_comment', 'disable_duet', 'disable_stitch', 'video_cover_timestamp_ms', 'brand_content_toggle', 'brand_organic_toggle', 'is_aigc']).length > 0 || (info.title ?? '').length > 2200) return no(400, 'invalid_params');
+    }
+    if (direct) {
+      if (typeof info.brand_content_toggle !== 'boolean' || typeof info.brand_organic_toggle !== 'boolean') return no(400, 'invalid_params', 'brand toggles are required');
+      if (!(t.creator['privacy_level_options'] as string[]).includes(info.privacy_level)) return no(403, 'privacy_level_option_mismatch');
+      if (info.brand_content_toggle && info.privacy_level === 'SELF_ONLY') return no(400, 'invalid_params', 'Branded content visibility cannot be set to private.');
+    }
+    const urls: string[] = source.photo_images ?? [source.video_url];
+    if (source.source === 'PULL_FROM_URL') {
+      if (urls.some((u) => typeof u !== 'string' || !u.startsWith('https://')) || (init !== 'photos' && only(source, ['source', 'video_url']).length > 0)) return no(400, 'invalid_params');
+      if (!t.domain) return no(403, 'url_ownership_unverified');
+    } else {
+      const { video_size: size, chunk_size: part, total_chunk_count: parts } = source;
+      const MB = 1024 * 1024;
+      const fits = parts === 1 ? part === size && size <= 64 * MB : part >= 5 * MB && part <= 64 * MB && parts === Math.floor(size / part);
+      if (source.source !== 'FILE_UPLOAD' || only(source, ['source', 'video_size', 'chunk_size', 'total_chunk_count']).length > 0 || !fits) return no(400, 'invalid_params');
+    }
+    const id = `${init === 'photos' ? 'p' : 'v'}_pub_url~v2.${++n}`;
+    const upload = source.source === 'FILE_UPLOAD';
+    t.started.set(id, { path: path.replace('/v2/post/publish/', ''), body: b, status: [...t.status], ...(upload ? { bytes: [], ranges: [] } : {}) });
+    return answer({ publish_id: id, ...(upload ? { upload_url: `https://open-upload.tiktokapis.com/video/?upload_id=${id}&upload_token=t` } : {}) });
   };
 
   const THREADS_ME = '26300000000000001';
@@ -494,6 +618,7 @@ export function fakeNetworks() {
     if (own) return own;
     const answer =
       url.hostname === 'graph.threads.com' ? threads(call)
+      : url.hostname.endsWith('.tiktokapis.com') ? tiktok(call)
       : url.hostname === 'api.x.com' ? x(call)
       : url.hostname === 'www.googleapis.com' || url.hostname === 'youtubeanalytics.googleapis.com' ? youtube(call)
       : url.hostname.endsWith('.googleapis.com') ? business(call)

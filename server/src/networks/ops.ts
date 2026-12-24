@@ -32,6 +32,13 @@ const linkedInPost = {
 
 export const THREADS_REPLIES = ['everyone', 'followers_only', 'accounts_you_follow', 'mentioned_only'] as const;
 
+/** Who can see a post on TikTok, in the order of the form. */
+export const TIKTOK_VISIBILITY = ['everyone', 'friends', 'followers', 'only_me'] as const;
+export type TikTokVisibility = (typeof TIKTOK_VISIBILITY)[number];
+export const TIKTOK_ADVERTISES = ['no', 'own_brand', 'paid_partnership', 'both'] as const;
+/** TikTok counts UTF-16 units, and so does JavaScript. */
+export const TIKTOK_TEXT = { video: 2200, photos: 4000, title: 90 } as const;
+
 export const OP_ARGS = {
   page_create_post: z
     .object({
@@ -65,6 +72,30 @@ export const OP_ARGS = {
       topicTag: z.string().transform((s) => s.replace(/^#/, '').trim()).pipe(z.string().min(1).max(50).regex(/^[^.&]+$/, 'must not contain "." or "&"')).optional().describe('One topic, without #.'),
       replyControl: z.enum(THREADS_REPLIES).optional().describe('Who may reply. Default "everyone".'),
       madeWithAi: z.boolean().optional().describe('Labels the post as containing AI-made media.'),
+    })
+    .strict(),
+  tiktok_create_post: z
+    .object({
+      tiktokAccountId: z.string().max(200).optional(),
+      mediaIds: z.array(mediaId).min(1).max(35).describe('One video, or 1-35 photos.'),
+      text: z.string().max(20_000).optional().describe('Up to 2,200 characters for a video and 4,000 for photos.'),
+      title: z.string().max(400).optional().describe('Only for photos, up to 90 characters.'),
+      coverMs: z.number().int().min(0).optional().describe('The frame of the video that becomes its cover, in milliseconds. Default: the first one.'),
+      addMusic: z.boolean().optional().describe('Only for photos: TikTok adds music that it recommends.'),
+      madeWithAi: z.boolean().optional().describe('Labels the post as made with AI.'),
+      visibility: z.enum(TIKTOK_VISIBILITY).optional(),
+      allowComments: z.boolean().optional(),
+      allowDuet: z.boolean().optional(),
+      allowStitch: z.boolean().optional(),
+      advertises: z.enum(TIKTOK_ADVERTISES).optional(),
+    })
+    .strict(),
+  tiktok_send_draft: z
+    .object({
+      tiktokAccountId: z.string().max(200).optional(),
+      mediaIds: z.array(mediaId).min(1).max(35).describe('One video, or 1-35 photos.'),
+      text: z.string().max(20_000).optional().describe('Only for photos, up to 4,000 characters. TikTok takes no text with the draft of a video.'),
+      title: z.string().max(400).optional().describe('Only for photos, up to 90 characters.'),
     })
     .strict(),
   x_create_post: z
@@ -119,12 +150,21 @@ export type OpArgsOf<K extends NetworkOp> = z.infer<(typeof OP_ARGS)[K]>;
 /** A checked step. The account in its args is always filled in before a plan is stored. */
 export type NetworkStep = { [K in NetworkOp]: { id: string; op: K; args: OpArgsOf<K> } }[NetworkOp];
 
+/**
+ * What TikTok wants the owner to choose without any suggestion, right before a post goes out. So it can't come from an AI app,
+ * and a post without it can't be approved.
+ */
+export const OWNER_CHOICES = ['visibility', 'allowComments', 'allowDuet', 'allowStitch', 'advertises'] as const;
+export const needsChoice = (step: { op: string; args: unknown }): boolean => step.op === 'tiktok_create_post' && (step.args as OpArgsOf<'tiktok_create_post'>).visibility === undefined;
+
 /** Which network an op belongs to. */
 export const OPS: Record<NetworkOp, { network: OtherNetwork }> = {
   page_create_post: { network: 'meta_pages' },
   page_publish_video: { network: 'meta_pages' },
   page_publish_story: { network: 'meta_pages' },
   threads_create_post: { network: 'threads' },
+  tiktok_create_post: { network: 'tiktok' },
+  tiktok_send_draft: { network: 'tiktok' },
   x_create_post: { network: 'x' },
   youtube_upload_video: { network: 'youtube' },
   linkedin_create_post: { network: 'linkedin_pages' },
@@ -192,6 +232,18 @@ const checkLinkedIn = (ctx: AppContext, c: Channel, a: OpArgsOf<'linkedin_create
   }
 };
 
+function checkTikTok(ctx: AppContext, c: Channel, a: OpArgsOf<'tiktok_create_post'> | OpArgsOf<'tiktok_send_draft'>, role: string): MediaRecord[] {
+  const recs = checkGallery(ctx, c.workspaceId, a.mediaIds, undefined, role);
+  const video = recs[0]!.kind === 'video';
+  if (video && a.title) throw new PlanError('invalid_args', `${role}: only photos have a title on TikTok. For a video, use text.`);
+  for (const [name, value, max] of [['title', a.title, TIKTOK_TEXT.title], ['text', a.text, video ? TIKTOK_TEXT.video : TIKTOK_TEXT.photos]] as const) {
+    const length = value?.length ?? 0;
+    if (length > max) throw new PlanError('text_too_long', `${role}: the ${name} is ${length} characters; TikTok allows ${max.toLocaleString('en-US')}.`);
+  }
+  for (const rec of recs) checkSize(rec, video ? 4096 : 20, 'TikTok', role);
+  return recs;
+}
+
 /** For new posts and for changes to one, where `text` may be missing. */
 export function checkLocalPost(ctx: AppContext, c: Channel, a: Partial<OpArgsOf<'gbp_create_local_post'>>, role: string): void {
   if (a.mediaId) {
@@ -254,6 +306,18 @@ const CHECKS: Checks = {
       }
     }
   },
+  tiktok_create_post(ctx, c, a, role) {
+    const video = checkTikTok(ctx, c, a, role)[0]!.kind === 'video';
+    if (video && a.addMusic !== undefined) throw new PlanError('invalid_args', `${role}: addMusic is only for photos.`);
+    if (!video && a.coverMs !== undefined) throw new PlanError('invalid_args', `${role}: coverMs needs a video. The first photo is the cover.`);
+    if (a.visibility === 'only_me' && (a.advertises === 'paid_partnership' || a.advertises === 'both')) {
+      throw new PlanError('invalid_args', `${role}: TikTok does not allow a paid partnership that only you can see.`, { why: 'paidPrivate' });
+    }
+  },
+  tiktok_send_draft(ctx, c, a, role) {
+    const video = checkTikTok(ctx, c, a, role)[0]!.kind === 'video';
+    if (video && a.text) throw new PlanError('invalid_args', `${role}: TikTok takes no text with the draft of a video. Give the text to the user, to paste it in the TikTok app.`);
+  },
   x_create_post(ctx, c, a, role) {
     if (!a.text?.trim() && !a.mediaIds) throw new PlanError('invalid_args', `${role}: give text or mediaIds.`, { why: 'empty' });
     const length = xLength(a.text ?? '');
@@ -310,6 +374,13 @@ export type DetailName =
   | 'madeWithAi'
   | 'topicTag'
   | 'replyControl'
+  | 'visibility'
+  | 'allowComments'
+  | 'allowDuet'
+  | 'allowStitch'
+  | 'advertises'
+  | 'addMusic'
+  | 'coverMs'
   | 'privacy'
   | 'madeForKids'
   | 'synthetic'
@@ -348,6 +419,24 @@ export function describeStep(step: NetworkStep): { text: string | undefined; med
       alts(step.args.altTexts);
       add('madeWithAi', step.args.madeWithAi);
       return { text: step.args.text, mediaIds: step.args.mediaIds ?? [], details };
+    case 'tiktok_create_post': {
+      const a = step.args;
+      add('title', a.title);
+      add('coverMs', a.coverMs === undefined ? undefined : String(a.coverMs));
+      add('addMusic', a.addMusic);
+      add('madeWithAi', a.madeWithAi);
+      add('visibility', a.visibility ?? 'open');
+      if (a.visibility) {
+        add('allowComments', a.allowComments ?? false);
+        add('allowDuet', a.allowDuet);
+        add('allowStitch', a.allowStitch);
+        add('advertises', a.advertises ?? 'no');
+      }
+      return { text: a.text, mediaIds: a.mediaIds, details };
+    }
+    case 'tiktok_send_draft':
+      add('title', step.args.title);
+      return { text: step.args.text, mediaIds: step.args.mediaIds, details };
     case 'x_create_post':
       alts(step.args.altTexts);
       add('madeWithAi', step.args.madeWithAi);

@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import type { AppContext } from '../context.js';
+import { ConnectionError, type AppContext } from '../context.js';
 import { newId } from '../crypto.js';
 import { MEDIA_LIMITS, type MediaRecord } from '../media/store.js';
 import { captionProblems } from '../meta/publish.js';
 import { isConfigured } from '../networks/index.js';
-import { OPS, describeStep, isNetworkOp, opsOf, stepAccount, validateNetworkStep, type NetworkStep } from '../networks/ops.js';
+import { OPS, OWNER_CHOICES, describeStep, isNetworkOp, needsChoice, opsOf, stepAccount, validateNetworkStep, type NetworkStep } from '../networks/ops.js';
 import { ACCOUNT_ARGS, LABELS, NETWORKS, SOURCES, type NetworkId } from '../networks/types.js';
 import { getIgAccount, getRole, getWorkspace, listIgAccounts, type IgAccount } from '../repo.js';
 import { formatInZone, humanInZone, isValidTimeZone, parseDateTimeInZone } from '../time.js';
@@ -110,6 +110,8 @@ export interface StepResult {
   insights?: Record<string, unknown>;
   insightsAt?: string;
   insightsNote?: string;
+  /** TikTok's number of a post that it hasn't finished with. Gone as soon as Tern knows what became of it. */
+  publishId?: string;
 }
 
 export interface Plan {
@@ -270,6 +272,14 @@ export function validateStep(
   return { id: stepId, op, args: { ...a, igAccountId: account.igUserId } };
 }
 
+const CHOICE_MISSING = 'Choose first who can see this post on TikTok.';
+
+/** Something that a person still has to finish in the app of the network, so nothing is public yet. */
+export const isDraft = (p: Pick<Plan, 'steps'>): boolean => p.steps.every((s) => s.op === 'tiktok_send_draft');
+
+/** The status that people see. */
+export const shownStatus = (p: Pick<Plan, 'steps' | 'status'>): PlanStatus | 'draft_sent' => (p.status === 'published' && isDraft(p) ? 'draft_sent' : p.status);
+
 export function approveUrl(ctx: AppContext, planId: string): string {
   return `${ctx.cfg.publicBaseUrl}/app/plans/${planId}`;
 }
@@ -315,11 +325,15 @@ export class PlanService {
     if (input.steps.length === 0) throw new PlanError('no_steps', 'A plan needs at least one step.');
     if (input.steps.length > 10) throw new PlanError('too_many_steps', 'A plan can have at most 10 steps.');
     const checked = input.steps.map((s, i) => validateStep(this.ctx, input.workspaceId, provider, s, i));
+    // On TikTok, who sees a post has to be the owner's own choice, made on the approval page.
+    const chosen = checked.flatMap((s) => (s.op === 'tiktok_create_post' ? OWNER_CHOICES.filter((c) => s.args[c] !== undefined) : []));
+    if (chosen.length > 0) throw new PlanError('owner_chooses', `Leave out ${chosen.join(', ')}: TikTok wants the owner to choose this at approveUrl, without a suggestion.`);
     const ids = new Set(checked.map((s) => s.id));
     if (ids.size !== checked.length) throw new PlanError('duplicate_step_id', 'Step ids must be unique within a plan.');
     const steps = await this.importExternalImages(input.workspaceId, input.userId, checked);
 
     const ws = getWorkspace(this.ctx.db, input.workspaceId)!;
+    const autoApprove = ws.autoApprove && !steps.some(needsChoice);
     const id = newId('plan');
     let replacedPlanId: string | null = null;
     this.ctx.db.transaction(() => {
@@ -342,7 +356,7 @@ export class PlanService {
           replacedPlanId = prev.id;
         }
       }
-      const status: PlanStatus = ws.autoApprove ? 'approved' : 'pending_approval';
+      const status: PlanStatus = autoApprove ? 'approved' : 'pending_approval';
       this.ctx.db.run(
         `INSERT INTO plans (id, workspace_id, provider, steps, summary, publish_at, time_zone, status, source, created_by, client_id,
            approved_by, approved_at, created_at, updated_at)
@@ -357,12 +371,12 @@ export class PlanService {
         status,
         input.userId,
         input.clientId,
-        ws.autoApprove ? input.userId : null,
-        ws.autoApprove ? now : null,
+        autoApprove ? input.userId : null,
+        autoApprove ? now : null,
         now,
         now,
       );
-      this.ctx.db.audit(input.workspaceId, input.userId, 'plan.submit', { planId: id, autoApproved: ws.autoApprove, replacedPlanId });
+      this.ctx.db.audit(input.workspaceId, input.userId, 'plan.submit', { planId: id, autoApproved: autoApprove, replacedPlanId });
     });
     return { plan: this.get(id)!, replacedPlanId };
   }
@@ -443,6 +457,7 @@ export class PlanService {
     if (plan.status !== 'pending_approval') throw new PlanError('not_pending', `This plan is already ${plan.status}.`);
     const changedMessage = 'This post was changed after you opened the page, so nothing was saved. Check it again and decide then.';
     if (plan.updatedAt !== seenUpdatedAt) throw new PlanError('plan_changed', changedMessage);
+    if (decision === 'approve' && plan.steps.some(needsChoice)) throw new PlanError('choice_missing', CHOICE_MISSING);
     const now = Date.now();
     const changed = this.ctx.db.run(
       `UPDATE plans SET status = ?, approved_by = ?, approved_at = ?, error = NULL, updated_at = ?
@@ -489,13 +504,17 @@ export class PlanService {
       try {
         return validateStep(this.ctx, plan.workspaceId, plan.provider, { id: s.id, op: s.op, args: change.args[i] ?? s.args }, i);
       } catch (err) {
-        if (err instanceof PlanError) err.detail['step'] = i;
-        throw err;
+        // Somebody may have disconnected the account since the post was planned.
+        const known = err instanceof ConnectionError ? new PlanError('account_not_found', `This ${LABELS[err.network]} account is no longer connected.`) : err;
+        if (known instanceof PlanError) known.detail['step'] = i;
+        throw known;
       }
     });
     const rewritten = JSON.stringify(steps) !== JSON.stringify(plan.steps);
     if (!moved && !rewritten && !change.approve) return plan;
     const approved = plan.status === 'approved' || change.approve === true;
+    const open = steps.findIndex(needsChoice);
+    if (approved && open >= 0) throw new PlanError('choice_missing', CHOICE_MISSING, { step: open, why: 'visibility' });
     this.ctx.db.transaction(() => {
       const res = this.ctx.db.run(
         // updated_at must grow even within one millisecond: approvals use it to notice this change.
@@ -700,7 +719,7 @@ function stepText(step: NetworkStep): { title?: string; text: string | null } {
 }
 
 export function planView(ctx: AppContext, p: Plan): Record<string, unknown> {
-  const status = p.status === 'approved' ? 'scheduled' : p.status;
+  const status = p.status === 'approved' ? 'scheduled' : shownStatus(p);
   const v: Record<string, unknown> = {
     planId: p.id,
     provider: p.provider,

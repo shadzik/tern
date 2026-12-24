@@ -1,3 +1,4 @@
+import type { TikTokReason } from '../../networks/tiktok-text.js';
 import { html, type Raw } from '../html.js';
 
 /** Every text of the web app. German and Polish have the same shape, so a missing translation doesn't compile. */
@@ -281,6 +282,7 @@ export const en = {
     approved: 'scheduled',
     publishing: 'publishing',
     published: 'published',
+    draft_sent: 'draft sent',
     failed: 'failed',
     rejected: 'rejected',
     canceled: 'canceled',
@@ -297,6 +299,7 @@ export const en = {
     meta_ig: 'Instagram',
     meta_pages: 'Facebook',
     threads: 'Threads',
+    tiktok: 'TikTok',
     x: 'X',
     youtube: 'YouTube',
     linkedin_pages: 'LinkedIn Page',
@@ -325,6 +328,8 @@ export const en = {
     page_publish_video: 'Facebook reel',
     page_publish_story: 'Facebook story',
     threads_create_post: 'Post on Threads',
+    tiktok_create_post: 'Post on TikTok',
+    tiktok_send_draft: 'Draft for TikTok',
     x_create_post: 'Post on X',
     youtube_upload_video: 'YouTube video',
     linkedin_create_post: 'LinkedIn post',
@@ -563,6 +568,13 @@ export const en = {
       madeWithAi: 'Labeled as made with AI',
       topicTag: 'Topic',
       replyControl: 'Who can reply',
+      visibility: 'Who can see it',
+      allowComments: 'Allow comments',
+      allowDuet: 'Allow Duet',
+      allowStitch: 'Allow Stitch',
+      advertises: 'Promotes a brand, product or service',
+      addMusic: 'Let TikTok add music',
+      coverMs: 'Cover frame',
       privacy: 'Visibility',
       madeForKids: 'Made for kids',
       synthetic: 'Labeled as altered or made with AI',
@@ -578,6 +590,25 @@ export const en = {
     },
     privacy: { public: 'Public', unlisted: 'Unlisted', private: 'Private' },
     replyControl: { everyone: 'Everyone', followers_only: 'Followers', accounts_you_follow: 'Profiles you follow', mentioned_only: 'Only people mentioned in the post' },
+    visibility: { everyone: 'Everyone', friends: 'Friends', followers: 'Followers', only_me: 'Only you', open: 'Still to be chosen' },
+    advertises: {
+      no: 'No',
+      own_brand: 'Yes, your own brand (labeled “Promotional content”)',
+      paid_partnership: 'Yes, another brand (labeled “Paid partnership”)',
+      both: 'Yes, both (labeled “Paid partnership”)',
+    },
+    tiktok: {
+      choose: 'Choose and approve',
+      chooseFirst: 'Before this post is approved, somebody has to choose who can see it on TikTok. TikTok does not allow a suggestion for that.',
+      agree: (rules: Raw) => html`By posting, you agree to TikTok's ${rules}.`,
+      music: 'Music Usage Confirmation',
+      branded: 'Branded Content Policy',
+      and: 'and',
+      agreePaid: (rules: Raw) => html`For another brand, you also agree to TikTok's ${rules}.`,
+      wait: 'It can take a few minutes until TikTok shows the post on the profile.',
+      draft: 'This goes to the TikTok app as a draft. Somebody has to open it there, finish it and post it.',
+      draftText: 'TikTok takes no text with the draft of a video. Add it in the TikTok app.',
+    },
     button: { BOOK: 'Book', ORDER: 'Order online', SHOP: 'Buy', LEARN_MORE: 'Learn more', SIGN_UP: 'Sign up', CALL: 'Call now' },
     yes: 'Yes',
     no: 'No',
@@ -602,6 +633,15 @@ export const en = {
     upTo: (n: string) => `Up to ${n} characters`,
     tagsHelp: 'Separate them with commas.',
     altText: (n: number, all: number, video: boolean) => (all === 1 ? (video ? 'Video description' : 'Image description') : `Description of ${video ? 'video' : 'picture'} ${n}`),
+    choose: 'Choose…',
+    tiktok: {
+      account: (name: string) => `This post goes to ${name}. TikTok decides what this account can choose here.`,
+      noAnswer: (reason: string) => `TikTok does not say at the moment what this account may post. Try again in a few minutes. ${reason}`,
+      nothing: 'This account can not post through Tern at the moment. Try again later.',
+      notChecked: 'TikTok has not checked the app of this server yet. Until then, only this account itself can see its posts from Tern, and it has to be set to private.',
+      tooLong: (seconds: string, max: string) => `This video is ${seconds} seconds long, and TikTok lets this account post up to ${max} seconds. It can not go out like this.`,
+      off: 'switched off for this account in TikTok',
+    },
     buttonUrl: 'Link of the button',
     eventStart: 'Starts',
     eventEnd: 'Ends',
@@ -618,6 +658,7 @@ export const en = {
       angle: 'YouTube does not allow the characters < and > here.',
       linkTitle: 'A link needs a title, because LinkedIn does not read the page itself.',
       eventTimes: 'The end has to come after the start.',
+      paidPrivate: 'TikTok does not allow this in a post that only you can see.',
       tooLong: (count: string, max: string) => `This is too long: ${count} characters, and ${max} are allowed.`,
       hashtags: (count: string, max: string) => `Instagram allows ${max} hashtags, and these are ${count}.`,
       mentions: (count: string, max: string) => `Instagram allows ${max} mentions with @, and these are ${count}.`,
@@ -674,6 +715,7 @@ export const en = {
     nothingFoundHelp: {
       meta_pages: "This login gave Tern no Facebook Page. Connect again, choose at least one Page on Facebook's permission page, and make sure you may create content for it.",
       threads: 'Threads did not say which account this is. Connect again.',
+      tiktok: 'TikTok did not say which account this is. Connect again.',
       x: 'X did not say which account this is. Connect again.',
       youtube: 'This Google account has no YouTube channel. Connect again and pick the account that the channel belongs to.',
       linkedin_pages: 'This LinkedIn account is not an administrator of any company Page. Ask an administrator of the Page for that role, then connect again.',
@@ -762,7 +804,20 @@ export const en = {
     needsReconnect: (account: string, reason: string) => string;
     mediaGone: (id: string) => string;
     apiError: (network: string, code: string | undefined, message: string) => string;
-    hint: { app: string; login: string; credits: string; permission: string; limit: string };
+    hint: {
+      app: string;
+      login: string;
+      credits: string;
+      permission: string;
+      limit: string;
+      tiktokPrivate: string;
+      tiktokDomain: string;
+      tiktokDrafts: string;
+      tiktokToday: string;
+      tiktokBanned: string;
+      tiktokPeople: string;
+      tiktokApp: string;
+    };
     loginEnded: string;
     channelGone: string;
     loginNeeded: (network: string, reason: string) => string;
@@ -774,7 +829,11 @@ export const en = {
     advice: { reel: string; xVideo: string; threads: string; hidden: string; unplayable: string; nothing: string };
     tooSlow: (network: string, seconds: string) => string;
     noUpload: (network: string) => string;
-    uploadBroke: (reason: string) => string;
+    uploadBroke: (network: string, reason: string) => string;
+    tiktokRefused: (reason: string) => string;
+    tiktokReason: Record<TikTokReason, string>;
+    tiktokChoice: string;
+    tiktokTooLong: (seconds: string, max: string) => string;
     againstPolicy: string;
     note: {
       facebookBusy: string;
@@ -785,6 +844,9 @@ export const en = {
       videoGone: string;
       thumbnail: (reason: string) => string;
       googleChecks: string;
+      tiktokBusy: string;
+      draftBusy: string;
+      draftReady: string;
     };
   },
 };

@@ -11,7 +11,7 @@
 
 Tern ist ein selbst gehosteter Ersatz für den gehosteten MCP-Connector von Otto. Es verbindet Claude mit:
 
-- **Sozialen Netzwerken:** Instagram, Facebook-Seiten, Threads, X, YouTube, LinkedIn und dem Google Unternehmensprofil
+- **Sozialen Netzwerken:** Instagram, Facebook-Seiten, Threads, TikTok, X, YouTube, LinkedIn und dem Google Unternehmensprofil
 - **Zahlen:** Google Analytics, Search Console, Tag Manager und Google Sheets
 - **Werbung:** Meta, Google, LinkedIn, X und ChatGPT
 - **Websites und Shops:** WordPress, Shopify, GitHub und Vercel
@@ -33,7 +33,7 @@ Browser des Workspace-Inhabers  ──anmelden, Konten verbinden, Beiträge frei
 ## Was du brauchst
 
 1. **Einen Server mit öffentlicher HTTPS-Adresse**, zum Beispiel einen kleinen VPS hinter Caddy oder einen Cloudflare Tunnel. Drei Dinge hängen davon ab:
-   - **Veröffentlichen.** Instagram, Facebook und Threads laden jedes Foto und Video von einer URL herunter, das Google Unternehmensprofil ebenso. Die Medien müssen also aus dem Internet erreichbar sein.
+   - **Veröffentlichen.** Instagram, Facebook und Threads laden jedes Foto und Video von einer URL herunter, das Google Unternehmensprofil und bei Fotos auch TikTok ebenso. Die Medien müssen also aus dem Internet erreichbar sein.
    - **Der OAuth-Issuer.** Das MCP-SDK lehnt einen `http://`-Issuer überall außer auf `localhost` ab.
    - **Benutzerdefinierte Connectors in claude.ai**, die eine öffentliche HTTPS-URL brauchen.
 
@@ -45,7 +45,7 @@ Menü- und Schaltflächennamen der Netzwerke und von Claude stehen in dieser Anl
 
 ## 1. Die Entwickler-Apps anlegen
 
-Tern spricht mit den Netzwerken über Apps, die dir gehören. Für Instagram legst du eine Meta-App an; dieselbe App gilt auch für Facebook-Seiten. Sie kann auch Meta Ads abdecken, und eine Google-App reicht für alles von Google. Threads, X und LinkedIn brauchen eigene Apps. Alles ist optional, und ein Netzwerk ohne Schlüssel taucht in Tern nirgends auf. ChatGPT Ads, WordPress, Shopify, GitHub und Vercel brauchen hier keine App: Dort fügst du im Browser einen Schlüssel ein.
+Tern spricht mit den Netzwerken über Apps, die dir gehören. Für Instagram legst du eine Meta-App an; dieselbe App gilt auch für Facebook-Seiten. Sie kann auch Meta Ads abdecken, und eine Google-App reicht für alles von Google. Threads, TikTok, X und LinkedIn brauchen eigene Apps. Alles ist optional, und ein Netzwerk ohne Schlüssel taucht in Tern nirgends auf. ChatGPT Ads, WordPress, Shopify, GitHub und Vercel brauchen hier keine App: Dort fügst du im Browser einen Schlüssel ein.
 
 **[Verbindungen einrichten](docs/connections.de.md)** beschreibt für jedes Netzwerk die Schritte, die Redirect-Adresse, die du eintragen musst, und was das Netzwerk berechnet oder begrenzt.
 
@@ -269,7 +269,7 @@ sudo journalctl -u tern -f         # Log mitverfolgen
 
 ## Tools
 
-Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichtet, sind es 41; ist alles verbunden, 232. Die Tools für Zahlen, Werbung und Websites erscheinen, sobald ein Workspace den Dienst verbunden hat.
+Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichtet, sind es 41; ist alles verbunden, 236. Die Tools für Zahlen, Werbung und Websites erscheinen, sobald ein Workspace den Dienst verbunden hat.
 
 | Tool | Was es tut |
 |---|---|
@@ -295,6 +295,9 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 | `threads_list_accounts`, `threads_list_posts`, `threads_post_insights`, `threads_account_insights` | Follower, Beiträge, Zahlen pro Beitrag und des ganzen Kontos |
 | `threads_list_replies`, `threads_reply_post`, `threads_set_reply_hidden` | Antworten auf deine Beiträge lesen, beantworten und verbergen |
 | `threads_create_post`, `threads_delete_post` | Text, eine Linkkarte oder bis zu 20 Fotos und Videos veröffentlichen; einen Beitrag löschen |
+| **TikTok** | |
+| `tiktok_list_accounts`, `tiktok_list_posts` | Follower, öffentliche Beiträge mit ihren Zahlen |
+| `tiktok_posting_options`, `tiktok_send_draft` | Was das Konto gerade veröffentlichen darf; ein Video oder Fotos als Entwurf an die TikTok-App schicken. Beiträge plant `channel_submit_plan` |
 | **X** | |
 | `x_list_accounts`, `x_list_posts`, `x_list_mentions`, `x_list_replies` | Follower, Beiträge mit ihren Zahlen, Erwähnungen, Antworten der letzten 7 Tage |
 | `x_reply_post`, `x_set_reply_hidden`, `x_create_post` | Erwähnungen beantworten, Antworten verbergen, Text, Fotos oder ein Video veröffentlichen |
@@ -359,7 +362,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 507 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 535 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Auf Tern aufbauen
 
@@ -374,7 +377,7 @@ Tern hat zwei Zeichen. Der Haken, eine herabstoßende Seeschwalbe, die zugleich 
 - **Noch nicht mit den echten Netzwerken getestet.** Dafür braucht es deine Entwickler-Apps. Der Code folgt der Dokumentation der Netzwerke, Stand Dezember 2026. Für eine erste Prüfung im Live-Betrieb, je Netzwerk: `tern_list_connections`, dann ein Lesezugriff, dann eine Veröffentlichung auf einem Testkonto.
 - **Nur Facebook Login.** Das Instagram-Konto muss mit einer Facebook-Seite verknüpft sein. Instagram Login (ohne Seite) ist nicht implementiert; dort fehlen außerdem Business Discovery und `media_product_type`.
 - **Stories haben keine Sticker.** Weder Instagram noch Facebook lässt andere Programme Umfragen, Links, Musik oder Erwähnungen in eine Story einfügen. Veröffentliche so ein Bild in der App.
-- **Nicht unterstützt:** DMs, Hashtag-Suche, Beitragsketten und Umfragen auf X und Threads und alles auf TikTok. Bei LinkedIn und X Ads fügst du die Anzeigen selbst in deren Werbeanzeigenmanagern hinzu.
+- **Nicht unterstützt:** DMs, Hashtag-Suche, Beitragsketten und Umfragen auf X und Threads und Kommentare auf TikTok, die TikTok keiner App gibt. Bei LinkedIn und X Ads fügst du die Anzeigen selbst in deren Werbeanzeigenmanagern hinzu.
 - **Reddit und die Werbebibliothek** hängen davon ab, dass Reddit deine App freigibt und Meta deine Identität bestätigt. Die Skills kommen damit zurecht, wenn sie fehlen.
 - **Grenzen der Netzwerke:** keine Zahlen pro Beitrag bei LinkedIn und im Google Unternehmensprofil, keine lesbaren Daten aus persönlichen LinkedIn-Profilen, und Antworten auf X nur an Personen, die dich erwähnt oder zitiert haben.
 - **`follower_count`.** Ottos Skills verwenden diese Kontometrik, sie taucht aber nicht mehr in Metas Metriktabelle auf. Tern reicht sie trotzdem weiter und führt sie unter `errors` auf, wenn Meta sie ablehnt.

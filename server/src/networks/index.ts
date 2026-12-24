@@ -24,6 +24,7 @@ import { OPS, stepAccount, type NetworkStep } from './ops.js';
 import { getChannel } from './store.js';
 import { LABELS, NETWORKS, PROVIDERS, usesKeys, type Discovered, type KeyService, type LoginId, type NetworkId, type ProviderId, type Published, type Tokens } from './types.js';
 import { discoverThreads, publishThreadsPost } from './threads.js';
+import { discoverTikTok, publishTikTokPost, sendTikTokDraft } from './tiktok.js';
 import { discoverX, publishXPost } from './x.js';
 import { discoverYouTube, publishYouTubeVideo } from './youtube.js';
 
@@ -58,6 +59,7 @@ export function missingPermissions(cfg: Config, id: ProviderId, granted: string[
 
 const DISCOVER: Record<PlainNetwork, (ctx: AppContext, token: string) => Promise<Discovered>> = {
   threads: discoverThreads,
+  tiktok: discoverTikTok,
   x: discoverX,
   youtube: discoverYouTube,
   linkedin_pages: discoverLinkedInPages,
@@ -114,6 +116,10 @@ export function publishStep(ctx: AppContext, workspaceId: string, step: NetworkS
       return publishPageStory(ctx, channel, step.args);
     case 'threads_create_post':
       return publishThreadsPost(ctx, channel, step.args);
+    case 'tiktok_create_post':
+      return publishTikTokPost(ctx, channel, step.args);
+    case 'tiktok_send_draft':
+      return sendTikTokDraft(ctx, channel, step.args);
     case 'x_create_post':
       return publishXPost(ctx, channel, step.args);
     case 'youtube_upload_video':

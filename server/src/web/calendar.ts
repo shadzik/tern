@@ -1,6 +1,6 @@
 import type { Request, Response, Router } from 'express';
 import type { AppContext } from '../context.js';
-import type { Plan, PlanService } from '../plans/service.js';
+import { shownStatus, type Plan, type PlanService } from '../plans/service.js';
 import { getWorkspace, type Role } from '../repo.js';
 import { formatInZone } from '../time.js';
 import { html, raw } from './html.js';
@@ -64,8 +64,8 @@ export function calendarPages(r: Router, ctx: AppContext, plans: PlanService, me
         return html`<li${kind ? html` class="${kind}"` : ''}><time datetime="${iso(d)}"${iso(d) === today ? raw(' aria-current="date"') : ''}><span class="long">${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}</span><span class="short" aria-hidden="true">${new Date(d).getUTCDate()}</span></time>
           ${posts.length === 0 ? '' : html`<ul>${posts.map(({ p, zone: own }) => {
             const types = postTypes(t, p);
-            return html`<li><a class="entry ${statusKind(p.status)}" href="/app/plans/${p.id}" title="${types} ${toAccount(ctx, t, wsId, p.steps[0]!)}"><span class="at"><strong>${date(p.publishAt, { timeStyle: 'short' }, own)}</strong> ${t.network[p.provider]}${own === zone ? '' : html` (${own.split('/').map((part, i) => html`${i ? raw('/<wbr>') : ''}${part.replace(/_/g, ' ')}`)})`}</span>
-              <span class="name">${p.summary || types}</span><span class="state">${statusName(t, p.status)}</span></a></li>`;
+            return html`<li><a class="entry ${statusKind(shownStatus(p))}" href="/app/plans/${p.id}" title="${types} ${toAccount(ctx, t, wsId, p.steps[0]!)}"><span class="at"><strong>${date(p.publishAt, { timeStyle: 'short' }, own)}</strong> ${t.network[p.provider]}${own === zone ? '' : html` (${own.split('/').map((part, i) => html`${i ? raw('/<wbr>') : ''}${part.replace(/_/g, ' ')}`)})`}</span>
+              <span class="name">${p.summary || types}</span><span class="state">${statusName(t, shownStatus(p))}</span></a></li>`;
           })}</ul>`}</li>`;
       })}</ol>
       <p class="small muted">${c.zone(zone)} ${c.how}</p>`,

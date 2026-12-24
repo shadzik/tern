@@ -17,6 +17,7 @@ import {
   setCommentHidden,
 } from '../meta/instagram.js';
 import { configuredNetworks, configuredProviders } from '../networks/index.js';
+import { needsChoice } from '../networks/ops.js';
 import { getChannel, getNetworkConnection, listChannels, listNetworkConnections, loginEndsAt } from '../networks/store.js';
 import { ACCOUNT_ARGS, LABELS, PROVIDERS, SOURCES, isService, providerOfSource, usesKeys, type NetworkId, type ProviderId } from '../networks/types.js';
 import { storyShapeNote } from '../plans/common.js';
@@ -30,6 +31,7 @@ import { DESTRUCTIVE, LOCAL_WRITE, READ, WRITE, confirmArg, createKit, dateArg, 
 import { registerLinkedInPageTools, registerLinkedInProfileTools } from './linkedin.js';
 import { ToolError, connectLink, ok, type Caller } from './util.js';
 import { registerThreadsTools } from './threads.js';
+import { registerTikTokTools } from './tiktok.js';
 import { registerXTools } from './x.js';
 import { registerYouTubeTools } from './youtube.js';
 
@@ -54,6 +56,7 @@ const GOOGLE_NOTE = 'Pick the Google account that has access, and tick every box
 const CONNECT_NOTES: Partial<Record<ProviderId, string>> = {
   meta_ig: 'The Instagram account must be a professional (business or creator) account linked to a Facebook Page.',
   meta_pages: 'Tick every Page that Tern should use, and keep the ones ticked that were chosen before.',
+  tiktok: 'TikTok connects the account that is signed in in the browser, so check that first, and keep every permission switched on.',
   youtube: 'Pick the Google account, then the channel, and tick every box.',
   gbp: 'Pick the Google account that manages the profile.',
   linkedin_pages: 'The person has to be an administrator of the company Page.',
@@ -74,6 +77,8 @@ const PLAN_STEPS: Record<NetworkId, string> = {
   meta_pages:
     'page_create_post (pageId, message, link or mediaIds 1-10 photos, altTexts), page_publish_video (pageId, mediaId, description, title, coverMediaId, format "reel" or "video"), page_publish_story (pageId, mediaId; one step per frame)',
   threads: 'threads_create_post (threadsAccountId, text, link or mediaIds 1-20 photos and videos, altTexts, topicTag, replyControl, madeWithAi)',
+  tiktok:
+    'tiktok_create_post (tiktokAccountId, mediaIds 1 video or 1-35 photos, text, title for photos, coverMs for a video, addMusic for photos, madeWithAi; at approveUrl the owner chooses who sees it, what others may do with it and whether it advertises something, so leave that out), tiktok_send_draft (tiktokAccountId, mediaIds, title and text for photos only; somebody finishes it in the TikTok app)',
   x: 'x_create_post (xAccountId, text, mediaIds 1-20 photos or 1 video, altTexts, madeWithAi)',
   youtube:
     'youtube_upload_video (channelId, mediaId, title, description, tags, categoryId, privacyStatus, madeForKids (required, ask the user), containsSyntheticMedia, thumbnailMediaId, notifySubscribers)',
@@ -178,7 +183,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'List connections',
       description:
-        'Shows which networks are connected in the workspace, their status and their accounts. Providers that can be posted to: meta_ig (Instagram), meta_pages (Facebook Pages), threads, x, youtube, linkedin_pages, linkedin_profile, gbp (Google Business Profile). Others: ga4 (Google Analytics), gsc (Search Console), gtm (Tag Manager), sheets, meta_ads, google_ads, linkedin_ads, x_ads, chatgpt_ads, wordpress, shopify, github, vercel. notConnected can be connected with tern_connect_link; notAvailable needs the server admin to add app keys first. loginEndsAt: the login ends then and an owner has to reconnect. Cheap: call every run.',
+        'Shows which networks are connected in the workspace, their status and their accounts. Providers that can be posted to: meta_ig (Instagram), meta_pages (Facebook Pages), threads, tiktok, x, youtube, linkedin_pages, linkedin_profile, gbp (Google Business Profile). Others: ga4 (Google Analytics), gsc (Search Console), gtm (Tag Manager), sheets, meta_ads, google_ads, linkedin_ads, x_ads, chatgpt_ads, wordpress, shopify, github, vercel. notConnected can be connected with tern_connect_link; notAvailable needs the server admin to add app keys first. loginEndsAt: the login ends then and an owner has to reconnect. Cheap: call every run.',
       inputSchema: { workspaceId: workspaceIdArg },
       annotations: READ,
     },
@@ -868,7 +873,9 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
         ...warningsOf(plan),
         message: plan.status === 'approved'
           ? 'Scheduled (this workspace auto-approves).'
-          : 'Waiting for approval: it publishes at publishAt only after an owner approves at approveUrl.',
+          : plan.steps.some(needsChoice)
+            ? 'Waiting for an owner: at approveUrl they choose who can see the post on TikTok, what others may do with it and whether it advertises something, and approve it with that. TikTok wants a person to do this, so auto-approve does not apply here.'
+            : 'Waiting for approval: it publishes at publishAt only after an owner approves at approveUrl.',
       });
     },
   );
@@ -878,7 +885,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     {
       title: 'List scheduled posts',
       description:
-        'Lists plans: status "upcoming" (awaiting approval, scheduled, publishing), "past" (published, failed, rejected, canceled, superseded) or "all". Upcoming starts with the next post; past and all start with the newest. Includes posts published directly from chat. from/to filter by publish time (YYYY-MM-DD or ISO), read in timeZone; a date in "to" includes that whole day. hasMore: true means the limit cut the list: narrow from/to or raise limit. An error on a plan awaiting approval says why it needs approval again. calendarUrl opens the month view on the website: share it when the user wants to see everything at a glance.',
+        'Lists plans: status "upcoming" (awaiting approval, scheduled, publishing), "past" (published, draft_sent, failed, rejected, canceled, superseded) or "all". Upcoming starts with the next post; past and all start with the newest. Includes posts published directly from chat. from/to filter by publish time (YYYY-MM-DD or ISO), read in timeZone; a date in "to" includes that whole day. hasMore: true means the limit cut the list: narrow from/to or raise limit. An error on a plan awaiting approval says why it needs approval again. calendarUrl opens the month view on the website: share it when the user wants to see everything at a glance.',
       inputSchema: {
         workspaceId: workspaceIdArg,
         status: z.enum(['upcoming', 'past', 'all']).optional().describe('Default "upcoming".'),
@@ -960,6 +967,7 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
 
   if (configured.includes('meta_pages')) registerFacebookTools(kit);
   if (configured.includes('threads')) registerThreadsTools(kit);
+  if (configured.includes('tiktok')) registerTikTokTools(kit);
   if (configured.includes('x')) registerXTools(kit);
   if (configured.includes('youtube')) registerYouTubeTools(kit);
   if (configured.includes('linkedin_pages')) registerLinkedInPageTools(kit);
