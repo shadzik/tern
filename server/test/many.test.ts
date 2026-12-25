@@ -1,7 +1,7 @@
 /** What has to work when many people use one Tern: they come from the same addresses, and their posts are due at the same time. */
 import { describe, expect, it } from 'vitest';
 import { randomToken, sha256Hex } from '../src/crypto.js';
-import { DAY, startTern } from './support.js';
+import { DAY, json, sleep, startTern } from './support.js';
 
 const CLIENT = { client_id: 'cid', client_name: 'App', redirect_uris: ['https://x.example/cb'], token_endpoint_auth_method: 'none' };
 const MINUTE = 60_000;
@@ -94,5 +94,68 @@ describe('AI apps of many people that call from the same address', () => {
     await t.tern.scheduler.tick();
     const left = t.db.all<{ client_id: string }>('SELECT client_id FROM oauth_clients').map((r) => r.client_id);
     expect(left.sort()).toEqual(['cid', ids['new'], ids['opened'], ids['allowed']].sort());
+  });
+});
+
+describe('posts that are due at the same time', () => {
+  /** `workspaces[i]` posts, each for an account of its own. Instagram answers nobody before `go()`. */
+  async function due(workspaces: number[], env: Record<string, string> = {}) {
+    const t = await startTern({ env });
+    const { db } = t.ctx;
+    const media = (await t.image()).id;
+    const now = Date.now();
+    let n = 0;
+    workspaces.forEach((posts, w) => {
+      db.run('INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, 1)', `ws_${w}`, `W${w}`);
+      db.run("INSERT INTO meta_connections (id, workspace_id, fb_user_id, user_token_enc, status, created_at, updated_at) VALUES (?, ?, 'fb', ?, 'connected', ?, 1)", `c_${w}`, `ws_${w}`, t.ctx.keys.encrypt('token'), now);
+      for (let i = 0; i < posts; i++, n++) {
+        const file = `med_${n}`;
+        db.run("INSERT INTO ig_accounts (workspace_id, ig_user_id, connection_id, page_id, username, updated_at) VALUES (?, ?, ?, 'p', ?, 1)", `ws_${w}`, `${5000 + n}`, `c_${w}`, `u${n}`);
+        db.run(`INSERT INTO media SELECT ${COLUMNS(db)} FROM media WHERE id = ?`, file, `ws_${w}`, media);
+        db.run(
+          `INSERT INTO plans (id, workspace_id, provider, steps, summary, publish_at, time_zone, status, source, created_by, approved_by, approved_at, created_at, updated_at)
+           VALUES (?, ?, 'meta_ig', ?, 's', ?, 'UTC', 'approved', 'plan', ?, ?, ?, ?, 1)`,
+          `plan_${n}`, `ws_${w}`, JSON.stringify([{ id: 'step_1', op: 'ig_publish_image', args: { igAccountId: `${5000 + n}`, mediaId: file, caption: 'x' } }]), now - 1000 + n, t.owner.id, t.owner.id, now, now,
+        );
+      }
+    });
+    let go = () => {};
+    const gate = new Promise<void>((r) => (go = r));
+    let most = 0;
+    const running = () => db.all<{ id: string }>("SELECT id FROM plans WHERE status = 'publishing' ORDER BY publish_at").map((p) => Number(p.id.slice(5)));
+    t.meta.state.override = async (c) => {
+      most = Math.max(most, running().length);
+      await gate;
+      // Instagram's own list of what was posted, which every account has for itself.
+      return c.path.endsWith('/content_publishing_limit') ? json({ data: [] }) : undefined;
+    };
+    const tick = t.tern.scheduler.tick();
+    await sleep(50);
+    const count = (status: string) => db.get<{ n: number }>('SELECT COUNT(*) AS n FROM plans WHERE status = ?', status)!.n;
+    return { running, count, most: () => most, finish: async () => (go(), await tick) };
+  }
+  const COLUMNS = (db: { all: (sql: string) => Array<Record<string, unknown>> }) =>
+    db.all("SELECT name FROM pragma_table_info('media')").map(({ name }) => (name === 'id' || name === 'workspace_id' ? '?' : name)).join(', ');
+
+  it('go out 25 side by side, and the rest as soon as there is a place', async () => {
+    const d = await due(Array(40).fill(1));
+    expect(d.running()).toEqual(Array.from({ length: 25 }, (_, i) => i));
+    await d.finish();
+    expect([d.count('published'), d.most()]).toEqual([40, 25]);
+  });
+
+  it('go out as many side by side as MAX_PARALLEL_POSTS says', async () => {
+    const d = await due(Array(8).fill(1), { MAX_PARALLEL_POSTS: '3' });
+    expect(d.running()).toEqual([0, 1, 2]);
+    await d.finish();
+    expect([d.count('published'), d.most()]).toEqual([8, 3]);
+  });
+
+  it("don't wait for a workspace that has many", async () => {
+    const d = await due([12, 1, 1], { MAX_PARALLEL_POSTS: '10' });
+    // Five of the first workspace, and the only ones of the other two.
+    expect(d.running()).toEqual([0, 1, 2, 3, 4, 12, 13]);
+    await d.finish();
+    expect(d.count('published')).toBe(14);
   });
 });

@@ -224,8 +224,8 @@ export class PlanExecutor {
   }
 }
 
-/** Scheduled posts that run side by side, so one waiting for a network to process a video doesn't hold up the others. */
-const MAX_PARALLEL_PLANS = 5;
+/** How many of the places for scheduled posts one workspace can have, so that a busy one doesn't hold up all others. */
+const PLACES_PER_WORKSPACE = 5;
 /** A post that could not start within this time goes back to an owner instead of going out late. */
 export const MAX_LATE_MS = 3600_000;
 const MISSED_MESSAGE =
@@ -250,7 +250,7 @@ export class Scheduler {
   private stopping = false;
   private lastCleanup = 0;
   /** Plans this scheduler is running, with the accounts they post to. */
-  private readonly active = new Map<string, string[]>();
+  private readonly active = new Map<string, { workspaceId: string; accounts: string[] }>();
   private readonly ticks = new Set<Promise<void>>();
   private readonly runningSince = Date.now();
 
@@ -327,25 +327,29 @@ export class Scheduler {
     }
   }
 
-  /** Starts due plans up to the parallel limit. Posts for the same account go out one after another, in order. */
+  /**
+   * Starts due plans side by side, so one waiting for a network to process a video doesn't hold up the others. Posts for the same
+   * account go out one after another, in order.
+   */
   private startDue(): Array<Promise<void>> {
     if (this.stopping) return [];
-    const due = this.ctx.db.all<{ id: string; steps: string }>(
-      "SELECT id, steps FROM plans WHERE status = 'approved' AND publish_at <= ? ORDER BY publish_at, created_at",
+    const due = this.ctx.db.all<{ id: string; workspace_id: string; steps: string }>(
+      "SELECT id, workspace_id, steps FROM plans WHERE status = 'approved' AND publish_at <= ? ORDER BY publish_at, created_at",
       Date.now(),
     );
-    const taken = new Set([...this.active.values()].flat());
+    const active = () => [...this.active.values()];
+    const taken = new Set(active().flatMap((a) => a.accounts));
     const runs: Array<Promise<void>> = [];
-    for (const { id, steps } of due) {
-      if (this.active.size >= MAX_PARALLEL_PLANS) break;
+    for (const { id, workspace_id: workspaceId, steps } of due) {
+      if (this.active.size >= this.ctx.cfg.maxParallelPosts) break;
       const accounts = (JSON.parse(steps) as Step[]).map((s) => `${networkOf(s)}:${accountOf(s)}`);
-      const free = accounts.every((a) => !taken.has(a));
+      const free = accounts.every((a) => !taken.has(a)) && active().filter((a) => a.workspaceId === workspaceId).length < PLACES_PER_WORKSPACE;
       // Reserved even when this plan has to wait, so that a later one for the same account can't overtake it.
       for (const a of accounts) taken.add(a);
       if (!free) continue;
       const run = this.executor.run(id);
       if (!run) continue;
-      this.active.set(id, accounts);
+      this.active.set(id, { workspaceId, accounts });
       runs.push(this.finish(id, run));
     }
     return runs;

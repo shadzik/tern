@@ -105,6 +105,8 @@ const EnvSchema = z.object({
   /** Express "trust proxy" setting: false, true, a hop count, or a comma-separated list of addresses/subnets. */
   TRUST_PROXY: z.string().default('false'),
   SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(1000).default(30_000),
+  /** Scheduled posts that go out side by side. Mostly they wait for a network, but each video that Tern sends itself takes up to 32 MB of memory. */
+  MAX_PARALLEL_POSTS: z.coerce.number().int().min(1).max(200).default(25),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).default(3600),
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().min(3600).default(30 * 24 * 3600),
   /** Seconds a direct publish tool call waits for the network before returning a job id. */
@@ -163,6 +165,7 @@ export type Config = {
   mail: { host: string; port: number; user: string; password: string; from: { name: string; address: string } } | null;
   trustProxy: boolean | number | string;
   schedulerIntervalMs: number;
+  maxParallelPosts: number;
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
   publishWaitSeconds: number;
@@ -266,6 +269,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mail: mailSettings(e),
     trustProxy: parseTrustProxy(e.TRUST_PROXY),
     schedulerIntervalMs: e.SCHEDULER_INTERVAL_MS,
+    maxParallelPosts: e.MAX_PARALLEL_POSTS,
     accessTokenTtlSeconds: e.ACCESS_TOKEN_TTL_SECONDS,
     refreshTokenTtlSeconds: e.REFRESH_TOKEN_TTL_SECONDS,
     publishWaitSeconds: e.PUBLISH_WAIT_SECONDS,
