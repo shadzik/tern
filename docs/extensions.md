@@ -148,7 +148,7 @@ If `beforeTool`, `beforeUpload`, `beforeImage`, `beforeConnect`, `beforeMember`,
 
 Change Tern's data with the functions that `tern-server` exports, such as `createUser` and `setMembership`, and only read its tables directly. `storageOf` says how many files a workspace has and how big they are together. For a page about the setup of the server, `missingSettings` names the lines that a network still needs in `.env`, `addressesOf` what has to be entered in its developer app, and `guideTo` the chapter of the guide. Tern's tables can change with a new version; `migrations` that refer to them should use nothing but their `id`.
 
-For a start page that uses the whole width, give `page` the look `'wide'`. If the address of a page names its language, such as `/de`, call `speak(res, 'de')` first, and pass your links to other pages through `sameLanguage(res, …)`, so that visitors stay in that language. `head` and `addresses` add a description and the same page in the other languages, and `/cover.png` is a picture that you can name as `og:image`.
+For a start page that uses the whole width, give `page` the look `'wide'`. If the address of a page names its language, such as `/de`, call `speak(res, 'de')` first, and pass your links to other pages through `sameLanguage(res, …)`, so that visitors stay in that language. `head` and `addresses` add a description and the same page in the other languages, `bar` puts decoration of your own into the header of the page, and `/cover.png` is a picture that you can name as `og:image`.
 
 If you sign someone in yourself, use `signIn`: it also asks for the code of the two-factor login, and then opens the page you name. `createSession` skips that and is only right for an account that was created a moment ago.
 

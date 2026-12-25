@@ -72,7 +72,7 @@ export function page(
   status = 200,
   flash?: LayoutOptions['flash'],
   look?: LayoutOptions['look'],
-  more: Pick<LayoutOptions, 'head' | 'addresses'> = {},
+  more: Pick<LayoutOptions, 'head' | 'addresses' | 'bar'> = {},
 ): void {
   const s = currentSession(res);
   // Switching the language opens the same page again. A page that answers a form can't be opened again, so go elsewhere:

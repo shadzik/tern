@@ -245,6 +245,21 @@ describe('own pages', () => {
     expect(await menu('/news')).toBe('<a href="/#prices">Prices</a>');
   });
 
+  it('can add something of its own to the header of a page', async () => {
+    const site: Extension = {
+      name: 'site',
+      visitorMenu: () => [{ label: 'Sign in', href: '/login', end: 'link' }, { label: 'Prices', href: '/prices' }],
+      web: (r) => {
+        r.get('/', (_req, res) => page(res, 'Start', html`<h1>Start</h1>`, 200, undefined, 'wide', { bar: html`<i class="mine" aria-hidden="true">${'<b>'}</i>` }));
+        r.get('/news', (_req, res) => page(res, 'News', html`<h1>News</h1>`, 200, undefined, 'wide'));
+      },
+    };
+    const t = await startTern({ extensions: [site] });
+    const header = async (path: string) => /<header>([^]*?)<\/header>/.exec((await t.open(path, '')).html)![1]!;
+    expect(await header('/')).toMatch(/<a href="\/login">Sign in<\/a><\/div><i class="mine" aria-hidden="true">&lt;b&gt;<\/i><\/div>$/);
+    expect(await header('/news')).toMatch(/<a href="\/login">Sign in<\/a><\/div><\/div>$/);
+  });
+
   it('can show a page in the language that its address names', async () => {
     const site: Extension = {
       name: 'site',

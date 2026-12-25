@@ -100,6 +100,8 @@ export interface LayoutOptions {
   csrf?: string;
   /** Links in the header, next to the logo. */
   menu?: MenuItem[];
+  /** What a page adds to its own header, after everything else in it. Only decoration, since the links are in `menu`. */
+  bar?: Raw;
   /** Links at the bottom, next to the languages. */
   footer?: MenuItem[];
   /** Lines from extensions, above everything else. */
@@ -134,7 +136,7 @@ export function layout(o: LayoutOptions): string {
       : html`<body class="${o.look === 'center' || o.look === 'wide' ? o.look : ''}"><header><div class="bar${menu ? (end.length ? ' two visitor' : ' two') : ''}"><a class="brand" href="${o.home}">${logo(34, 'dark')}</a>${menu}
 ${o.userEmail
     ? html`<div class="who"><span class="me">${o.userEmail}</span><a href="/account"${path === '/account' ? raw(' aria-current="page"') : ''}>${t.account.menu}</a><form method="post" action="/logout"><input type="hidden" name="_csrf" value="${o.csrf}"><button type="submit">${t.signOut}</button></form></div>`
-    : end.length ? html`<div class="who">${end.map((m) => html`<a${m.end === 'button' ? raw(' class="btn slim"') : ''} href="${m.href}">${m.label}</a>`)}</div>` : ''}</div></header>${main}${o.look === 'once' ? '' : html`<footer>${bottom}</footer>`}</body>`;
+    : end.length ? html`<div class="who">${end.map((m) => html`<a${m.end === 'button' ? raw(' class="btn slim"') : ''} href="${m.href}">${m.label}</a>`)}</div>` : ''}${o.bar ?? ''}</div></header>${main}${o.look === 'once' ? '' : html`<footer>${bottom}</footer>`}</body>`;
   return html`<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="same-origin"><meta name="theme-color" content="${o.look === 'signin' || o.look === 'wide' ? COLORS.sea : COLORS.ink}"><title>${o.title} · Tern</title>${o.head ?? ''}
