@@ -48,6 +48,8 @@ export const statusKind = (status: string): 'ok' | 'warn' | 'bad' | '' =>
 
 export const statusPill = (t: Texts, status: string): Raw => html`<span class="pill ${statusKind(status)}">${statusName(t, status)}</span>`;
 
+const VIDEO_OPS: ReadonlySet<string> = new Set<Step['op']>(['ig_publish_reel', 'page_publish_video', 'youtube_upload_video']);
+
 /** A small picture of the post: its cover or first image, or a symbol for a video without a cover or a text. */
 export function thumb(ctx: AppContext, p: Plan): Raw {
   const posts = p.steps.map(contentOf);
@@ -56,7 +58,8 @@ export function thumb(ctx: AppContext, p: Plan): Raw {
     const rec = id ? ctx.media.get(p.workspaceId, id) : undefined;
     if (rec?.status === 'ready' && rec.kind === 'image') return html`<span class="thumb"><img src="${ctx.media.signedUrl(rec, 3600)}" alt="" loading="lazy"></span>`;
   }
-  const isVideo = posts.some((c) => c.mediaIds.some((id) => ctx.media.get(p.workspaceId, id)?.kind === 'video'));
+  // The file may be gone already. Some kinds of post are always a video.
+  const isVideo = p.steps.some((st) => VIDEO_OPS.has(st.op)) || posts.some((c) => c.mediaIds.some((id) => ctx.media.get(p.workspaceId, id)?.kind === 'video'));
   const hasMedia = posts.some((c) => c.mediaIds.length > 0) || p.provider === 'meta_ig';
   const shape = isVideo ? '<path d="M8 5v14l11-7z"/>' : hasMedia ? '<path d="M4 5h16v14H4zm2 11h12l-4-5-3 3.5-2-2z" fill-rule="evenodd"/>' : '<path d="M5 6h14v2H5zm0 5h14v2H5zm0 5h9v2H5z"/>';
   return html`<span class="thumb" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">${raw(shape)}</svg></span>`;
@@ -77,6 +80,9 @@ export function toAccount(ctx: AppContext, t: Texts, wsId: string, st: Step): st
   const name = accountName(ctx, wsId, st);
   return name ? t.toAccount(name) : '';
 }
+
+/** Those of these files that are still in the library. A post that is over doesn't need them any more. */
+export const storedMedia = (ctx: AppContext, wsId: string, ids: string[]): string[] => ids.filter((id) => ctx.media.get(wsId, id)?.status === 'ready');
 
 export const mediaPreview = (ctx: AppContext, t: Texts, wsId: string, ids: string[], kind = ids.length > 1 ? 'many' : '') =>
   html`<div class="media ${kind}">${ids.map((id) => {

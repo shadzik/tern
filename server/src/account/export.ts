@@ -157,5 +157,14 @@ export function prepareExport(ctx: AppContext, userId: string): { fileName: stri
   };
   const json = Buffer.from(JSON.stringify(data, null, 2));
   const entries: ZipEntry[] = [{ name: 'data.json', size: json.length, read: () => [json] }, ...files];
-  return { fileName: `tern-${now.toISOString().slice(0, 10)}.zip`, size: zipSize(entries), stream: () => zip(entries, now) };
+  /** With several gigabytes, this can take an hour, and a file that vanishes in the meantime would break it off. */
+  async function* stream(): AsyncGenerator<Buffer> {
+    const release = ctx.media.hold(workspaces.map((w) => w.id));
+    try {
+      yield* zip(entries, now);
+    } finally {
+      release();
+    }
+  }
+  return { fileName: `tern-${now.toISOString().slice(0, 10)}.zip`, size: zipSize(entries), stream };
 }

@@ -1,6 +1,6 @@
 import type { Request, Response, Router } from 'express';
 import type { AppContext } from '../context.js';
-import { MEDIA_IN_USE, deleteFiles, storageOf } from '../media/library.js';
+import { MEDIA_IN_USE, deleteFiles, endsOfFiles, fileRule, keepFiles, storageOf } from '../media/library.js';
 import { MEDIA_LIMITS, MediaError } from '../media/store.js';
 import { PlanError } from '../plans/common.js';
 import { getRole, getWorkspace, type Role } from '../repo.js';
@@ -12,6 +12,7 @@ import { csrfField, errorPage, flashFrom, form, page, whyNot } from './page.js';
 import { currentSession, isOwnForm, requireCsrf, requireLogin } from './session.js';
 
 const PER_PAGE = 50;
+const DAY = 86_400_000;
 /** For one form. Apache refuses more than 1 GiB unless somebody changed it. */
 const MAX_FORM = MEDIA_LIMITS.videoMaxBytes;
 /** How many forms with files one person can send at the same time. */
@@ -24,6 +25,7 @@ interface File {
   bytes: number;
   created_at: number;
   made_with_ai: number;
+  keep: number;
   in_use: number;
 }
 
@@ -32,7 +34,7 @@ export function filePages(r: Router, ctx: AppContext, membership: (req: Request,
   const { db } = ctx;
 
   const files = (wsId: string, more: string, ...params: Array<string | number>): File[] =>
-    db.all<File & Record<string, any>>(`SELECT m.id, m.filename, m.kind, m.byte_size AS bytes, m.created_at, m.ai_model IS NOT NULL AS made_with_ai, ${MEDIA_IN_USE} AS in_use FROM media m WHERE m.workspace_id = ? AND m.status = 'ready' ${more}`, wsId, ...params);
+    db.all<File & Record<string, any>>(`SELECT m.id, m.filename, m.kind, m.byte_size AS bytes, m.created_at, m.ai_model IS NOT NULL AS made_with_ai, m.keep, ${MEDIA_IN_USE} AS in_use FROM media m WHERE m.workspace_id = ? AND m.status = 'ready' ${more}`, wsId, ...params);
 
   /** The files that somebody ticked: one is sent as text, several as a list. */
   const picked = (wsId: string, value: unknown): File[] => {
@@ -75,10 +77,20 @@ export function filePages(r: Router, ctx: AppContext, membership: (req: Request,
     const shown = files(wsId, `ORDER BY ${bySize ? 'm.byte_size DESC' : 'm.created_at DESC'}, m.id LIMIT ? OFFSET ?`, PER_PAGE, (current - 1) * PER_PAGE);
 
     const address = (sorted: boolean, at = 1) => `/app/w/${wsId}/files${sorted || at > 1 ? `?${new URLSearchParams({ ...(sorted ? { sort: 'size' } : {}), ...(at > 1 ? { page: String(at) } : {}) })}` : ''}`;
+    const rule = fileRule(ctx);
+    const ends = endsOfFiles(ctx, wsId, shown.map((f) => f.id));
+    /** Until when a file stays, if that is known. Half a day less than UTC says: it must not be gone before that day anywhere in the world. */
+    const stay = (f: File): string | undefined => {
+      const at = ends.get(f.id);
+      return at !== undefined ? t.until(day(at - DAY / 2)) : rule && f.keep && !f.in_use ? t.stays : undefined;
+    };
+    // The token only goes along with this button: the form itself is sent as an address, which others may see.
+    const { csrfToken } = currentSession(res)!;
+    const button = (to: string, label: string) => html`<button class="secondary" type="submit" formmethod="post" formaction="/app/w/${wsId}/files/${to}" name="_csrf" value="${csrfToken}">${label}</button>`;
     const sort = (label: string, sorted: boolean) => (sorted === bySize ? html`<strong aria-current="true">${label}</strong>` : html`<a href="${address(sorted)}">${label}</a>`);
     const row = (f: File) => html`<li style="grid-template-columns:${isOwner ? 'auto ' : ''}52px minmax(0,1fr)">${
       isOwner ? html`<input type="checkbox" name="file" value="${f.id}" aria-label="${t.select(f.filename)}" style="width:20px;height:20px;margin:0;accent-color:var(--sea)"${f.in_use ? raw(' disabled') : ''}>` : ''
-    }${show(wsId, f, html`<span class="small muted">${size(f.bytes)}, ${t.added(day(f.created_at))}${f.made_with_ai ? `, ${t.madeWithAi}` : ''}</span>${f.in_use ? html`<span class="small">${t.inUse}</span>` : ''}`)}</li>`;
+    }${show(wsId, f, html`<span class="small muted">${size(f.bytes)}, ${t.added(day(f.created_at))}${f.made_with_ai ? `, ${t.madeWithAi}` : ''}</span>${f.in_use ? html`<span class="small">${t.inUse}</span>` : ''}${stay(f) ? html`<span class="small">${stay(f)}</span>` : ''}`)}</li>`;
     page(
       res,
       t.title,
@@ -87,8 +99,9 @@ export function filePages(r: Router, ctx: AppContext, membership: (req: Request,
       ${storage.files === 0
         ? html`<div class="card muted">${t.none}</div>`
         : html`<h2>${t.library}</h2><p class="row"><span>${t.summary(number(storage.files), size(storage.bytes))}</span><span class="spacer"></span><span class="small">${sort(t.newest, false)}</span><span class="small">${sort(t.largest, true)}</span></p>
+          ${rule ? html`<p class="small muted">${t.rule(number(rule.days))}${isOwner ? ` ${t.ruleKeep}` : ''}</p>` : ''}
           ${isOwner
-            ? html`<form method="get" action="/app/w/${wsId}/files/delete"><ul class="posts">${shown.map(row)}</ul><button class="secondary" type="submit">${t.remove.select}</button></form>`
+            ? html`<form method="get" action="/app/w/${wsId}/files/delete"><ul class="posts">${shown.map(row)}</ul><div class="row"><button class="secondary" type="submit">${t.remove.select}</button>${rule ? button('keep', t.keep) : ''}${rule && shown.some((f) => f.keep) ? button('unkeep', t.unkeep) : ''}</div></form>`
             : html`<ul class="posts">${shown.map(row)}</ul>`}
           ${pages > 1
             ? html`<nav class="row" style="margin-top:20px" aria-label="${t.pages}">${current > 1 ? html`<a class="btn secondary slim" href="${address(bySize, current - 1)}">${t.back}</a>` : ''}<span class="small muted">${t.pageOf(number(current), number(pages))}</span>${
@@ -187,6 +200,16 @@ export function filePages(r: Router, ctx: AppContext, membership: (req: Request,
     if (role) errorPage(res, 403, t.error.notAllowed, t.files.ownersOnly, { href: `/app/w/${wsId}/files`, label: t.files.title });
     return undefined;
   };
+
+  for (const [path, keep] of [['keep', true], ['unkeep', false]] as const) {
+    r.post(`/app/w/:ws/files/${path}`, form, requireLogin, requireCsrf(ctx), (req, res) => {
+      const wsId = asOwner(req, res);
+      if (!wsId) return;
+      const chosen = picked(wsId, req.body?.file).map((f) => f.id);
+      if (chosen.length > 0) keepFiles(db, wsId, chosen, keep, currentSession(res)!.user.id);
+      res.redirect(303, `/app/w/${wsId}/files${chosen.length > 0 ? `?msg=${keep ? 'files_stay' : 'files_unkept'}` : ''}`);
+    });
+  }
 
   r.get('/app/w/:ws/files/delete', requireLogin, (req, res) => {
     const wsId = asOwner(req, res);

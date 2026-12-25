@@ -73,6 +73,8 @@ export interface MediaRecord {
   completedAt: number | null;
   /** The AI that made this picture for Tern. Null for files that somebody uploaded, no matter how those were made. */
   aiModel: string | null;
+  /** An owner wants it to stay, also after the posts with it have gone out. */
+  keep: boolean;
 }
 
 function toRecord(r: any): MediaRecord {
@@ -98,6 +100,7 @@ function toRecord(r: any): MediaRecord {
     createdAt: r.created_at,
     completedAt: r.completed_at,
     aiModel: r.ai_model,
+    keep: r.keep === 1,
   };
 }
 
@@ -195,6 +198,8 @@ export class MediaStore {
   private readonly since = Date.now();
   /** Completions in progress by media id, so that a repeated call joins the first instead of racing it. */
   private readonly completing = new Map<string, Promise<{ record: MediaRecord; warnings: string[] }>>();
+  /** Workspaces whose files are being downloaded as a whole, and how many times. */
+  private readonly held = new Map<string, number>();
 
   constructor(
     private readonly cfg: Config,
@@ -217,6 +222,23 @@ export class MediaStore {
 
   filePath(rec: MediaRecord): string {
     return path.join(this.root, mediaFile(rec.id, rec.mimeType ?? rec.declaredMime));
+  }
+
+  /** Tern deletes no files of these workspaces by itself until the returned function is called. */
+  hold(workspaceIds: readonly string[]): () => void {
+    const add = (n: number) => {
+      for (const id of workspaceIds) {
+        const now = (this.held.get(id) ?? 0) + n;
+        if (now > 0) this.held.set(id, now);
+        else this.held.delete(id);
+      }
+    };
+    add(1);
+    return () => add(-1);
+  }
+
+  isHeld(workspaceId: string): boolean {
+    return this.held.has(workspaceId);
   }
 
   get(workspaceId: string, mediaId: string): MediaRecord | undefined {
@@ -710,11 +732,13 @@ export class MediaStore {
   };
 
   /**
-   * Removes the files of deleted workspaces. For a day, it looks again: an upload that was under way at that moment can
-   * still leave something behind.
+   * Removes deleted files from the disk: these, or all that were deleted within a day. It looks at each of them again for so long
+   * because an upload that was under way at that moment can still leave something behind.
    */
-  async removeDeleted(): Promise<void> {
-    const rows = this.db.all<{ id: string; deleted_at: number }>('SELECT id, deleted_at FROM deleted_media');
+  async removeDeleted(ids?: readonly string[]): Promise<void> {
+    const rows = ids
+      ? this.db.all<{ id: string; deleted_at: number }>('SELECT id, deleted_at FROM deleted_media WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(ids))
+      : this.db.all<{ id: string; deleted_at: number }>('SELECT id, deleted_at FROM deleted_media');
     for (const { id, deleted_at } of rows) {
       try {
         await fsp.rm(this.dirFor(id), { recursive: true, force: true });
@@ -769,6 +793,7 @@ export function mediaView(store: MediaStore, rec: MediaRecord, withUrl: boolean)
     purposes: rec.purposes,
     createdAt: new Date(rec.createdAt).toISOString(),
     ...(rec.aiModel ? { madeWithAi: true } : {}),
+    ...(rec.keep ? { keep: true } : {}),
   };
   if (rec.error) v['error'] = rec.error;
   if (withUrl && rec.status === 'ready') {

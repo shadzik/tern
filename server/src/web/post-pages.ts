@@ -8,7 +8,7 @@ import { editPages, mayEdit } from './edit.js';
 import { html } from './html.js';
 import { tr } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page } from './page.js';
-import { aiNote, contentOf, detailValue, isStory, loginEndOf, mediaPreview, postTypes, statusName, statusPill, stepType, tiktokConsent, toAccount, versionField } from './posts.js';
+import { aiNote, contentOf, detailValue, isStory, loginEndOf, mediaPreview, postTypes, statusName, statusPill, stepType, storedMedia, tiktokConsent, toAccount, versionField } from './posts.js';
 import { currentSession, requireCsrf, requireLogin } from './session.js';
 
 /** The pages of a single post. `membership` answers visitors who are not in its workspace. */
@@ -49,6 +49,13 @@ export function postPages(r: Router, ctx: AppContext, plans: PlanService, member
     // On TikTok, the owner has to choose some things without any suggestion, and the edit page is the place for that.
     const undecided = plan.steps.some(needsChoice);
     const isTextless = (st: Step) => st.op === 'tiktok_send_draft' && ctx.media.get(plan.workspaceId, st.args.mediaIds[0]!)?.kind === 'video';
+    /** The files to show. While a post still needs them, that includes missing ones, so that somebody notices. */
+    const filesOf = (ids: string[]) => (open ? ids : storedMedia(ctx, plan.workspaceId, ids));
+    const goneNote = (ids: string[]) => {
+      const gone = ids.length - filesOf(ids).length;
+      return gone > 0 ? html`<p class="small muted">${t.post.goneMedia(gone, ids.length)}</p>` : '';
+    };
+    const frames = plan.steps.flatMap((st) => contentOf(st).mediaIds);
     const editLink = html`<a class="btn secondary" href="/app/plans/${plan.id}/edit">${t.edit.open}</a>`;
     const label = !open ? t.post.plannedFor : plan.status === 'pending_approval' && overdue ? t.post.wasDue : t.post.publishes;
     page(
@@ -64,25 +71,28 @@ export function postPages(r: Router, ctx: AppContext, plans: PlanService, member
         ${endsAt && endsAt < plan.publishAt ? html`<p class="flash error">${t.post.loginEnds(t.network[plan.provider], when(endsAt, plan.timeZone))}</p>` : ''}
         ${plan.error ? html`<p class="flash error">${problem(plan.error)}</p>` : ''}</div>
       ${isSequence
-        ? html`<div class="card sequence"><h2>${postTypes(t, plan)} <span class="muted">${toAccount(ctx, t, plan.workspaceId, plan.steps[0]!)}</span></h2><p>${t.post.storyText}</p>
-          <ol class="frames">${plan.steps.map((st, i) => html`<li><strong>${i + 1}</strong>${mediaPreview(ctx, t, plan.workspaceId, contentOf(st).mediaIds, 'frame')}${aiNote(ctx, t, plan.workspaceId, contentOf(st).mediaIds)}${contentOf(st).details.map(([name, value]) => html`<p class="small muted">${t.post.detail[name]}: ${detailValue(t, name, value)}</p>`)}${outcome(st)}</li>`)}</ol></div>`
+        ? html`<div class="card sequence"><h2>${postTypes(t, plan)} <span class="muted">${toAccount(ctx, t, plan.workspaceId, plan.steps[0]!)}</span></h2>${filesOf(frames).length > 0 ? html`<p>${t.post.storyText}</p>` : ''}${goneNote(frames)}
+          <ol class="frames">${plan.steps.map((st, i) => html`<li><strong>${i + 1}</strong>${mediaPreview(ctx, t, plan.workspaceId, filesOf(contentOf(st).mediaIds), 'frame')}${aiNote(ctx, t, plan.workspaceId, contentOf(st).mediaIds)}${contentOf(st).details.map(([name, value]) => html`<p class="small muted">${t.post.detail[name]}: ${detailValue(t, name, value)}</p>`)}${outcome(st)}</li>`)}</ol></div>`
         : plan.steps.map((st, i) => {
-            const { text, mediaIds: ids, coverId, details } = contentOf(st);
+            const { text, mediaIds, coverId, details } = contentOf(st);
+            const ids = filesOf(mediaIds);
+            const cover = coverId ? filesOf([coverId]) : [];
             const urls = st.op === 'ig_publish_carousel' ? (st.args.imageUrls ?? []) : st.op === 'ig_publish_image' && st.args.imageUrl ? [st.args.imageUrl] : [];
             return html`<div class="card review ${ids.length > 0 ? '' : 'plain'}">
               ${ids.length > 0 ? mediaPreview(ctx, t, plan.workspaceId, ids) : ''}
               <div><h2>${plan.steps.length > 1 ? `${i + 1}/${plan.steps.length} ` : ''}${stepType(t, st)} <span class="muted">${toAccount(ctx, t, plan.workspaceId, st)}</span></h2>
-              ${aiNote(ctx, t, plan.workspaceId, ids)}
+              ${goneNote(coverId ? [...mediaIds, coverId] : mediaIds)}
+              ${aiNote(ctx, t, plan.workspaceId, mediaIds)}
               ${urls.length > 0 ? html`<p class="small">${t.post.externalImages}</p><ul>${urls.map((u) => html`<li class="mono">${u}</li>`)}</ul>` : ''}
               ${st.op === 'ig_publish_reel' && st.args.thumbOffsetMs !== undefined ? html`<p class="small muted">${t.post.coverFrame(number(st.args.thumbOffsetMs))}</p>` : ''}
               ${st.op === 'tiktok_send_draft' && open ? html`<p>${t.post.tiktok.draft}</p>` : ''}
               ${isStory(st)
-                ? html`<p>${t.post.storyText}</p>`
+                ? ids.length > 0 ? html`<p>${t.post.storyText}</p>` : ''
                 : isTextless(st)
                   ? html`<p>${t.post.tiktok.draftText}</p>`
                 : html`<p class="small muted">${isIgStep(st) ? t.post.caption : t.post.text}</p><div class="caption">${text || html`<span class="muted">${isIgStep(st) ? t.post.noCaption : t.post.noText}</span>`}</div>`}
               ${details.length > 0 ? html`<dl class="times details">${details.map(([name, value]) => html`<dt>${t.post.detail[name]}</dt><dd>${detailValue(t, name, value)}</dd>`)}</dl>` : ''}
-              ${coverId ? html`<p class="small muted">${t.post.cover}</p>${mediaPreview(ctx, t, plan.workspaceId, [coverId], 'cover')}${aiNote(ctx, t, plan.workspaceId, [coverId])}` : ''}
+              ${cover.length > 0 ? html`<p class="small muted">${t.post.cover}</p>${mediaPreview(ctx, t, plan.workspaceId, cover, 'cover')}${aiNote(ctx, t, plan.workspaceId, cover)}` : ''}
               ${outcome(st)}
             </div></div>`;
           })}

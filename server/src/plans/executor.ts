@@ -3,6 +3,7 @@ import type { Db } from '../db.js';
 import { MediaError } from '../media/store.js';
 import { MetaApiError } from '../meta/graph.js';
 import { INTERRUPTED } from '../media/images.js';
+import { deleteOldFiles, filesPublished } from '../media/library.js';
 import {
   PublishError,
   createCarouselContainer,
@@ -119,16 +120,20 @@ export class PlanExecutor {
       this.save(planId, results);
     }
     const now = Date.now();
-    this.ctx.db.run(
-      'UPDATE plans SET status = ?, result = ?, error = ?, finished_at = ?, updated_at = ? WHERE id = ?',
-      failure ? 'failed' : 'published',
-      JSON.stringify(results),
-      failure,
-      now,
-      now,
-      planId,
-    );
-    this.ctx.db.audit(plan.workspaceId, plan.approvedBy, failure ? 'plan.failed' : 'plan.published', { planId, results });
+    const { db } = this.ctx;
+    db.transaction(() => {
+      db.run(
+        'UPDATE plans SET status = ?, result = ?, error = ?, finished_at = ?, updated_at = ? WHERE id = ?',
+        failure ? 'failed' : 'published',
+        JSON.stringify(results),
+        failure,
+        now,
+        now,
+        planId,
+      );
+      if (!failure) filesPublished(db, planId, plan.workspaceId, now);
+      db.audit(plan.workspaceId, plan.approvedBy, failure ? 'plan.failed' : 'plan.published', { planId, results });
+    });
     return this.plans.get(planId)!;
   }
 
@@ -382,6 +387,7 @@ export class Scheduler {
     this.ctx.notices.remindOfEnds();
     await this.ctx.media.cleanupStale();
     await this.ctx.media.removeDeleted();
+    await deleteOldFiles(this.ctx, () => this.stopping);
     await keepStoryNumbers(this.ctx, { stopping: () => this.stopping });
     await followTikTok(this.ctx, { stopping: () => this.stopping });
     await keepLogins(this.ctx, { stopping: () => this.stopping });

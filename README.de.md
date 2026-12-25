@@ -132,6 +132,19 @@ Das zeigt nur, was in der Kopie ist. Mit `--yes` wird sie benutzt. Tern verschie
 
 Alles andere ist wieder so wie zum Zeitpunkt der Kopie. Das gilt auch für Passwörter, verbundene KI-Apps und Beiträge, die seitdem abgesagt oder verschoben wurden. Manche Netzwerke wie X tauschen ihre Anmeldungen ständig aus, deshalb müssen einzelne Konten vielleicht neu verbunden werden.
 
+### Alte Dateien löschen
+
+Bilder und Videos bleiben in der Medienbibliothek, bis ein Inhaber sie löscht. Wird die Festplatte voll, kann Tern das übernehmen: Mit `KEEP_PUBLISHED_FILES_DAYS=30` in `.env` löscht es eine Datei 30 Tage, nachdem der letzte Beitrag damit erschienen ist. Der Beitrag bleibt im Netzwerk und sein Text in Tern. Die kürzeste Zeit sind 3 Tage, weil manche Netzwerke eine Datei erst bis zu zwei Tage später abholen.
+
+Diese Dateien bleiben:
+
+- Dateien, mit denen noch kein Beitrag erschienen ist
+- Dateien, die ein Beitrag noch braucht, weil er auf die Freigabe oder auf seine Zeit wartet
+- Dateien eines Beitrags, der in den letzten 30 Tagen fehlgeschlagen ist oder abgesagt wurde, weil es vielleicht jemand noch einmal versucht
+- Dateien, die ein Inhaber auf der Seite **Dateien** mit **Ausgewählte Dateien behalten** markiert hat
+
+Die Seite „Dateien“ zeigt bei jeder Datei den Tag an, und auch Claude kennt ihn. Wer eine Datei wieder verwendet, auch in einer Anzeige, lässt ihre Tage neu beginnen. Wenn du das einschaltest oder die Zeit verkürzt, beginnen die Tage aller Dateien in diesem Moment. So verliert niemand etwas, ohne es vorher sehen zu können. Nimmst du die Zeile wieder heraus, löscht Tern nichts mehr von selbst. In den Sicherungskopien bleiben gelöschte Dateien, bis diese Kopien zu alt sind.
+
 ## 3. Deine Konten verbinden
 
 Die Web-App von Tern richtet sich nach der Sprache des Browsers; über die Links unten auf jeder Seite stellst du sie um. Claude antwortet unabhängig davon in der Sprache, in der du schreibst.
@@ -339,7 +352,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 | `voc_fetch_url`, `voc_search_reddit`, `pagespeed_analyze` | Der Text einer Webseite, Beiträge auf Reddit, wie schnell eine Seite lädt |
 | **Für alle sozialen Netzwerke** | |
 | `tern_publish_status` | Status eines Veröffentlichungsauftrags abfragen, der noch in Verarbeitung war |
-| `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Medienbibliothek. Direkter oder mehrteiliger Upload (multipart); PNG und WebP werden zu JPEG. Claude kann sich die Bilder ansehen. Dateien bleiben, bis ein Inhaber sie löscht, hier oder auf der Website unter „Dateien“ |
+| `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Medienbibliothek. Direkter oder mehrteiliger Upload (multipart); PNG und WebP werden zu JPEG. Claude kann sich die Bilder ansehen. Dateien bleiben, bis ein Inhaber sie löscht, hier oder auf der Website unter „Dateien“, oder einige Tage nach dem letzten Beitrag, wenn der Server [so eingerichtet ist](#alte-dateien-löschen) |
 | `media_create_image` | Lässt OpenAI ein Bild nach einer Beschreibung erstellen, auch nach Bildern aus der Bibliothek, und legt es in die Bibliothek. Nur mit einem [Schlüssel von OpenAI](docs/connections.de.md#bilder-mit-ki) |
 | `channel_submit_plan` | Einen Beitrag planen; ein Inhaber gibt ihn unter `approveUrl` frei (oder der Workspace gibt automatisch frei). Per URL angegebene Bilder werden in die Medienbibliothek kopiert |
 | `tern_schedule_list`, `tern_schedule_move`, `tern_schedule_cancel` | Auflisten, verschieben und stornieren. Ein geplanter Beitrag ändert sich erst, wenn ein Inhaber im Browser bestätigt |
@@ -369,7 +382,7 @@ Claude sieht nur die Tools, die es nutzen kann. Ist nur die Meta-App eingerichte
 node --test plugin/tests/reel.test.mjs     # der Skill reel-editor; aus dem Repo-Ordner, auf einem Mac mit ffmpeg
 ```
 
-Es gibt 647 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
+Es gibt 670 Tests: Unit-Tests, einen Regressionstest für jeden nach einem Code-Review behobenen Fehler, Tests der Webseiten in allen drei Sprachen und End-to-End-Suiten, die den echten Server gegen Nachbildungen aller Netzwerke und Dienste laufen lassen. Die Nachbildungen lehnen ab, was die echten Netzwerke laut Dokumentation ablehnen. Die von Instagram erzwingt `appsecret_proof`, lehnt reine Reel-Metriken bei Feed-Beiträgen ab, erzwingt das 30-Tage-Fenster für Insights und die 100-Follower-Regel, lädt Medien-URLs beim Erstellen der Container herunter und führt Reels von IN_PROGRESS zu FINISHED. Die End-to-End-Suiten decken den OAuth-Ablauf ab (einschließlich wiederverwendeter Codes und Refresh-Tokens), außerdem das Verbinden jedes Netzwerks und Dienstes, jedes Lese-Tool, wer Anzeigen, Websites und veröffentlichte Beiträge ändern darf, Uploads (einschließlich multipart und PNG→JPEG), das Veröffentlichen in jedem Format, den Fall einer ungewissen Veröffentlichung, Freigaben mit CSRF, den Scheduler und das erneute Verbinden nach einem ungültig gewordenen Token.
 
 ## Auf Tern aufbauen
 

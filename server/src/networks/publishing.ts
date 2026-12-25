@@ -1,13 +1,16 @@
 import fsp from 'node:fs/promises';
 import type { AppContext } from '../context.js';
+import { fileUsed } from '../media/library.js';
 import { MediaError, type MediaRecord } from '../media/store.js';
 import { MetaApiError } from '../meta/graph.js';
 import { PublishError } from '../meta/publish.js';
 import { ApiError } from './http.js';
 
+/** A file for a network or a service, which may still fetch it later. */
 export function readyMedia(ctx: AppContext, workspaceId: string, id: string): MediaRecord {
   const rec = ctx.media.get(workspaceId, id);
   if (!rec || rec.status !== 'ready') throw new MediaError('media_not_ready', `Media ${id} is not ready.`);
+  fileUsed(ctx.db, id);
   return rec;
 }
 

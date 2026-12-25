@@ -25,6 +25,8 @@ const EnvSchema = z.object({
   /** A folder for a daily copy of the data, best on another disk. Without it, there are no backups. */
   BACKUP_DIR: z.string().trim().default(''),
   BACKUP_KEEP_DAYS: z.coerce.number().int().min(1).max(3650).default(14),
+  /** How long pictures and videos stay after the last post with them went out. Without it, for as long as nobody deletes them. TikTok can take two days to fetch them. */
+  KEEP_PUBLISHED_FILES_DAYS: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.coerce.number().int().min(3).max(3650).optional()),
   /** 32 random bytes, base64. Generate with `npm run cli -- gen-key`. */
   ENCRYPTION_KEY: z.string().min(1),
   META_APP_ID: z.string().default(''),
@@ -134,6 +136,8 @@ export type Config = {
   dataDir: string;
   /** Null: Tern makes no backups. */
   backup: { dir: string; keepDays: number } | null;
+  /** Null: Tern deletes no files by itself. */
+  keepPublishedFilesDays: number | null;
   encryptionKey: Buffer;
   meta: {
     appId: string;
@@ -236,6 +240,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mcpUrl: `${publicBaseUrl}/mcp`,
     dataDir: path.resolve(e.DATA_DIR),
     backup: backupSettings(e),
+    keepPublishedFilesDays: e.KEEP_PUBLISHED_FILES_DAYS ?? null,
     encryptionKey: key,
     meta: {
       appId: e.META_APP_ID,

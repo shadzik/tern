@@ -382,6 +382,18 @@ const MIGRATIONS: string[] = [
   CREATE INDEX audit_ip ON audit_log(created_at) WHERE json_extract(detail, '$.ip') IS NOT NULL;
   CREATE INDEX audit_youtube ON audit_log(created_at) WHERE instr(detail, '"op":"youtube_') > 0;
   `,
+  // 15: a server can be told to delete the files of published posts after some days. `used_at` is when a file was last used, from the
+  // first post on that went out with it. `keep` is set for a file that an owner wants to stay. `file_rule` has at most one row: since
+  // when the files are deleted after that many days.
+  `
+  ALTER TABLE media ADD COLUMN used_at INTEGER;
+  ALTER TABLE media ADD COLUMN keep INTEGER NOT NULL DEFAULT 0;
+  UPDATE media SET used_at = (
+    SELECT MAX(COALESCE(p.finished_at, p.updated_at)) FROM plans p WHERE p.workspace_id = media.workspace_id AND p.status = 'published' AND instr(p.steps, media.id) > 0
+  ) WHERE status = 'ready';
+  CREATE INDEX media_used ON media(used_at, id) WHERE used_at IS NOT NULL AND keep = 0;
+  CREATE TABLE file_rule (id INTEGER PRIMARY KEY CHECK (id = 1), days INTEGER NOT NULL, since INTEGER NOT NULL);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

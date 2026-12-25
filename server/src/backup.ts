@@ -112,8 +112,15 @@ export async function copyWhole(from: string, to: string): Promise<void> {
 export async function copyMedia(from: string, to: string): Promise<boolean> {
   const [size, copied] = await Promise.all([sizeOf(from), sizeOf(to)]);
   if (size === undefined) return copied !== undefined;
-  if (size !== copied) await copyWhole(from, to);
-  return true;
+  if (size === copied) return true;
+  try {
+    await copyWhole(from, to);
+    return true;
+  } catch (err) {
+    // Deleted at this very moment.
+    if (isMissing(err) && (await sizeOf(from)) === undefined) return copied !== undefined;
+    throw err;
+  }
 }
 
 export interface BackupJob {

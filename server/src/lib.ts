@@ -46,7 +46,7 @@ export { guideTo, missingSettings, type PageLogin } from './networks/setup.js';
 export { GROUPS } from './web/routes.js';
 export { hasLink } from './networks/x-text.js';
 export { MEDIA_LIMITS, type NewFile } from './media/store.js';
-export { MEDIA_IN_USE, deleteFiles, storageOf, type Storage } from './media/library.js';
+export { MEDIA_IN_USE, deleteFiles, fileRule, storageOf, type FileRule, type Storage } from './media/library.js';
 export { languageOf } from './notices.js';
 export { listBackups, type Backup, type Backups } from './backup.js';
 

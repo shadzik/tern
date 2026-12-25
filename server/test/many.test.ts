@@ -179,8 +179,9 @@ describe('a database with much in it', () => {
   }
 
   it('is not read as a whole by the scheduler, by pages and by apps', async () => {
-    const t = await startTern({ env: { SMTP_HOST: 'mail.example.test', MAIL_FROM: 'tern@example.test' }, mail: { send: async () => {} } as never });
+    const t = await startTern({ env: { SMTP_HOST: 'mail.example.test', MAIL_FROM: 'tern@example.test', KEEP_PUBLISHED_FILES_DAYS: '30' }, mail: { send: async () => {} } as never });
     const cookie = await t.login();
+    t.ctx.db.run('INSERT INTO file_rule VALUES (1, 30, 0)');
     const slow = slowQueries(t.ctx.db);
     await t.tern.scheduler.tick();
     for (const p of ['/app', `/app/w/${t.a}`, `/app/w/${t.a}/calendar`, `/app/w/${t.a}/files`, '/account']) expect((await t.open(p, cookie)).html).toContain('</html>');

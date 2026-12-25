@@ -1,6 +1,7 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import type { AppContext } from '../context.js';
 import { getWorkspace } from '../repo.js';
+import { fileUsed } from './library.js';
 import { MediaError } from './store.js';
 
 const API = 'https://api.openai.com/v1/images';
@@ -123,6 +124,7 @@ export class ImageMaker {
       job.references.map(async (id) => {
         const rec = ctx.media.get(job.workspaceId, id);
         if (rec?.status !== 'ready') throw new MediaError('media_not_found', `The picture ${id} is not in the library any more.`);
+        fileUsed(ctx.db, id);
         return { image_url: `data:image/jpeg;base64,${(await ctx.media.smaller(rec, 1536)).toString('base64')}` };
       }),
     );

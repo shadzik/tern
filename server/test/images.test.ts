@@ -163,7 +163,11 @@ describe('making a picture', () => {
     const bytes = await sharp({ create: { width: 1200, height: 3000, channels: 3, background: '#336699' } }).withExif({ IFD0: { Copyright: 'secret-place' } }).jpeg().toBuffer();
     const own = await t.ctx.media.receive({ workspaceId: t.a, userId: t.owner.id, filename: 'racket.jpg', mayAdd: () => true }, (async function* () { yield bytes; })());
     const other = await t.image();
+    t.ctx.db.run('UPDATE media SET used_at = 5 WHERE id = ?', own.id);
     ok(await make({ prompt: 'The same racket on grass', referenceMediaIds: [own.id, other.id, own.id] }));
+    // Somebody still works with this one, so the days start again after which a server may delete it.
+    const usedAt = (id: string) => t.ctx.db.get<{ used_at: number | null }>('SELECT used_at FROM media WHERE id = ?', id)!.used_at;
+    expect([usedAt(own.id)! > Date.now() - 60_000, usedAt(other.id)]).toEqual([true, null]);
     expect(asked[0]!.path).toBe('POST /v1/images/edits');
     const { images } = asked[0]!.body;
     // Each one once, and in the order that was given.

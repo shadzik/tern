@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { SERVER_NAME, SERVER_VERSION } from '../config.js';
 import { noteMetaError, tokenForAccount } from '../context.js';
-import { deleteFiles } from '../media/library.js';
+import { deleteFiles, endsOfFiles, fileRule } from '../media/library.js';
 import { MAX_REFERENCES, SHAPES, type Shape } from '../media/images.js';
 import { mediaView, type MediaRecord } from '../media/store.js';
 import {
@@ -694,9 +694,15 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
 
   // ---------------- Media library ----------------
 
+  /** What an AI app gets to know about files. `staysUntil` is there if Tern will delete the file by itself. */
+  const describe = (wsId: string, recs: MediaRecord[], withUrl: boolean) => {
+    const ends = endsOfFiles(ctx, wsId, recs.map((r) => r.id));
+    return recs.map((r) => ({ ...mediaView(ctx.media, r, withUrl), ...(ends.has(r.id) ? { staysUntil: new Date(ends.get(r.id)!).toISOString() } : {}) }));
+  };
+
   /** A file from the library. A picture also comes along in small, so that the AI sees it. */
   const showMedia = async (rec: MediaRecord, more: Record<string, unknown> = {}) => {
-    const result = ok({ media: mediaView(ctx.media, rec, true), ...more });
+    const result = ok({ media: describe(rec.workspaceId, [rec], true)[0], ...more });
     if (rec.status === 'ready' && rec.kind === 'image') {
       try {
         result.content.push({ type: 'image', data: (await ctx.media.preview(rec)).toString('base64'), mimeType: 'image/jpeg' });
@@ -774,7 +780,13 @@ export function registerTools(server: McpServer, deps: ToolDeps, caller: Caller)
     async (a) => {
       const wsId = workspaceFor(a.workspaceId);
       const items = ctx.media.list(wsId, a.kind, a.limit ?? 50);
-      return ok({ count: items.length, uploadPage: `${ctx.cfg.publicBaseUrl}/app/w/${wsId}/files`, media: items.map((m) => mediaView(ctx.media, m, false)) });
+      const rule = fileRule(ctx);
+      return ok({
+        count: items.length,
+        uploadPage: `${ctx.cfg.publicBaseUrl}/app/w/${wsId}/files`,
+        ...(rule ? { note: `Tern deletes a file ${rule.days} days after the last post with it went out: at staysUntil. An owner can keep files on uploadPage. Say so if the user wants to use one again later.` } : {}),
+        media: describe(wsId, items, false),
+      });
     },
   );
 

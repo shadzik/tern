@@ -130,6 +130,19 @@ This only shows what is in the backup. Add `--yes` to use it. Tern moves the pre
 
 Everything else is as it was at the time of the backup. That includes passwords, connected AI apps, and posts that were canceled or moved since then. Some networks, such as X, replace their logins all the time, so a few accounts may have to be connected again.
 
+### Deleting old files
+
+Pictures and videos stay in the media library until an owner deletes them. If the disk fills up, let Tern do it: with `KEEP_PUBLISHED_FILES_DAYS=30` in `.env`, it deletes a file 30 days after the last post with it went out. The post stays on the network, and its text stays in Tern. The shortest time is 3 days, because some networks fetch a file up to two days later.
+
+These files stay:
+
+- files that no post has gone out with yet
+- files that a post still needs, because it waits for approval or for its time
+- files of a post that failed or was called off in the last 30 days, because somebody may try it again
+- files that an owner marked with **Keep selected files** on the **Files** page
+
+The Files page shows the day next to each file, and Claude knows it too. Using a file again, also in an ad, starts its days anew. When you switch this on or make the time shorter, the days of all files start at that moment, so nobody loses anything without having seen it coming. If you take the line out, Tern deletes nothing by itself any more. In the backups, deleted files stay until those backups are too old.
+
 ## 3. Connect your accounts
 
 Tern's web app speaks English, German and Polish. It follows the browser's language; the links at the bottom of each page switch it. Claude answers in the language you write in either way.
@@ -337,7 +350,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 | `voc_fetch_url`, `voc_search_reddit`, `pagespeed_analyze` | The text of a web page, Reddit posts, how fast a page is |
 | **For all social networks** | |
 | `tern_publish_status` | Follow a publish job that was still processing |
-| `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Media library. Direct or multipart upload; PNG and WebP become JPEG. Claude can look at the pictures. Files are kept until an owner deletes them, here or on the website under "Files" |
+| `media_create_upload`, `media_complete`, `media_list`, `media_get`, `media_delete` | Media library. Direct or multipart upload; PNG and WebP become JPEG. Claude can look at the pictures. Files are kept until an owner deletes them, here or on the website under "Files", or for some days after the last post if the server is [set up that way](#deleting-old-files) |
 | `media_create_image` | Has a picture made by OpenAI from a description, also after pictures from the library, and puts it into the library. Only with an [OpenAI key](docs/connections.md#pictures-made-with-ai) |
 | `channel_submit_plan` | Schedule a post; an owner approves it at `approveUrl` (or the workspace auto-approves). Images given by URL are copied into the media library |
 | `tern_schedule_list`, `tern_schedule_move`, `tern_schedule_cancel` | List, move and cancel. A scheduled post changes only after an owner confirms in the browser |
@@ -367,7 +380,7 @@ Claude sees only the tools it can use. With only the Meta app set up there are 4
 node --test plugin/tests/reel.test.mjs     # the reel-editor skill; from the repo folder, on a Mac with ffmpeg
 ```
 
-There are 647 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
+There are 670 tests: unit tests, a regression test for every bug fixed after a code review, tests of the web pages in all three languages, and end-to-end suites that run the real server against stand-ins for all the networks and services. The stand-ins refuse what the real networks refuse according to their documentation. The one for Instagram enforces `appsecret_proof`, rejects reel-only metrics on feed posts, enforces 30-day insight windows and the 100-follower rule, downloads media URLs during container creation, and moves reels through IN_PROGRESS to FINISHED. The end-to-end suites cover the OAuth flow (including code replay and refresh-token reuse), connecting every network and service, every read tool, who may change ads, websites and published posts, uploads (including multipart and PNG→JPEG), publishing every format, the uncertain-publish case, approvals with CSRF, the scheduler, and reconnecting after a dead token.
 
 ## Building on Tern
 

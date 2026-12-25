@@ -86,7 +86,7 @@ describe('the page with the files', () => {
     expect([onDisk(t, free.id), t.ctx.media.get(t.a, free.id)]).toEqual([false, undefined]);
     expect((await t.open(`${files}?msg=files_deleted`, cookie)).html).toContain('The files are deleted.');
     // The post with it stays in the list and on its page.
-    expect((await t.open(`/app/plans/${past}`, cookie)).html).toContain(`missing media ${free.id}`);
+    expect((await t.open(`/app/plans/${past}`, cookie)).html).toContain('The file of this post is no longer stored here.');
 
     // Somebody planned a post with one of them after the page was opened.
     expect((await send([needed.id, extra.id])).headers.get('location')).toBe(`${files}?msg=files_kept`);

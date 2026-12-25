@@ -419,7 +419,8 @@ export class PlanService {
           out.push(step);
         }
       }
-      return out;
+      // Copying took time. Somebody may have deleted a file of the other steps meanwhile, or disconnected the account.
+      return imported.length > 0 ? out.map((step, i) => validateStep(this.ctx, workspaceId, 'meta_ig', step, i)) : out;
     } catch (err) {
       // No plan uses these copies: leave nothing behind in the library.
       for (const id of imported) await this.ctx.media.discard(id);
