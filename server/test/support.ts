@@ -41,6 +41,12 @@ const closed = (db: Db): boolean => {
   }
 };
 
+/** SQL that takes away the indexes migration 14 and later ones add, for tests that turn a new database into an old one. */
+export function dropNewIndexes(): string {
+  const [, since] = fs.readFileSync(new URL('../src/db.ts', import.meta.url), 'utf8').split('\n  // 14: ');
+  return [...since!.matchAll(/CREATE INDEX (\w+)/g)].map(([, name]) => `DROP INDEX ${name};`).join(' ');
+}
+
 export function tmpDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tern-reg-'));
   cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));

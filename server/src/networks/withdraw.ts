@@ -156,8 +156,9 @@ function forget(db: Db, o: Forgotten): void {
     db.run('UPDATE plans SET steps = ?, result = ?, error = ? WHERE id = ?', JSON.stringify(steps), result, error, p.id);
   }
 
+  // The plus keeps SQLite from going through every post of the log: far fewer were for this network.
   const entries = db.all<{ id: number; workspace_id: string; detail: string }>(
-    `SELECT id, workspace_id, detail FROM audit_log a WHERE action IN ('plan.published', 'plan.failed') AND EXISTS (
+    `SELECT id, workspace_id, detail FROM audit_log a WHERE +action IN ('plan.published', 'plan.failed') AND instr(detail, '"op":"${o.network}_') > 0 AND EXISTS (
        SELECT 1 FROM json_each(a.detail, '$.results') r WHERE json_extract(r.value, '$.op') IN (${ops}) AND ${o.gone('a.workspace_id', "json_extract(r.value, '$.accountId')")})`,
     ...o.params,
   );
@@ -167,7 +168,7 @@ function forget(db: Db, o: Forgotten): void {
   }
   db.run(
     `UPDATE audit_log AS a SET detail = json_remove(detail, '$.account', '$.channels', '$.commentId', '$.replyId', '$.postId')
-     WHERE (action LIKE '${o.network}.%' OR (action = 'network.connect' AND json_extract(detail, '$.network') = '${o.network}')) AND ${o.gone('a.workspace_id', "json_extract(a.detail, '$.account')")}`,
+     WHERE ((action >= '${o.network}.' AND action < '${o.network}/') OR (action = 'network.connect' AND json_extract(detail, '$.network') = '${o.network}')) AND ${o.gone('a.workspace_id', "json_extract(a.detail, '$.account')")}`,
     ...o.params,
   );
 }

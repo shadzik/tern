@@ -61,9 +61,11 @@ export class Reports {
     const { db } = this.ctx;
     db.run("DELETE FROM reports WHERE NOT EXISTS (SELECT 1 FROM notices n WHERE n.workspace_id = reports.workspace_id AND n.kind = 'report' AND n.subject_id = reports.week)");
     const now = Date.now();
+    const weeks = new Map<string, Week & { due: number }>();
+    const weekIn = (zone: string) => weeks.get(zone) ?? weeks.set(zone, lastWeek(now, zone)).get(zone)!;
     const due = db
       .all<{ id: string; reported_week: string | null }>('SELECT id, reported_week FROM workspaces w WHERE EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = w.id AND u.mail_report = 1)')
-      .map((w) => ({ ...w, week: lastWeek(now, planZone(db, w.id)) }))
+      .map((w) => ({ ...w, week: weekIn(planZone(db, w.id)) }))
       .filter((w) => w.reported_week !== w.week.from && now < w.week.due + LATE_MS);
     const worker = async () => {
       for (let w = due.shift(); w && !this.stopped; w = due.shift()) {

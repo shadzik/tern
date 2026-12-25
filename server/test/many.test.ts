@@ -1,7 +1,12 @@
 /** What has to work when many people use one Tern: they come from the same addresses, and their posts are due at the same time. */
 import { describe, expect, it } from 'vitest';
 import { randomToken, sha256Hex } from '../src/crypto.js';
-import { DAY, json, sleep, startTern } from './support.js';
+import { deleteAccount } from '../src/account/delete.js';
+import type { Db } from '../src/db.js';
+import { MEDIA_IN_USE } from '../src/media/library.js';
+import { planZone } from '../src/repo.js';
+import { eraseWorkspace } from '../src/workspaces.js';
+import { cleanups, DAY, json, sleep, startTern } from './support.js';
 
 const CLIENT = { client_id: 'cid', client_name: 'App', redirect_uris: ['https://x.example/cb'], token_endpoint_auth_method: 'none' };
 const MINUTE = 60_000;
@@ -121,6 +126,8 @@ describe('posts that are due at the same time', () => {
     });
     let go = () => {};
     const gate = new Promise<void>((r) => (go = r));
+    // Tern waits for posts that are under way when it stops, also after a test that failed.
+    cleanups.push(() => go());
     let most = 0;
     const running = () => db.all<{ id: string }>("SELECT id FROM plans WHERE status = 'publishing' ORDER BY publish_at").map((p) => Number(p.id.slice(5)));
     t.meta.state.override = async (c) => {
@@ -157,5 +164,75 @@ describe('posts that are due at the same time', () => {
     expect(d.running()).toEqual([0, 1, 2, 3, 4, 12, 13]);
     await d.finish();
     expect(d.count('published')).toBe(14);
+  });
+});
+
+describe('a database with much in it', () => {
+  const BIG = ['plans', 'audit_log', 'oauth_tokens', 'media', 'memberships', 'web_sessions'];
+
+  function seenBy(db: Db, work: () => void): string[] {
+    const seen: string[] = [];
+    const prepare = db.raw.prepare;
+    db.raw.prepare = (sql) => (seen.push(sql), prepare.call(db.raw, sql));
+    work();
+    db.raw.prepare = prepare;
+    return seen;
+  }
+
+  /** Notes every statement from now on, and returns those that go through all rows of a big table, or nearly all. */
+  function watch(db: Db) {
+    const seen = new Set<string>();
+    const prepare = db.raw.prepare.bind(db.raw);
+    db.raw.prepare = (sql) => (seen.add(sql), prepare(sql));
+    return () =>
+      [...seen].flatMap((sql) => {
+        const steps = /^\s*(SELECT|UPDATE|DELETE|WITH)/i.test(sql) ? (prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as Array<{ detail: string }>).map((r) => r.detail) : [];
+        const names = new Map([...sql.matchAll(/\b(?:FROM|JOIN|UPDATE)\s+(\w+)(?:\s+AS)?\s+(\w+)/gi)].map((m) => [m[2]!, m[1]!]));
+        const slow = steps.filter((s) => {
+          const [, how, table, key] = /^(SCAN|SEARCH) (\w+)(?:.* \((\w+)[^)]*\)$)?/.exec(s) ?? [];
+          if (table === undefined || !BIG.includes(names.get(table) ?? table)) return false;
+          // Most posts are published or scheduled, so that alone narrows nothing. An index with a WHERE holds few rows.
+          const mostPosts = /^(status|action)$/.test(key ?? '') && !/AND \w+[=<>]/.test(s) && /'(plan\.)?(published|approved)'/.test(sql);
+          return mostPosts || (how === 'SCAN' && !/ USING (COVERING )?INDEX (plans_youtube|plans_tiktok_later|audit_youtube|audit_ip|media_unfinished)$/.test(s));
+        });
+        return slow.length > 0 ? [`${sql.replace(/\s+/g, ' ')} -> ${slow.join(', ')}`] : [];
+      });
+  }
+
+  it('is not read as a whole by the scheduler, by pages and by apps', async () => {
+    const t = await startTern({ env: { SMTP_HOST: 'mail.example.test', MAIL_FROM: 'tern@example.test' }, mail: { send: async () => {} } as never });
+    const cookie = await t.login();
+    const slow = watch(t.ctx.db);
+    await t.tern.scheduler.tick();
+    for (const p of ['/app', `/app/w/${t.a}`, `/app/w/${t.a}/calendar`, `/app/w/${t.a}/files`, '/account']) expect((await t.open(p, cookie)).html).toContain('</html>');
+    const call = await t.tools(t.owner.id);
+    for (const tool of ['tern_list_workspaces', 'tern_list_connections', 'tern_schedule_list', 'media_list']) expect((await call(tool)).ok).toBe(true);
+    expect(slow()).toEqual([]);
+  });
+
+  it('has an index for what is looked up for every workspace, for every file and for a whole server', async () => {
+    const { db } = (await startTern()).ctx;
+    const steps = (sql: string) => db.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`).map((r) => r.detail.replace(' EXISTS', ''));
+    const [zone] = seenBy(db, () => planZone(db, 'ws'));
+    expect(steps(zone!)).toEqual(['SEARCH plans USING INDEX plans_zone (workspace_id=? AND source=?)']);
+    expect(steps(`SELECT id FROM media m WHERE workspace_id = ? AND ${MEDIA_IN_USE}`).filter((s) => s.includes(' p '))).toEqual(['SEARCH p USING INDEX plans_state (workspace_id=? AND status=?)']);
+    // The numbers per day, which a version for customers shows.
+    expect(steps("SELECT COUNT(*) FROM plans WHERE status = 'published' AND finished_at > ?")).toEqual(['SEARCH plans USING COVERING INDEX plans_finished (status=? AND finished_at>?)']);
+  });
+
+  it('is not read as a whole when a person, a workspace or a post is deleted', async () => {
+    const t = await startTern();
+    const { db } = t.ctx;
+    const missing = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").flatMap(({ name }) => {
+      if (![...BIG, 'plan_changes'].includes(name)) return [];
+      const first = new Set(db.all<{ name: string }>(`PRAGMA index_list(${name})`).flatMap((i) => db.all<{ name: string }>(`PRAGMA index_info(${i.name})`).slice(0, 1).map((c) => c.name)));
+      return db.all<{ from: string }>(`PRAGMA foreign_key_list(${name})`).filter((k) => !first.has(k.from)).map((k) => `${name}.${k.from}`);
+    });
+    // There are few sign-ins and few changes to posts, so these take no time to find.
+    expect(missing).toEqual(['web_sessions.passkey_id', 'plan_changes.decided_by', 'plan_changes.created_by']);
+    const slow = watch(db);
+    eraseWorkspace(db, t.b);
+    await deleteAccount(t.ctx, t.member.id, new Map());
+    expect(slow()).toEqual([]);
   });
 });

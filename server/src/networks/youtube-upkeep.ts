@@ -51,7 +51,7 @@ async function refresh(ctx: AppContext, channel: Channel): Promise<void> {
     // Disconnected, or connected again by somebody, while YouTube was answering.
     if (!getNetworkConnection(ctx.db, channel.connectionId)) return;
     replaceChannel(ctx.db, channel, fresh);
-    for (const p of plans) if (!there.has(p.video)) forgetVideo(ctx.db, p.id, p.video);
+    for (const p of plans) if (!there.has(p.video)) forgetVideo(ctx.db, channel.workspaceId, p.id, p.video);
   });
 }
 
@@ -66,7 +66,7 @@ const publishedVideos = (db: Db, c: Channel): Array<{ id: string; video: string 
   );
 
 /** The post stays in Tern, without the link that leads nowhere now. */
-function forgetVideo(db: Db, planId: string, video: string): void {
+function forgetVideo(db: Db, workspaceId: string, planId: string, video: string): void {
   const without = (results: StepResult[]) =>
     results.map((r) => {
       if (r.postId !== video) return r;
@@ -75,7 +75,7 @@ function forgetVideo(db: Db, planId: string, video: string): void {
     });
   const { result } = db.get<{ result: string }>('SELECT result FROM plans WHERE id = ?', planId)!;
   db.run('UPDATE plans SET result = ? WHERE id = ?', JSON.stringify(without(JSON.parse(result))), planId);
-  const entries = db.all<{ id: number; detail: string }>("SELECT id, detail FROM audit_log WHERE action IN ('plan.published', 'plan.failed') AND json_extract(detail, '$.planId') = ?", planId);
+  const entries = db.all<{ id: number; detail: string }>("SELECT id, detail FROM audit_log WHERE workspace_id = ? AND action IN ('plan.published', 'plan.failed') AND json_extract(detail, '$.planId') = ?", workspaceId, planId);
   for (const e of entries) {
     const detail = JSON.parse(e.detail) as { results?: StepResult[] };
     if (detail.results) db.run('UPDATE audit_log SET detail = ? WHERE id = ?', JSON.stringify({ ...detail, results: without(detail.results) }), e.id);
@@ -99,8 +99,8 @@ function forgetUnconfirmed(ctx: AppContext, runningSince: number): void {
       db.audit(k.workspace_id, null, 'network.disconnect', { connectionId: k.id, network: 'youtube', expired: true });
     }
     // Nothing in Tern needs these, so they are not worth asking YouTube about.
-    db.run("UPDATE audit_log SET detail = json_remove(detail, '$.commentId', '$.replyId') WHERE action LIKE 'youtube.%' AND created_at < ? AND COALESCE(json_extract(detail, '$.commentId'), json_extract(detail, '$.replyId')) IS NOT NULL", limit);
-    forgetYouTube(db);
+    db.run("UPDATE audit_log SET detail = json_remove(detail, '$.commentId', '$.replyId') WHERE action >= 'youtube.' AND action < 'youtube/' AND created_at < ? AND COALESCE(json_extract(detail, '$.commentId'), json_extract(detail, '$.replyId')) IS NOT NULL", limit);
+    if (gone.length > 0) forgetYouTube(db);
   });
   for (const k of gone) ctx.log.warn('forgot a YouTube login that Google no longer confirms', { workspaceId: k.workspace_id, connectionId: k.id });
 }

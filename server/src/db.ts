@@ -353,6 +353,35 @@ const MIGRATIONS: string[] = [
   ALTER TABLE oauth_clients ADD COLUMN used_at INTEGER;
   UPDATE oauth_clients SET used_at = created_at;
   `,
+  // 14: so that nothing takes longer because others have much. The scheduler looks for most of this every hour, and everybody waits
+  // meanwhile. SQLite doesn't know how many rows a value has: where two indexes fit equally well, it may take the wrong one. So each
+  // of these begins with what narrows the most. An index with a WHERE holds only the few rows that matter, and serves queries that
+  // say the same, word for word.
+  `
+  CREATE INDEX memberships_user ON memberships(user_id);
+  CREATE INDEX web_sessions_user ON web_sessions(user_id);
+  CREATE INDEX web_sessions_end ON web_sessions(expires_at);
+  CREATE INDEX oauth_tokens_user ON oauth_tokens(user_id, created_at);
+  CREATE INDEX oauth_tokens_workspace ON oauth_tokens(workspace_id);
+  CREATE INDEX oauth_tokens_end ON oauth_tokens(expires_at);
+  CREATE INDEX media_creator ON media(created_by);
+  CREATE INDEX media_unfinished ON media(created_at) WHERE status = 'uploading';
+  CREATE INDEX plans_state ON plans(workspace_id, status, finished_at);
+  CREATE INDEX plans_zone ON plans(workspace_id, source, created_at);
+  CREATE INDEX plans_creator ON plans(created_by);
+  CREATE INDEX plans_approver ON plans(approved_by);
+  CREATE INDEX plans_started ON plans(started_at);
+  CREATE INDEX plans_finished ON plans(status, finished_at);
+  CREATE INDEX plans_youtube ON plans(workspace_id) WHERE provider = 'youtube';
+  CREATE INDEX plans_tiktok_later ON plans(finished_at) WHERE provider = 'tiktok' AND instr(result, '"publishId"') > 0;
+  CREATE INDEX plan_changes_plan ON plan_changes(plan_id);
+  CREATE INDEX audit_user ON audit_log(user_id, action, created_at);
+  CREATE INDEX audit_workspace ON audit_log(workspace_id, action);
+  CREATE INDEX audit_action ON audit_log(action, created_at);
+  CREATE INDEX audit_about ON audit_log(json_extract(detail, '$.userId')) WHERE json_extract(detail, '$.userId') IS NOT NULL;
+  CREATE INDEX audit_ip ON audit_log(created_at) WHERE json_extract(detail, '$.ip') IS NOT NULL;
+  CREATE INDEX audit_youtube ON audit_log(created_at) WHERE instr(detail, '"op":"youtube_') > 0;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

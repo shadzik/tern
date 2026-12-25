@@ -19,7 +19,7 @@ import { listComments } from '../src/meta/instagram.js';
 import { publishContainer, waitForContainer } from '../src/meta/publish.js';
 import { setAutoApprove, setUserPassword } from '../src/repo.js';
 import { endOfDayInZone, parseDateTimeInZone } from '../src/time.js';
-import { HOUR, DAY, PASSWORD, IG_A, IG_A2, IG_B, cleanups, tmpDir, json, sleep, fakeMeta, startTern, rawServer } from './support.js';
+import { HOUR, DAY, PASSWORD, IG_A, IG_A2, IG_B, cleanups, dropNewIndexes, tmpDir, json, sleep, fakeMeta, startTern, rawServer } from './support.js';
 
 describe('publishing never reports a live post as failed', () => {
   const live = (publish: (res: http.ServerResponse) => void, recentFails = false): http.RequestListener => (req, res) => {
@@ -458,7 +458,7 @@ describe('access', () => {
     new Db(file).close();
     // Back to the first version's tables, with a connection made then.
     const old = new DatabaseSync(file);
-    old.exec(`ALTER TABLE oauth_codes DROP COLUMN all_workspaces; ALTER TABLE oauth_tokens DROP COLUMN all_workspaces;
+    old.exec(`${dropNewIndexes()} ALTER TABLE oauth_codes DROP COLUMN all_workspaces; ALTER TABLE oauth_tokens DROP COLUMN all_workspaces;
       ALTER TABLE oauth_clients DROP COLUMN used_at; ALTER TABLE web_sessions DROP COLUMN passkey_id; DROP TABLE passkeys; ALTER TABLE media DROP COLUMN ai_model; DROP TABLE reports; ALTER TABLE workspaces DROP COLUMN reported_week; ALTER TABLE users DROP COLUMN mail_report; DROP TABLE notices; ALTER TABLE users DROP COLUMN lang; ALTER TABLE users DROP COLUMN mail_posts; ALTER TABLE users DROP COLUMN mail_logins; DROP TABLE revocations; DROP TABLE backup_codes; DROP TABLE two_factor; ALTER TABLE web_sessions DROP COLUMN two_factor_enc; DROP TABLE invitations; DROP TABLE deleted_media; DROP TABLE channels; DROP TABLE connections; DROP TABLE connect_states;
       CREATE TABLE meta_oauth_states (state_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, workspace_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
       PRAGMA user_version = 1;

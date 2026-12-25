@@ -13,8 +13,9 @@ const GIVE_UP_MS = 2 * 86_400_000;
  * looks later whether the post is really out, and adds its address, or tells why there is none.
  */
 export async function followTikTok(ctx: AppContext, o: { stopping: () => boolean }): Promise<void> {
+  // The plus keeps SQLite from going through every post that is over: this is about the few that TikTok has not finished.
   const plans = ctx.db.all<{ id: string; workspace_id: string; steps: string; result: string; finished_at: number; approved_by: string | null }>(
-    `SELECT id, workspace_id, steps, result, finished_at, approved_by FROM plans WHERE provider = 'tiktok' AND status IN ('published', 'failed') AND result LIKE '%"publishId"%'`,
+    `SELECT id, workspace_id, steps, result, finished_at, approved_by FROM plans WHERE provider = 'tiktok' AND +status IN ('published', 'failed') AND instr(result, '"publishId"') > 0`,
   );
   for (const plan of plans) {
     const steps = JSON.parse(plan.steps) as Step[];

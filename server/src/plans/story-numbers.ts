@@ -17,9 +17,9 @@ export async function keepStoryNumbers(ctx: AppContext, o: { stopping: () => boo
     const age = now - Date.parse(r.timestamp ?? '');
     return r.op === 'ig_publish_story' && r.status === 'published' && !!r.mediaId && age >= READ_FROM_MS && age < STORY_HOURS * HOUR;
   };
-  // A sequence that broke off has frames that are up too.
+  // A sequence that broke off has frames that are up too. The plus keeps SQLite from going through every post that is over.
   const plans = ctx.db.all<{ id: string; workspace_id: string; result: string }>(
-    `SELECT id, workspace_id, result FROM plans WHERE provider = 'meta_ig' AND status IN ('published', 'failed') AND started_at > ? AND result LIKE '%"ig_publish_story"%'`,
+    `SELECT id, workspace_id, result FROM plans WHERE provider = 'meta_ig' AND +status IN ('published', 'failed') AND started_at > ? AND result LIKE '%"ig_publish_story"%'`,
     now - (STORY_HOURS + 2) * HOUR,
   );
   for (const plan of plans) {

@@ -316,9 +316,10 @@ export class Scheduler {
     const now = Date.now();
     const missed = this.ctx.db.all<{ id: string; workspace_id: string }>(
       `UPDATE plans SET status = 'pending_approval', approved_by = NULL, approved_at = NULL, error = ?, updated_at = ?
-       WHERE status = 'approved' AND MAX(publish_at, COALESCE(approved_at, 0)) < ? RETURNING id, workspace_id`,
+       WHERE status = 'approved' AND publish_at < ? AND COALESCE(approved_at, 0) < ? RETURNING id, workspace_id`,
       MISSED_MESSAGE,
       now,
+      now - MAX_LATE_MS,
       now - MAX_LATE_MS,
     );
     for (const p of missed) {
