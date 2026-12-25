@@ -459,18 +459,22 @@ describe('access', () => {
     // Back to the first version's tables, with a connection made then.
     const old = new DatabaseSync(file);
     old.exec(`ALTER TABLE oauth_codes DROP COLUMN all_workspaces; ALTER TABLE oauth_tokens DROP COLUMN all_workspaces;
-      ALTER TABLE web_sessions DROP COLUMN passkey_id; DROP TABLE passkeys; ALTER TABLE media DROP COLUMN ai_model; DROP TABLE reports; ALTER TABLE workspaces DROP COLUMN reported_week; ALTER TABLE users DROP COLUMN mail_report; DROP TABLE notices; ALTER TABLE users DROP COLUMN lang; ALTER TABLE users DROP COLUMN mail_posts; ALTER TABLE users DROP COLUMN mail_logins; DROP TABLE revocations; DROP TABLE backup_codes; DROP TABLE two_factor; ALTER TABLE web_sessions DROP COLUMN two_factor_enc; DROP TABLE invitations; DROP TABLE deleted_media; DROP TABLE channels; DROP TABLE connections; DROP TABLE connect_states;
+      ALTER TABLE oauth_clients DROP COLUMN used_at; ALTER TABLE web_sessions DROP COLUMN passkey_id; DROP TABLE passkeys; ALTER TABLE media DROP COLUMN ai_model; DROP TABLE reports; ALTER TABLE workspaces DROP COLUMN reported_week; ALTER TABLE users DROP COLUMN mail_report; DROP TABLE notices; ALTER TABLE users DROP COLUMN lang; ALTER TABLE users DROP COLUMN mail_posts; ALTER TABLE users DROP COLUMN mail_logins; DROP TABLE revocations; DROP TABLE backup_codes; DROP TABLE two_factor; ALTER TABLE web_sessions DROP COLUMN two_factor_enc; DROP TABLE invitations; DROP TABLE deleted_media; DROP TABLE channels; DROP TABLE connections; DROP TABLE connect_states;
       CREATE TABLE meta_oauth_states (state_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, workspace_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
       PRAGMA user_version = 1;
       INSERT INTO users (id, email, password_hash, created_at) VALUES ('usr_old', 'old@example.test', 'x', 1);
       INSERT INTO workspaces (id, name, created_at) VALUES ('ws_old', 'Old', 1);
-      INSERT INTO memberships (workspace_id, user_id, role, created_at) VALUES ('ws_old', 'usr_old', 'owner', 1);`);
+      INSERT INTO memberships (workspace_id, user_id, role, created_at) VALUES ('ws_old', 'usr_old', 'owner', 1);
+      INSERT INTO oauth_clients (client_id, data, created_at) VALUES ('cid', '{}', 1);`);
     old.prepare(`INSERT INTO oauth_tokens (token_hash, kind, client_id, user_id, workspace_id, scopes, resource, family_id, created_at, expires_at)
       VALUES (?, 'access', 'cid', 'usr_old', 'ws_old', '["mcp"]', 'https://t.example/mcp', 'fam_old', 1, ?)`).run(sha256Hex('old-token'), Date.now() + HOUR);
     old.close();
     const t = await startTern({ dataDir });
     const auth = await t.tern.oauth.verifyAccessToken('old-token');
     expect(auth.extra).toEqual({ userId: 'usr_old', workspaceId: 'ws_old', allWorkspaces: false });
+    // Whether anybody ever allowed the app is only known from now on, so it stays.
+    await t.tern.scheduler.tick();
+    expect(t.ctx.db.get("SELECT 1 AS found FROM oauth_clients WHERE client_id = 'cid'")).toEqual({ found: 1 });
   });
 
   it('keeps counting wrong passwords when another account signs in', async () => {

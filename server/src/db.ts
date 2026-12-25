@@ -348,6 +348,11 @@ const MIGRATIONS: string[] = [
   CREATE INDEX passkeys_by_user ON passkeys(user_id);
   ALTER TABLE web_sessions ADD COLUMN passkey_id TEXT REFERENCES passkeys(id) ON DELETE CASCADE;
   `,
+  // 13: whether somebody ever allowed an app that registered itself. For those from before, nobody knows, so they stay.
+  `
+  ALTER TABLE oauth_clients ADD COLUMN used_at INTEGER;
+  UPDATE oauth_clients SET used_at = created_at;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

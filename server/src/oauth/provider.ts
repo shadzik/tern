@@ -6,6 +6,7 @@ import {
   InvalidScopeError,
   InvalidTargetError,
   InvalidTokenError,
+  TooManyRequestsError,
 } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import type { AuthorizationParams, OAuthServerProvider } from '@modelcontextprotocol/sdk/server/auth/provider.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
@@ -21,6 +22,16 @@ import { getRole } from '../repo.js';
 
 const PENDING_TTL_MS = 10 * 60_000;
 const CODE_TTL_MS = 5 * 60_000;
+
+/**
+ * Claude and other AI services call from a few addresses that all their users share, so a limit per address has to leave room for
+ * everybody. Registering is the only step that stores something for a stranger; what nobody uses is removed again.
+ */
+export const REGISTRATIONS_PER_HOUR = 500;
+const REGISTRATION_CHARS = 8000;
+export const KEEP_UNUSED_CLIENTS_DAYS = 30;
+/** Keys can't be guessed, so renewing them needs no limit per address. This one stops an app that renews in a loop. */
+const RENEWALS = { max: 50, windowMs: 15 * 60_000 };
 
 export function canonicalResource(url: string): string {
   const u = new URL(url);
@@ -81,7 +92,9 @@ export class TernOAuthProvider implements OAuthServerProvider {
         if (grants.some((g) => g !== 'authorization_code' && g !== 'refresh_token')) {
           throw new InvalidClientMetadataError('Only authorization_code and refresh_token grants are supported');
         }
-        db.run('INSERT INTO oauth_clients (client_id, data, created_at) VALUES (?, ?, ?)', full.client_id, JSON.stringify(full), Date.now());
+        const data = JSON.stringify(full);
+        if (data.length > REGISTRATION_CHARS) throw new InvalidClientMetadataError(`The registration is too long (at most ${REGISTRATION_CHARS} characters)`);
+        db.run('INSERT INTO oauth_clients (client_id, data, created_at) VALUES (?, ?, ?)', full.client_id, data, Date.now());
         ctx.log.info('oauth client registered', { clientId: full.client_id, clientName: full.client_name });
         return full;
       },
@@ -140,6 +153,7 @@ export class TernOAuthProvider implements OAuthServerProvider {
       if (!p) throw new Error('This authorization request has expired. Start the connection again from your app.');
       if (!getRole(this.ctx.db, workspaceId, userId)) throw new Error('You are not a member of that workspace.');
       this.ctx.db.run('DELETE FROM oauth_pending WHERE id = ?', pendingId);
+      this.ctx.db.run('UPDATE oauth_clients SET used_at = ? WHERE client_id = ?', Date.now(), p.clientId);
       const code = randomToken(32);
       this.ctx.db.run(
         `INSERT INTO oauth_codes (code_hash, client_id, user_id, workspace_id, redirect_uri, code_challenge, scopes, resource, family_id, all_workspaces, expires_at)
@@ -252,6 +266,13 @@ export class TernOAuthProvider implements OAuthServerProvider {
         this.revokeFamily(r.family_id);
         return { error: new InvalidGrantError('User is no longer a member of the workspace') };
       }
+      const { n } = this.ctx.db.get<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM oauth_tokens WHERE family_id = ? AND kind = 'refresh' AND created_at > ?",
+        r.family_id,
+        Date.now() - RENEWALS.windowMs,
+      )!;
+      // The key it came with stays valid, so the app can go on later.
+      if (n >= RENEWALS.max) throw new TooManyRequestsError('This connection was renewed too often. Try again in 15 minutes.');
       this.ctx.db.run('UPDATE oauth_tokens SET revoked_at = ? WHERE token_hash = ?', Date.now(), r.token_hash);
       return {
         tokens: this.issueTokens({

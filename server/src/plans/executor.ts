@@ -21,6 +21,7 @@ import { keepLogins } from '../networks/session.js';
 import { LABELS, type NetworkId } from '../networks/types.js';
 import { forgetYouTube, withdrawGoogle } from '../networks/withdraw.js';
 import { keepYouTube } from '../networks/youtube-upkeep.js';
+import { KEEP_UNUSED_CLIENTS_DAYS } from '../oauth/provider.js';
 import { getIgAccount } from '../repo.js';
 import { PlanError, accountOf, isIgStep, networkOf, validateStep, type IgStep, type Plan, type PlanService, type Step, type StepResult } from './service.js';
 import { keepStoryNumbers } from './story-numbers.js';
@@ -364,6 +365,10 @@ export class Scheduler {
     db.run('DELETE FROM oauth_pending WHERE expires_at < ?', now);
     db.run('DELETE FROM oauth_codes WHERE expires_at < ?', now - 86_400_000);
     db.run('DELETE FROM oauth_tokens WHERE expires_at < ?', now - 86_400_000);
+    db.run(
+      'DELETE FROM oauth_clients WHERE used_at IS NULL AND created_at < ? AND NOT EXISTS (SELECT 1 FROM oauth_pending p WHERE p.client_id = oauth_clients.client_id)',
+      now - KEEP_UNUSED_CLIENTS_DAYS * 86_400_000,
+    );
     db.run('DELETE FROM connect_states WHERE expires_at < ?', now);
     db.run('DELETE FROM invitations WHERE expires_at < ?', now);
     // The activity log stays, but where somebody signed in from only matters while it can still explain a break-in.

@@ -6,7 +6,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { MCP_SCOPE } from './config.js';
 import type { AppContext } from './context.js';
 import { createMcpServer } from './mcp/tools.js';
-import { canonicalResource, TernOAuthProvider } from './oauth/provider.js';
+import { canonicalResource, REGISTRATIONS_PER_HOUR, TernOAuthProvider } from './oauth/provider.js';
 import { PlanExecutor, Scheduler } from './plans/executor.js';
 import { PlanService } from './plans/service.js';
 import { languageMiddleware, tr } from './web/i18n/index.js';
@@ -74,7 +74,11 @@ export function createApp(ctx: AppContext): TernApp {
       resourceName: 'Tern',
       // A client secret alone grants nothing (it still needs a user's code or refresh token), and an
       // expiring secret would silently break refresh for long-lived clients after 30 days.
-      clientRegistrationOptions: { clientSecretExpirySeconds: 0 },
+      clientRegistrationOptions: { clientSecretExpirySeconds: 0, rateLimit: { max: REGISTRATIONS_PER_HOUR } },
+      // The library allows 50 requests per address in 15 minutes, which all customers of an AI service would share. The provider
+      // limits each connection instead. /authorize is opened by people themselves, so its limit stays.
+      tokenOptions: { rateLimit: false },
+      revocationOptions: { rateLimit: false },
     }),
   );
 
