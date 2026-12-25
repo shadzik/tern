@@ -19,6 +19,8 @@ const LATE_MS = 48 * HOUR;
 /** For so long, Tern asks again every hour if a network doesn't answer. */
 const PATIENT_MS = 3 * HOUR;
 const AT_ONCE = 4;
+/** After so many workspaces, whatever else is waiting goes first. */
+const BREAK_AFTER = 200;
 
 /** The last full week whose numbers are ready, and when they were. */
 export function lastWeek(now: number, zone: string): Week & { due: number } {
@@ -63,10 +65,14 @@ export class Reports {
     const now = Date.now();
     const weeks = new Map<string, Week & { due: number }>();
     const weekIn = (zone: string) => weeks.get(zone) ?? weeks.set(zone, lastWeek(now, zone)).get(zone)!;
-    const due = db
-      .all<{ id: string; reported_week: string | null }>('SELECT id, reported_week FROM workspaces w WHERE EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = w.id AND u.mail_report = 1)')
-      .map((w) => ({ ...w, week: weekIn(planZone(db, w.id)) }))
-      .filter((w) => w.reported_week !== w.week.from && now < w.week.due + LATE_MS);
+    const due: Array<{ id: string; week: Week & { due: number } }> = [];
+    const wanted = db.all<{ id: string; reported_week: string | null }>('SELECT id, reported_week FROM workspaces w WHERE EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = w.id AND u.mail_report = 1)');
+    for (const [i, { id, reported_week }] of wanted.entries()) {
+      // With thousands of workspaces this takes a while, and pages and apps must not wait for it.
+      if (i % BREAK_AFTER === BREAK_AFTER - 1) await new Promise((resolve) => setImmediate(resolve));
+      const week = weekIn(planZone(db, id));
+      if (reported_week !== week.from && now < week.due + LATE_MS) due.push({ id, week });
+    }
     const worker = async () => {
       for (let w = due.shift(); w && !this.stopped; w = due.shift()) {
         await this.read(w.id, w.week).catch((err: unknown) => {

@@ -4,7 +4,7 @@ import { randomToken, sha256Hex } from '../src/crypto.js';
 import { deleteAccount } from '../src/account/delete.js';
 import type { Db } from '../src/db.js';
 import { MEDIA_IN_USE } from '../src/media/library.js';
-import { planZone } from '../src/repo.js';
+import { createWorkspace, planZone } from '../src/repo.js';
 import { eraseWorkspace } from '../src/workspaces.js';
 import { BIG_TABLES, cleanups, DAY, json, sleep, slowQueries, startTern } from './support.js';
 
@@ -197,6 +197,20 @@ describe('a database with much in it', () => {
     expect(steps(`SELECT id FROM media m WHERE workspace_id = ? AND ${MEDIA_IN_USE}`).filter((s) => s.includes(' p '))).toEqual(['SEARCH p USING INDEX plans_state (workspace_id=? AND status=?)']);
     // The numbers per day, which a version for customers shows.
     expect(steps("SELECT COUNT(*) FROM plans WHERE status = 'published' AND finished_at > ?")).toEqual(['SEARCH plans USING COVERING INDEX plans_finished (status=? AND finished_at>?)']);
+  });
+
+  it('lets others go first while it looks for weekly reports that are due', async () => {
+    const t = await startTern({ env: { SMTP_HOST: 'mail.example.test', MAIL_FROM: 'tern@example.test' }, mail: { send: async () => {} } as never });
+    t.ctx.db.transaction(() => {
+      for (let i = 0; i < 1000; i++) createWorkspace(t.ctx.db, `W ${i}`, t.owner.id);
+    });
+    let turns = 0;
+    let isOver = false;
+    const count = () => void (isOver || (turns++, setImmediate(count)));
+    setImmediate(count);
+    await t.ctx.reports.run();
+    isOver = true;
+    expect(turns).toBeGreaterThanOrEqual(4);
   });
 
   it('is not read as a whole when a person, a workspace or a post is deleted', async () => {
