@@ -5,7 +5,7 @@ import { LANGUAGES, type Lang, type Translation } from './i18n/index.js';
 
 const STYLE = `
 :root{--bg:#eef3f6;--card:#fff;--ink:#14202b;--muted:#53646f;--line:#d6e0e7;--sea:#12627d;--sea-dark:#0d4b60;--ok:#17623f;--warn:#7a4800;--bad:#a32015;color-scheme:light}
-*{box-sizing:border-box}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;font:16px/1.55 "Avenir Next","Segoe UI Variable Text","Segoe UI",system-ui,Roboto,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--ink)}
 a{color:var(--sea);text-underline-offset:3px}a:hover{color:var(--sea-dark)}
 :focus-visible{outline:3px solid #1f86a8;outline-offset:2px}

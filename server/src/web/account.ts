@@ -6,6 +6,7 @@ import type { AppContext } from '../context.js';
 import { verifyPassword } from '../crypto.js';
 import { networkConnectionsBy } from '../networks/store.js';
 import { chooseEmails, emailChoice } from '../notices.js';
+import { passkeysOf, siteOf } from '../passkeys.js';
 import { getUserById, listMemberships } from '../repo.js';
 import { twoFactorOf } from '../two-factor.js';
 import { youtubeNote } from './disconnect.js';
@@ -35,12 +36,15 @@ export function accountPages(r: Router, ctx: AppContext): void {
     const { created_at: since } = db.get<{ created_at: number }>('SELECT created_at FROM users WHERE id = ?', s.user.id)!;
     const workspaces = listMemberships(db, s.user.id);
     const protectedNow = twoFactorOf(db, s.user.id) !== undefined;
+    const passkeys = passkeysOf(db, s.user.id).length;
     const emails = emailChoice(ctx, s.user.id);
     const choice = (name: keyof typeof emails) => html`<label class="check"><input type="checkbox" name="${name}" value="1"${emails[name] ? raw(' checked') : ''}> ${all.notices.setting[name]}</label>`;
     page(
       res,
       t.title,
       html`<h1>${t.title}</h1><div class="columns"><div>
+        ${siteOf(ctx.cfg) ? html`<section><h2>${all.passkeys.title}</h2><div class="card">${passkeys > 0 ? html`<p><span class="pill ok">${all.passkeys.count(passkeys)}</span></p>` : ''}<p>${all.passkeys.text}</p>
+          <p><a class="btn${passkeys > 0 ? ' secondary' : ''}" href="/account/passkeys">${passkeys > 0 ? all.passkeys.manage : all.passkeys.add}</a></p></div></section>` : ''}
         <section><h2>${all.twoFactor.title}</h2><div class="card"><p><span class="pill ${protectedNow ? 'ok' : 'warn'}">${protectedNow ? all.twoFactor.isOn : all.twoFactor.isOff}</span></p><p>${all.twoFactor.text}</p>
           <p><a class="btn${protectedNow ? ' secondary' : ''}" href="/account/two-factor">${protectedNow ? all.twoFactor.manage : all.twoFactor.setUp}</a></p></div></section>
         ${ctx.mail ? html`<section><h2>${all.notices.setting.title}</h2><div class="card"><p>${all.notices.setting.text}</p>

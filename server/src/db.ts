@@ -332,6 +332,22 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE media ADD COLUMN ai_model TEXT;
   `,
+  // 12: passkeys, only their public part. A session knows which one it began with, and ends with it.
+  `
+  CREATE TABLE passkeys (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    credential_id TEXT NOT NULL UNIQUE,
+    domain TEXT NOT NULL,
+    public_key TEXT NOT NULL,
+    counter INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    used_at INTEGER
+  );
+  CREATE INDEX passkeys_by_user ON passkeys(user_id);
+  ALTER TABLE web_sessions ADD COLUMN passkey_id TEXT REFERENCES passkeys(id) ON DELETE CASCADE;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -175,9 +175,10 @@ An event has `workspaceId`, `userId`, `action`, `detail` and `at`. It arrives af
 | `workspace.delete` | An owner deleted a workspace. `workspaceId` is `null`, and `detail.workspaceId` has the id. |
 | `account.export`, `account.delete` | Someone downloaded their data or deleted their account. After a deletion, `userId` and `workspaceId` are `null`, and `detail` has the `userId` and the deleted `workspaceIds`. This is the moment to cancel a subscription, for example. |
 | `account.two_factor_on`, `account.two_factor_off`, `account.backup_codes` | Someone turned the two-factor login on or off, or got new backup codes. If the server admin turned it off, `userId` is `null` and `detail.userId` is the person. |
+| `account.passkey_added`, `account.passkey_removed` | Someone added or removed a passkey: `detail.passkey` has its id. If the server admin removed all of them, `userId` is `null`, and `detail` has the `userId` and their `count`. |
 | `media.delete` | An owner deleted files from the media library: `detail.mediaIds`. |
 | `backup.failed` | The daily backup did not work: `detail.error`. Told once, until a backup works again; meanwhile `ctx.backups.problem` says what is wrong. |
-| `workspace.settings`, `web.login`, `web.password_reset`, `oauth.authorize` | Settings were saved, someone signed in, chose a new password through an email, or connected an AI app. |
+| `workspace.settings`, `web.login`, `web.password_reset`, `oauth.authorize` | Settings were saved, someone signed in, chose a new password through an email, or connected an AI app. For `web.login`, `detail.passkey` is there if a passkey was used. |
 
 Replies, ads and changes to websites have actions that start with the network, such as `ig.reply`.
 

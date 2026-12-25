@@ -22,6 +22,7 @@ import {
   setUserPassword,
   type Role,
 } from './repo.js';
+import { passkeysOf, removeAllPasskeys } from './passkeys.js';
 import { inspectBackup, restoreBackup } from './restore.js';
 import { turnOffTwoFactor, twoFactorOf } from './two-factor.js';
 
@@ -31,6 +32,7 @@ const USAGE = `Tern admin CLI
   npm run cli -- user:add --email you@example.com [--name "Your Name"] [--password ...]
   npm run cli -- user:password --email you@example.com [--password ...]
   npm run cli -- user:two-factor-off --email you@example.com
+  npm run cli -- user:passkeys-off --email you@example.com
   npm run cli -- user:export --email you@example.com --to export.zip
   npm run cli -- user:delete --email you@example.com [--yes]
   npm run cli -- workspace:add --name "My Brand" --owner you@example.com
@@ -46,6 +48,7 @@ Without --password a strong random password is generated and printed once.
 Without --yes, user:delete only says what it would delete, and backup:restore only what is in the backup.
 backup copies the data into BACKUP_DIR right now, also while Tern runs. Stop Tern before you restore.
 user:two-factor-off is for people who lost their phone and their backup codes. First make sure that it is really them who ask.
+user:passkeys-off removes all passkeys of an account, for example because somebody else had access to it.
 Reads DATA_DIR from the environment or .env (default ./data).`;
 
 function generatePassword(): string {
@@ -156,6 +159,7 @@ async function main(): Promise<void> {
       console.log(`Password updated for ${u.email}. Existing sessions and MCP tokens were revoked.`);
       if (!values.password) console.log(`Password: ${password}`);
       if (twoFactorOf(db, u.id)) console.log('They still need a code from their app to sign in. If they lost it, use user:two-factor-off.');
+      if (passkeysOf(db, u.id).length > 0) console.log('Their passkeys go on working. To remove them, use user:passkeys-off.');
       break;
     }
     case 'user:two-factor-off': {
@@ -163,6 +167,14 @@ async function main(): Promise<void> {
       if (!turnOffTwoFactor(db, u.id)) throw new Error(`${u.email} does not use the two-factor login.`);
       db.audit(null, null, 'account.two_factor_off', { userId: u.id });
       console.log(`Two-factor login is off for ${u.email}. The password is enough now, so they should set it up again soon.`);
+      break;
+    }
+    case 'user:passkeys-off': {
+      const u = userByEmail(need(values.email, 'email'));
+      const n = removeAllPasskeys(db, u.id);
+      if (n === 0) throw new Error(`${u.email} has no passkeys.`);
+      db.audit(null, null, 'account.passkey_removed', { userId: u.id, count: n });
+      console.log(`Removed ${n} passkey${n === 1 ? '' : 's'} of ${u.email} and signed out the browsers that used ${n === 1 ? 'it' : 'them'}. The password still works.`);
       break;
     }
     case 'user:export': {
@@ -238,7 +250,7 @@ async function main(): Promise<void> {
          LEFT JOIN memberships m ON m.workspace_id = w.id LEFT JOIN users u ON u.id = m.user_id ORDER BY w.name, m.role`,
       );
       console.log('Users:');
-      for (const u of users) console.log(`  ${u.email}  (${u.id})${twoFactorOf(db, u.id) ? '  two-factor login' : ''}`);
+      for (const u of users) console.log(`  ${u.email}  (${u.id})${twoFactorOf(db, u.id) ? '  two-factor login' : ''}${passkeysOf(db, u.id).length > 0 ? '  passkeys' : ''}`);
       console.log('Workspaces:');
       for (const r of rows) console.log(`  ${r.name}  (${r.id})  ${r.email ?? '-'}  ${r.role ?? ''}`);
       break;

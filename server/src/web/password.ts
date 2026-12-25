@@ -1,5 +1,6 @@
 import type { Router } from 'express';
 import type { AppContext } from '../context.js';
+import { passkeysOf, siteOf } from '../passkeys.js';
 import { getUserByEmail, setUserPassword } from '../repo.js';
 import { html } from './html.js';
 import { tr } from './i18n/index.js';
@@ -104,7 +105,7 @@ export function passwordPages(r: Router, ctx: AppContext): void {
     errorPage(res, 410, t.oldLinkTitle, t.oldLink, { href: '/password', label: t.newLink });
   };
 
-  const newPage = (res: Res, token: string, email: string, problem?: string) => {
+  const newPage = (res: Res, token: string, { id, email }: Account, problem?: string) => {
     const t = texts(res);
     page(
       res,
@@ -114,7 +115,7 @@ export function passwordPages(r: Router, ctx: AppContext): void {
         <label for="email">${tr(res).t.signIn.email}</label><input id="email" type="email" value="${email}" autocomplete="username" readonly style="background:none;border-style:dashed">
         <label for="password">${t.newPassword}</label><input id="password" type="password" name="password" autocomplete="new-password" minlength="10" maxlength="200" aria-describedby="password-help" required>
         <p id="password-help" class="muted small">${t.help}</p>
-        <p class="small">${t.effect}</p>
+        <p class="small">${t.effect}</p>${passkeysOf(ctx.db, id).some((p) => p.domain === siteOf(ctx.cfg)?.rpId) ? html`<p class="small">${tr(res).t.passkeys.afterReset}</p>` : ''}
         <button type="submit">${t.save}</button></form>`,
       problem ? 422 : 200,
       undefined,
@@ -126,7 +127,7 @@ export function passwordPages(r: Router, ctx: AppContext): void {
     const { token } = req.query;
     const account = links.accountOf(token);
     if (!account) return oldLink(res);
-    newPage(res, String(token), account.email);
+    newPage(res, String(token), account);
   });
 
   /** What was saved in the last seconds, by link: after a double click, the second one must not end on an error. */
@@ -141,7 +142,7 @@ export function passwordPages(r: Router, ctx: AppContext): void {
       const t = texts(res);
       const password = String(req.body?.password ?? '');
       const problem = password.length < 10 ? t.short : password.length > 200 ? t.long : undefined;
-      if (problem) return newPage(res, token, account.email, problem);
+      if (problem) return newPage(res, token, account, problem);
       saving = setUserPassword(ctx.db, account.id, password).then(() => {
         ctx.db.audit(null, account.id, 'web.password_reset', { ip: req.ip });
         return account.id;

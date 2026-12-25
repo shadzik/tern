@@ -22,18 +22,19 @@ export const cookieName = (ctx: AppContext): string => hostCookie(ctx, 'tern_ses
 
 /**
  * Signs somebody in without asking for anything else. For a person who only gave a password so far, use `signIn` in
- * two-factor.ts instead: they may have to enter a code too.
+ * two-factor.ts instead: they may have to enter a code too. If a passkey was used, the session ends when that is removed.
  */
-export function createSession(ctx: AppContext, res: Response, userId: string): void {
+export function createSession(ctx: AppContext, res: Response, userId: string, passkeyId?: string): void {
   const token = randomToken(32);
   const now = Date.now();
   ctx.db.run(
-    'INSERT INTO web_sessions (id_hash, user_id, csrf_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO web_sessions (id_hash, user_id, csrf_token, created_at, expires_at, passkey_id) VALUES (?, ?, ?, ?, ?, ?)',
     sha256Hex(token),
     userId,
     randomToken(24),
     now,
     now + SESSION_TTL_MS,
+    passkeyId,
   );
   res.cookie(cookieName(ctx), token, { ...cookieOptions(ctx), maxAge: SESSION_TTL_MS });
 }

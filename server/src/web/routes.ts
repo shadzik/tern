@@ -28,6 +28,7 @@ import { appIcon, coverPng, glide, iconPng, iconSvg } from './brand.js';
 import { html, raw, type Raw } from './html.js';
 import { LANG_COOKIE, isLang, tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, flashFrom, form, page, whyNot } from './page.js';
+import { passkeysFor } from './passkeys.js';
 import { passwordPages } from './password.js';
 import { dataDeletionPages } from './data-deletion.js';
 import { reportCard, reportPages } from './report.js';
@@ -107,20 +108,22 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
 
   // ---------- Login ----------
   const { signUpUrl } = ctx.extensions;
-  const loginForm = (t: Texts['signIn'], next: string, error?: string) =>
+  const passkeys = passkeysFor(ctx);
+  const loginForm = (t: Texts['signIn'], next: string, error?: string, more?: Raw) =>
     html`<h1>${t.title}</h1><p class="muted">${t.intro}</p>
       ${error ? html`<p class="flash error">${error}</p>` : ''}
       <form method="post" action="/login">
         <input type="hidden" name="next" value="${next}">
-        <label for="email">${t.email}</label><input id="email" type="email" name="email" autocomplete="username" required>
+        <label for="email">${t.email}</label><input id="email" type="email" name="email" autocomplete="${more ? 'username webauthn' : 'username'}" required>
         <label for="password">${t.password}</label><input id="password" type="password" name="password" autocomplete="current-password" required>
         <button type="submit">${t.title}</button>
-      </form>
+      </form>${more}
       ${ctx.mail ? html`<p class="small"><a href="/password?next=${encodeURIComponent(next)}">${t.forgot}</a></p>` : ''}
       <p class="muted small">${signUpUrl ? html`${t.noAccount} <a href="${signUpUrl}?next=${encodeURIComponent(next)}">${t.signUp}</a>` : t.admin(command('npm run cli -- user:add'))}</p>`;
   const loginPage = (res: Response, next: string, error?: string, status = 200) => {
     const { signIn: t } = tr(res).t;
-    page(res, t.title, loginForm(t, next, error), status, undefined, 'signin');
+    const passkey = passkeys?.offer(res, next);
+    page(res, t.title, loginForm(t, next, error, passkey?.button), status, undefined, 'signin', { head: passkey?.head });
   };
 
   r.get('/login', (req, res) => {
@@ -148,7 +151,8 @@ export function webRouter(ctx: AppContext, deps: { plans: PlanService; oauth: Te
     if (signedIn) ctx.db.audit(null, user.id, 'web.login', { ip: req.ip });
   });
 
-  twoFactorPages(r, ctx);
+  const confirmation = twoFactorPages(r, ctx);
+  passkeys?.pages(r, { confirmation, signInPage: loginPage });
   passwordPages(r, ctx);
 
   r.post('/logout', form, requireLogin, csrf, (req, res) => {

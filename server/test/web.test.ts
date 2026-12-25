@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { createMcpServer } from '../src/mcp/tools.js';
 import { invitationToken, invite } from '../src/people.js';
+import { passkeyUsed, passkeysOf, savePasskey } from '../src/passkeys.js';
 import { createUser, getUserByEmail, markConnectionStatus } from '../src/repo.js';
 import { assetFiles, reportLogo } from '../src/web/brand.js';
 import { Raw, esc, raw } from '../src/web/html.js';
@@ -145,7 +146,7 @@ describe('languages', () => {
     const services = ['chatgpt_ads', 'ga4', 'github', 'google_ads', 'gsc', 'linkedin_ads', 'meta_ads', 'shopify', 'vercel', 'wordpress', 'x_ads'];
     const names = [...['meta_ig', 'meta_pages', 'threads', 'tiktok', 'x', 'youtube', ...services].map((n) => `network.${n}`), 'keys.field.github.token', 'keys.field.vercel.token', 'post.tiktok.branded', 'post.tiktok.music'];
     const same = {
-      de: [...names, 'account.name', 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'workspaces.name', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags', 'twoFactor.status'],
+      de: [...names, 'account.name', 'network.gtm', 'workspace.group.websites', 'workspaces.title', 'workspaces.name', 'consent.workspace', 'post.text', 'post.detail.format', 'post.detail.link', 'post.detail.tags', 'twoFactor.status', 'passkeys.title', 'passkeys.unnamed'],
       pl: [...names, 'menu', 'keys.field.shopify.clientId', 'keys.field.shopify.clientSecret', 'post.detail.format', 'post.detail.link'],
     };
     for (const lang of OTHERS) {
@@ -161,7 +162,7 @@ describe('languages', () => {
   });
 
   it('shows no English on German and Polish pages', async () => {
-    const t = await startTern({ mail: { send: async () => undefined } });
+    const t = await startTern({ host: 'localhost', mail: { send: async () => undefined } });
     const reset = `/password/new?token=${resetLinks(t.ctx).tokenFor(getUserByEmail(t.ctx.db, 'owner@example.test')!)}`;
     const owner = await t.login();
     const rec = await t.image();
@@ -181,7 +182,11 @@ describe('languages', () => {
     const inside = await t.login(careful.email);
     t.ctx.db.run("INSERT INTO two_factor (user_id, secret_enc, last_step, created_at) VALUES (?, 'x', 0, 1)", careful.id);
     const halfway = (await t.post('/login', { email: careful.email, password: PASSWORD })).headers.get('set-cookie')!.split(';')[0]!;
+    for (const [id, domain] of [['one', 'localhost'], ['two', 'old.example']] as const) savePasskey(t.ctx.db, careful.id, domain, 'zzz', { credentialId: id, publicKey: 'x', counter: 0, aaguid: '' });
+    const [passkey] = passkeysOf(t.ctx.db, careful.id);
+    passkeyUsed(t.ctx.db, passkey!.id, 0);
     const pages: Array<[string, string]> = [
+      ['/account/passkeys', owner], ['/account/passkeys', inside], [`/account/passkeys/${passkey!.id}/remove`, inside],
       ['/account/two-factor', owner], ['/account/two-factor', inside], ['/account', inside], ['/login/code', halfway], ['/login/code?with=backup', halfway],
       ['/login', ''], ['/password', ''], [reset, ''], ['/password/new', ''], ['/app?all=1', owner], [`/app/w/${t.a}`, owner], [`/app/w/${t.a}`, member], [`/app/w/${t.b}`, owner],
       [`/app/plans/${waiting}`, owner], [`/app/plans/${late}`, owner], [`/app/plans/${failed}`, owner], [`/app/plans/${waiting}`, member], [`/app/plans/${scheduled}`, owner],

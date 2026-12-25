@@ -6,6 +6,7 @@ import { getUserById, listConnections, listIgAccounts, listMembers, listMembersh
 import { listChannels, listNetworkConnections } from '../networks/store.js';
 import { emailChoice, languageOf } from '../notices.js';
 import { listInvitations } from '../people.js';
+import { passkeysOf } from '../passkeys.js';
 import { twoFactorOf } from '../two-factor.js';
 import { zip, zipSize, type ZipEntry } from './zip.js';
 
@@ -133,6 +134,7 @@ export function prepareExport(ctx: AppContext, userId: string): { fileName: stri
     language: languageOf(ctx, userId) ?? null,
     emails: emailChoice(ctx, userId),
     twoFactorLogin: twoFactor ? { since: iso(twoFactor.since), backupCodesLeft: twoFactor.backupCodes } : null,
+    passkeys: passkeysOf(db, userId).map((p) => ({ name: p.name, domain: p.domain, addedAt: iso(p.since), lastUsedAt: p.usedAt ? iso(p.usedAt) : null })),
     signedIn: list('SELECT created_at, expires_at FROM web_sessions WHERE user_id = ? ORDER BY created_at', (r) => ({ since: iso(r['created_at']), until: iso(r['expires_at']) })),
     aiApps: list(
       `SELECT t.workspace_id, t.all_workspaces, t.created_at, t.expires_at, c.data FROM oauth_tokens t LEFT JOIN oauth_clients c ON c.client_id = t.client_id

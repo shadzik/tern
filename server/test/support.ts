@@ -88,7 +88,8 @@ export function fakeMeta(net?: NetHandler) {
 }
 
 export async function startTern(
-  o: { dataDir?: string; download?: typeof downloadPublicFile; containerTimeoutSeconds?: number; net?: NetHandler; env?: Record<string, string>; extensions?: Extension[]; log?: Logger; mail?: Mailer } = {},
+  /** `host`: the name in Tern's own address. Passkeys need one, such as localhost. */
+  o: { host?: string; dataDir?: string; download?: typeof downloadPublicFile; containerTimeoutSeconds?: number; net?: NetHandler; env?: Record<string, string>; extensions?: Extension[]; log?: Logger; mail?: Mailer } = {},
 ) {
   const dataDir = o.dataDir ?? tmpDir();
   const meta = fakeMeta(o.net);
@@ -96,7 +97,7 @@ export async function startTern(
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const cfg = loadConfig({
-    PUBLIC_BASE_URL: base,
+    PUBLIC_BASE_URL: o.host ? base.replace('127.0.0.1', o.host) : base,
     ENCRYPTION_KEY: crypto.randomBytes(32).toString('base64'),
     DATA_DIR: dataDir,
     META_APP_ID: '1',

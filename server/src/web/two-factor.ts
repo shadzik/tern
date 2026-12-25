@@ -3,7 +3,7 @@ import type { AppContext } from '../context.js';
 import { sha256Hex, verifyPassword } from '../crypto.js';
 import { base32, newBackupCodes, offeredSecret, setupLink, turnOffTwoFactor, turnOnTwoFactor, twoFactorOf, useCode } from '../two-factor.js';
 import { parseCookies } from './cookies.js';
-import { html } from './html.js';
+import { html, type Raw } from './html.js';
 import { tr, type Texts } from './i18n/index.js';
 import { csrfField, errorPage, form, ownFormsOnly, page } from './page.js';
 import { qrPicture } from './qr.js';
@@ -14,7 +14,7 @@ const DAY = 24 * 60 * MINUTE;
 /** How long somebody has for the code after entering the password. */
 const PATIENCE_MS = 10 * MINUTE;
 
-type Person = { id: string; email: string; passwordHash: string };
+export type Person = { id: string; email: string; passwordHash: string };
 type Problem = keyof Texts['twoFactor']['problem'];
 const STATUS: Record<Problem, number> = { password: 401, code: 401, setupCode: 422, tooMany: 429, tooManyCodes: 429 };
 
@@ -54,7 +54,15 @@ export function signIn(ctx: AppContext, res: Response, userId: string, next: str
   return true;
 }
 
-export function twoFactorPages(r: Router, ctx: AppContext): void {
+/** For other pages that change how somebody signs in, and therefore ask who they are again. */
+export interface Confirmation {
+  /** The fields that `check` reads. */
+  fields: (res: Response, withCode: boolean) => Raw;
+  /** Who this is, or why it stays unclear. With `withCode`, whoever uses the two-factor login has to enter a code too. */
+  check: (req: Request, res: Response, withCode: boolean) => Promise<Person | { problem: string; status: number }>;
+}
+
+export function twoFactorPages(r: Router, ctx: AppContext): Confirmation {
   const { db } = ctx;
   const csrf = requireCsrf(ctx);
   const own = ownFormsOnly(ctx);
@@ -216,13 +224,17 @@ export function twoFactorPages(r: Router, ctx: AppContext): void {
 
   // The password is asked for again: nobody at someone else's desk may lock them out or take the protection away.
   const passwords = new LoginLimiter(10);
-  /** Undefined after an answer that says why not. */
-  const confirmed = async (req: Request, res: Response): Promise<Person | undefined> => {
+  const byPassword = async (req: Request, res: Response): Promise<Person | Problem> => {
     const p = personById(ctx, currentSession(res)!.user.id)!;
-    if (!passwords.allow(p.id)) return void ownPage(res, 'tooMany');
-    if (!(await verifyPassword(String(req.body?.password ?? ''), p.passwordHash))) return void ownPage(res, 'password');
+    if (!passwords.allow(p.id)) return 'tooMany';
+    if (!(await verifyPassword(String(req.body?.password ?? ''), p.passwordHash))) return 'password';
     passwords.reset(p.id);
     return p;
+  };
+  /** Undefined after an answer that says why not. */
+  const confirmed = async (req: Request, res: Response): Promise<Person | undefined> => {
+    const p = await byPassword(req, res);
+    return typeof p === 'string' ? void ownPage(res, p) : p;
   };
 
   const shown = justNow<{ codes: string[]; first: boolean }>();
@@ -264,4 +276,27 @@ export function twoFactorPages(r: Router, ctx: AppContext): void {
     db.audit(null, p.id, 'account.backup_codes', { ip: req.ip });
     codesPage(res, codes, false);
   });
+
+  // After a double click, the code of the first one still counts.
+  const entered = justNow<true>();
+  return {
+    fields(res, withCode) {
+      const { user } = currentSession(res)!;
+      const code = html`<label for="code">${tr(res).t.twoFactor.anyCode}</label><input id="code" type="text" name="code" class="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="40" required>`;
+      return html`${withCode && twoFactorOf(db, user.id) ? code : ''}${passwordField(res, user.email)}`;
+    },
+    async check(req, res, withCode) {
+      const failed = (problem: Problem) => ({ problem: tr(res).t.twoFactor.problem[problem], status: STATUS[problem] });
+      const p = await byPassword(req, res);
+      if (typeof p === 'string') return failed(p);
+      if (!withCode || !twoFactorOf(db, p.id)) return p;
+      const code = String(req.body?.code ?? '').slice(0, 40);
+      const key = sha256Hex(`${currentSession(res)!.idHash} ${code}`);
+      if (entered.get(key)) return p;
+      const kind = tryCode(res, p, code);
+      if (typeof kind === 'object') return failed(kind.problem);
+      entered.keep(key, true);
+      return p;
+    },
+  };
 }
