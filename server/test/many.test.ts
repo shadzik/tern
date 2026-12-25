@@ -6,7 +6,7 @@ import type { Db } from '../src/db.js';
 import { MEDIA_IN_USE } from '../src/media/library.js';
 import { planZone } from '../src/repo.js';
 import { eraseWorkspace } from '../src/workspaces.js';
-import { cleanups, DAY, json, sleep, startTern } from './support.js';
+import { BIG_TABLES, cleanups, DAY, json, sleep, slowQueries, startTern } from './support.js';
 
 const CLIENT = { client_id: 'cid', client_name: 'App', redirect_uris: ['https://x.example/cb'], token_endpoint_auth_method: 'none' };
 const MINUTE = 60_000;
@@ -168,8 +168,7 @@ describe('posts that are due at the same time', () => {
 });
 
 describe('a database with much in it', () => {
-  const BIG = ['plans', 'audit_log', 'oauth_tokens', 'media', 'memberships', 'web_sessions'];
-
+  /** The statements that some work runs. */
   function seenBy(db: Db, work: () => void): string[] {
     const seen: string[] = [];
     const prepare = db.raw.prepare;
@@ -179,30 +178,10 @@ describe('a database with much in it', () => {
     return seen;
   }
 
-  /** Notes every statement from now on, and returns those that go through all rows of a big table, or nearly all. */
-  function watch(db: Db) {
-    const seen = new Set<string>();
-    const prepare = db.raw.prepare.bind(db.raw);
-    db.raw.prepare = (sql) => (seen.add(sql), prepare(sql));
-    return () =>
-      [...seen].flatMap((sql) => {
-        const steps = /^\s*(SELECT|UPDATE|DELETE|WITH)/i.test(sql) ? (prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as Array<{ detail: string }>).map((r) => r.detail) : [];
-        const names = new Map([...sql.matchAll(/\b(?:FROM|JOIN|UPDATE)\s+(\w+)(?:\s+AS)?\s+(\w+)/gi)].map((m) => [m[2]!, m[1]!]));
-        const slow = steps.filter((s) => {
-          const [, how, table, key] = /^(SCAN|SEARCH) (\w+)(?:.* \((\w+)[^)]*\)$)?/.exec(s) ?? [];
-          if (table === undefined || !BIG.includes(names.get(table) ?? table)) return false;
-          // Most posts are published or scheduled, so that alone narrows nothing. An index with a WHERE holds few rows.
-          const mostPosts = /^(status|action)$/.test(key ?? '') && !/AND \w+[=<>]/.test(s) && /'(plan\.)?(published|approved)'/.test(sql);
-          return mostPosts || (how === 'SCAN' && !/ USING (COVERING )?INDEX (plans_youtube|plans_tiktok_later|audit_youtube|audit_ip|media_unfinished)$/.test(s));
-        });
-        return slow.length > 0 ? [`${sql.replace(/\s+/g, ' ')} -> ${slow.join(', ')}`] : [];
-      });
-  }
-
   it('is not read as a whole by the scheduler, by pages and by apps', async () => {
     const t = await startTern({ env: { SMTP_HOST: 'mail.example.test', MAIL_FROM: 'tern@example.test' }, mail: { send: async () => {} } as never });
     const cookie = await t.login();
-    const slow = watch(t.ctx.db);
+    const slow = slowQueries(t.ctx.db);
     await t.tern.scheduler.tick();
     for (const p of ['/app', `/app/w/${t.a}`, `/app/w/${t.a}/calendar`, `/app/w/${t.a}/files`, '/account']) expect((await t.open(p, cookie)).html).toContain('</html>');
     const call = await t.tools(t.owner.id);
@@ -224,13 +203,13 @@ describe('a database with much in it', () => {
     const t = await startTern();
     const { db } = t.ctx;
     const missing = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").flatMap(({ name }) => {
-      if (![...BIG, 'plan_changes'].includes(name)) return [];
+      if (![...BIG_TABLES, 'plan_changes'].includes(name)) return [];
       const first = new Set(db.all<{ name: string }>(`PRAGMA index_list(${name})`).flatMap((i) => db.all<{ name: string }>(`PRAGMA index_info(${i.name})`).slice(0, 1).map((c) => c.name)));
       return db.all<{ from: string }>(`PRAGMA foreign_key_list(${name})`).filter((k) => !first.has(k.from)).map((k) => `${name}.${k.from}`);
     });
     // There are few sign-ins and few changes to posts, so these take no time to find.
     expect(missing).toEqual(['web_sessions.passkey_id', 'plan_changes.decided_by', 'plan_changes.created_by']);
-    const slow = watch(db);
+    const slow = slowQueries(db);
     eraseWorkspace(db, t.b);
     await deleteAccount(t.ctx, t.member.id, new Map());
     expect(slow()).toEqual([]);

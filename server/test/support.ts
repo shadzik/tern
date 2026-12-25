@@ -41,6 +41,30 @@ const closed = (db: Db): boolean => {
   }
 };
 
+/** They grow with everything that people do. */
+export const BIG_TABLES = ['plans', 'audit_log', 'oauth_tokens', 'media', 'memberships', 'web_sessions'];
+
+/** Notes every statement from now on. Then returns those that go through all rows of a big table, or nearly all, and how. */
+export function slowQueries(db: Db, tables = BIG_TABLES): () => string[] {
+  const seen = new Set<string>();
+  const prepare = db.raw.prepare.bind(db.raw);
+  db.raw.prepare = (sql) => (seen.add(sql), prepare(sql));
+  return () =>
+    [...seen].flatMap((sql) => {
+      const steps = /^\s*(SELECT|UPDATE|DELETE|WITH)/i.test(sql) ? (prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as Array<{ detail: string }>).map((r) => r.detail) : [];
+      const names = new Map([...sql.matchAll(/\b(?:FROM|JOIN|UPDATE)\s+(\w+)(?:\s+AS)?\s+(\w+)/gi)].map((m) => [m[2]!, m[1]!]));
+      const slow = steps.filter((s) => {
+        const [, how, table, key] = /^(SCAN|SEARCH) (\w+)(?:.* \((\w+)[^)]*\)$)?/.exec(s) ?? [];
+        if (table === undefined || !tables.includes(names.get(table) ?? table)) return false;
+        // Most posts are published or scheduled, so that alone narrows nothing. Only counting them is quick, without a look at the rows.
+        const mostPosts = /^(status|action)$/.test(key ?? '') && !/AND \w+[=<>]| COVERING /.test(s) && /'(plan\.)?(published|approved)'/.test(sql);
+        // An index with a WHERE holds few rows.
+        return mostPosts || (how === 'SCAN' && !/ USING (COVERING )?INDEX (plans_youtube|plans_tiktok_later|audit_youtube|audit_ip|media_unfinished)$/.test(s));
+      });
+      return slow.length > 0 ? [`${sql.replace(/\s+/g, ' ')} -> ${slow.join(', ')}`] : [];
+    });
+}
+
 /** SQL that takes away the indexes migration 14 and later ones add, for tests that turn a new database into an old one. */
 export function dropNewIndexes(): string {
   const [, since] = fs.readFileSync(new URL('../src/db.ts', import.meta.url), 'utf8').split('\n  // 14: ');
