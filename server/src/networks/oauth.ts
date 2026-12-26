@@ -45,7 +45,8 @@ const LOGINS: Record<
     authorizeUrl: 'https://www.tiktok.com/v2/auth/authorize/',
     tokenUrl: 'https://open.tiktokapis.com/v2/oauth/token/',
     callback: 'tiktok',
-    extra: {},
+    // Otherwise TikTok skips its page for somebody who has allowed Tern before, and nobody sees which account gets connected.
+    extra: { disable_auto_auth: '1' },
     comma: true,
     idName: 'client_key',
   },

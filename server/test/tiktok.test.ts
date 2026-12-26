@@ -21,6 +21,8 @@ async function start(o: { timeout?: number; env?: Record<string, string>; scopes
   const connect = async (code = 'good') => {
     const get = (url: string) => fetch(new URL(url, t.base), { redirect: 'manual', headers: { cookie } });
     const login = new URL((await get(`/app/w/${t.a}/connect/tiktok`)).headers.get('location')!);
+    // TikTok shows its page every time, also to somebody who has allowed Tern before.
+    expect(login.searchParams.get('disable_auto_auth')).toBe('1');
     const back = new URL(login.searchParams.get('redirect_uri')!);
     back.search = new URLSearchParams({ code, state: login.searchParams.get('state')! }).toString();
     return get(back.toString());
