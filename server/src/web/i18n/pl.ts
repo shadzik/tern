@@ -103,7 +103,7 @@ export const pl: Texts = {
     goneText: 'Wszystko, co należało tylko do Ciebie, zniknęło.',
     mail: {
       subject: 'Twoje konto Tern zostało usunięte',
-      paragraphs: ['Twoje konto i wszystko, co należało tylko do Ciebie, zostało usunięte. Nie musisz nic więcej robić.', 'Jeśli to nie Ty, skontaktuj się z operatorem tej usługi.'],
+      paragraphs: (support) => ['Twoje konto i wszystko, co należało tylko do Ciebie, zostało usunięte. Nie musisz nic więcej robić.', `Jeśli to nie Ty, ${support ? `napisz na adres ${support}` : 'skontaktuj się z operatorem tej usługi'}.`],
     },
   },
 
@@ -301,7 +301,7 @@ export const pl: Texts = {
       backupIntro: 'Wpisz jeden z kodów zapasowych zapisanych podczas konfiguracji logowania dwuetapowego.',
       backupCode: 'Kod zapasowy',
       useApp: 'Użyj jednak aplikacji',
-      nothingLeft: 'Nie masz ani aplikacji, ani kodu zapasowego? Administrator serwera może wyłączyć dla Ciebie logowanie dwuetapowe.',
+      nothingLeft: (support) => html`Nie masz ani aplikacji, ani kodu zapasowego? Administrator serwera może wyłączyć dla Ciebie logowanie dwuetapowe.${support ? html` Napisz na adres ${support}, używając adresu e-mail swojego konta.` : ''}`,
       back: 'Wróć do logowania',
       lateTitle: 'To trwało zbyt długo',
       late: 'Po podaniu hasła masz dziesięć minut na wpisanie kodu. Zaloguj się ponownie.',
@@ -315,7 +315,7 @@ export const pl: Texts = {
         subject: 'Ktoś może znać Twoje hasło do Tern',
         text: 'Podano poprawne hasło do Twojego konta, a potem kilka razy błędny kod. Jeśli to nie Ty, ktoś zna Twoje hasło. Logowanie dwuetapowe nie dopuściło do zalogowania. Ustaw teraz nowe hasło.',
       },
-      notYou: 'Jeśli to nie Ty, od razu ustaw nowe hasło i skontaktuj się z osobami prowadzącymi tę usługę.',
+      notYou: (support) => `Jeśli to nie Ty, od razu ustaw nowe hasło i ${support ? `napisz na adres ${support}` : 'skontaktuj się z osobami prowadzącymi tę usługę'}.`,
     },
   },
 
@@ -380,7 +380,7 @@ export const pl: Texts = {
       subject: 'Masz zaproszenie do obszaru roboczego w Tern',
       text: (who, workspace) => `${who} zaprasza Cię do ${workspace ? `obszaru roboczego „${workspace}”` : 'obszaru roboczego'} w Tern. Tam wspólnie zaplanujecie posty w mediach społecznościowych.`,
       button: 'Zobacz zaproszenie',
-      after: ['Link działa przez 7 dni i tylko dla tego adresu e-mail. Jeśli nie znasz nadawcy, zignoruj tę wiadomość.'],
+      after: (abuse) => [`Link działa przez 7 dni i tylko dla tego adresu e-mail. Jeśli nie znasz nadawcy, zignoruj tę wiadomość.${abuse ? ` Nadużycia możesz zgłosić na adres ${abuse}.` : ''}`],
     },
   },
 
@@ -517,7 +517,7 @@ export const pl: Texts = {
     name: 'Nazwa',
     rename: 'Zmień nazwę',
     noName: 'Podaj nazwę obszaru roboczego.',
-    tooMany: (n) => `Liczba obszarów roboczych, których jesteś właścicielem: ${n}. Więcej nie można mieć. Usuń ten, którego już nie potrzebujesz, albo skontaktuj się z operatorem tej usługi.`,
+    tooMany: (n, support) => `Liczba obszarów roboczych, których jesteś właścicielem: ${n}. Więcej nie można mieć. Usuń ten, którego już nie potrzebujesz, albo ${support ? `napisz na adres ${support}` : 'skontaktuj się z operatorem tej usługi'}.`,
     tooManyToday: 'Dzisiaj powstało już wiele Twoich obszarów roboczych. Spróbuj ponownie jutro.',
 
     remove: {

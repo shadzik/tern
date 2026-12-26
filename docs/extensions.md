@@ -127,6 +127,7 @@ npm start
 | `footer` | Links at the bottom of every page, for everyone, such as your imprint and privacy policy. |
 | `signUpUrl` | Your page for creating an account. The sign-in page links to it, with the page to open afterwards in `?next=`. Pass that through `safeNext` before you redirect to it. |
 | `signUpNote` | What people agree to when they create an account, such as a link to your terms. Tern shows it on its own page for people who were invited to a workspace. Such an account does not come from your sign-up page, so don't expect a row in your tables for everyone. |
+| `contacts` | The addresses that people can write to: `support` when they need help, and `abuse` about misuse. Tern names them where it otherwise only speaks of the people who run the service, for example in emails about a sign-in that may not have been the owner's, and in invitations. Replies to Tern's emails go to `support`. |
 | `exportData` | What your tables store about a person. It gets into the file with their data ("Download my data"), under `more` and the name of your extension. |
 | `beforeTool` | Runs before each tool that an AI app uses. Throw a `ToolError` to refuse the call; the app gets its message. |
 | `beforeUpload` | Runs before a file is added to the media library, by an AI app, from an address or on the website. Throw a `PlanError` to refuse it. The website asks once before anything is sent, with the size of all files together, and then again for each file. |

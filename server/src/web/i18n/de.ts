@@ -103,7 +103,7 @@ export const de: Texts = {
     goneText: 'Alles, was nur dir gehört hat, ist weg.',
     mail: {
       subject: 'Dein Tern-Konto ist gelöscht',
-      paragraphs: ['Dein Konto und alles, was nur dir gehört hat, wurde gelöscht. Du musst nichts weiter tun.', 'Wenn du das nicht warst, wende dich an die Betreiber dieses Dienstes.'],
+      paragraphs: (support) => ['Dein Konto und alles, was nur dir gehört hat, wurde gelöscht. Du musst nichts weiter tun.', `Wenn du das nicht warst, ${support ? `schreib an ${support}` : 'wende dich an die Betreiber dieses Dienstes'}.`],
     },
   },
 
@@ -301,7 +301,7 @@ export const de: Texts = {
       backupIntro: 'Gib einen der Ersatzcodes ein, die du beim Einrichten der Zwei-Faktor-Anmeldung gespeichert hast.',
       backupCode: 'Ersatzcode',
       useApp: 'Doch die App benutzen',
-      nothingLeft: 'Du hast weder die App noch einen Ersatzcode? Der Admin des Servers kann die Zwei-Faktor-Anmeldung für dich ausschalten.',
+      nothingLeft: (support) => html`Du hast weder die App noch einen Ersatzcode? Der Admin des Servers kann die Zwei-Faktor-Anmeldung für dich ausschalten.${support ? html` Schreib an ${support}, von der E-Mail-Adresse deines Kontos.` : ''}`,
       back: 'Zurück zur Anmeldung',
       lateTitle: 'Das hat zu lange gedauert',
       late: 'Nach dem Passwort hast du zehn Minuten Zeit für den Code. Bitte melde dich noch einmal an.',
@@ -315,7 +315,7 @@ export const de: Texts = {
         subject: 'Jemand kennt vielleicht dein Tern-Passwort',
         text: 'Dein Passwort wurde richtig eingegeben, danach aber mehrmals ein falscher Code. Wenn du das nicht warst, kennt jemand dein Passwort. Die Zwei-Faktor-Anmeldung hat den Zugriff verhindert. Lege jetzt ein neues Passwort fest.',
       },
-      notYou: 'Wenn du das nicht warst, lege sofort ein neues Passwort fest und wende dich an die Betreiber dieses Dienstes.',
+      notYou: (support) => `Wenn du das nicht warst, lege sofort ein neues Passwort fest und ${support ? `schreib an ${support}` : 'wende dich an die Betreiber dieses Dienstes'}.`,
     },
   },
 
@@ -380,7 +380,7 @@ export const de: Texts = {
       subject: 'Du bist in einen Workspace bei Tern eingeladen',
       text: (who, workspace) => `${who} lädt dich in ${workspace ? `den Workspace „${workspace}“` : 'einen Workspace'} bei Tern ein. Dort plant ihr gemeinsam Beiträge für soziale Netzwerke.`,
       button: 'Einladung ansehen',
-      after: ['Der Link gilt 7 Tage und nur für diese E-Mail-Adresse. Wenn du den Absender nicht kennst, ignoriere diese E-Mail.'],
+      after: (abuse) => [`Der Link gilt 7 Tage und nur für diese E-Mail-Adresse. Wenn du den Absender nicht kennst, ignoriere diese E-Mail.${abuse ? ` Missbrauch kannst du an ${abuse} melden.` : ''}`],
     },
   },
 
@@ -516,7 +516,7 @@ export const de: Texts = {
     name: 'Name',
     rename: 'Umbenennen',
     noName: 'Gib dem Workspace einen Namen.',
-    tooMany: (n) => `Du bist schon Inhaber von ${n} Workspaces. Lösche einen, den du nicht mehr brauchst, oder wende dich an die Betreiber dieses Dienstes.`,
+    tooMany: (n, support) => `Du bist schon Inhaber von ${n} Workspaces. Lösche einen, den du nicht mehr brauchst, oder ${support ? `schreib an ${support}` : 'wende dich an die Betreiber dieses Dienstes'}.`,
     tooManyToday: 'Du hast heute schon viele Workspaces angelegt. Versuche es morgen noch einmal.',
 
     remove: {

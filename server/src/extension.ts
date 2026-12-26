@@ -98,6 +98,12 @@ export interface Deletion {
   fate: 'delete' | 'keep' | 'choose';
 }
 
+/** Email addresses of whoever runs the service. */
+export interface Contacts {
+  support?: string | undefined;
+  abuse?: string | undefined;
+}
+
 /**
  * What another project can add to Tern without changing it. Everything but the name is optional. docs/extensions.md
  * explains it with an example.
@@ -111,6 +117,11 @@ export interface Extension {
   signUpUrl?: string;
   /** What people agree to when they create an account, such as a link to the terms. Shown on Tern's own page for people who were invited. */
   signUpNote?(lang: Lang, ctx: AppContext): Raw | undefined;
+  /**
+   * Addresses that people can write to: `support` when they need help, `abuse` about misuse. Tern names them where it otherwise
+   * only speaks of the people who run the service, and replies to its emails go to `support`.
+   */
+  contacts?: Contacts;
   /** Adds pages. They come before Tern's own, so they can also replace one or stand in front of it. */
   web?(router: Router, parts: { ctx: AppContext; plans: PlanService; oauth: TernOAuthProvider }): void;
   /** Links for the header, for people who are signed in. If it fails, the page is shown without them. */
@@ -192,6 +203,7 @@ export interface Extension {
 /** All extensions of this server, as one. Without any, nothing here does anything. */
 export class Extensions {
   readonly signUpUrl: string | undefined;
+  readonly contacts: Contacts;
   readonly checkTools: boolean;
   readonly hearEvents: boolean;
   readonly hearErrors: boolean;
@@ -205,6 +217,7 @@ export class Extensions {
     for (const name of names) if (!/^[a-z][a-z0-9_]*$/.test(name)) throw new Error(`Not a usable extension name: "${name}"`);
     if (new Set(names).size !== names.length) throw new Error(`Two extensions have the same name: ${names.join(', ')}`);
     this.signUpUrl = list.find((e) => e.signUpUrl)?.signUpUrl;
+    this.contacts = { support: list.find((e) => e.contacts?.support)?.contacts!.support, abuse: list.find((e) => e.contacts?.abuse)?.contacts!.abuse };
     this.checkTools = list.some((e) => e.beforeTool);
     this.hearEvents = list.some((e) => e.onEvent);
     this.hearErrors = list.some((e) => e.onError);

@@ -165,7 +165,7 @@ export function accountPages(r: Router, ctx: AppContext): void {
     gone(res);
 
     const { subject, paragraphs } = t.account.mail;
-    ctx.mail?.send(user.email, { lang, subject, paragraphs }).catch((err: unknown) => ctx.log.error('email about a deleted account not sent', { userId: user.id, err: String(err) }));
+    ctx.mail?.send(user.email, { lang, subject, paragraphs: paragraphs(ctx.extensions.contacts.support) }).catch((err: unknown) => ctx.log.error('email about a deleted account not sent', { userId: user.id, err: String(err) }));
     for (const w of lost) tellAboutDeletion(ctx, res, w.name, w.others);
   });
 

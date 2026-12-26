@@ -388,6 +388,23 @@ it('is part of the data that people take along, without the secrets, and goes wi
   expect([t.db.all('SELECT * FROM two_factor'), t.db.all('SELECT * FROM backup_codes')]).toEqual([[], []]);
 });
 
+it('names the address for help, if there is one, to whoever is locked out or surprised by an email', async () => {
+  const LANGS = ['en', 'de', 'pl'];
+  for (const support of ['help@example.test', undefined]) {
+    const t = await open(support ? { extensions: [{ name: 'desk', contacts: { support } }] } : {});
+    const { codes } = await t.turnOn();
+    const half = await t.password();
+    t.mails.length = 0;
+    for (const [i, lang] of LANGS.entries()) {
+      const page = await t.text('/login/code?with=backup', `${half}; tern_lang=${lang}`);
+      expect([lang, page.includes('<a href="mailto:help@example.test">help@example.test</a>'), page.includes('undefined')]).toEqual([lang, support !== undefined, false]);
+      expect((await t.enter(codes[i]!, `${await t.password()}; tern_lang=${lang}`)).status).toBe(303);
+    }
+    expect(t.mails.map((m) => [m.lang, m.after!.join().includes(' help@example.test'), m.after!.join().includes('undefined')])).toEqual(LANGS.map((lang) => [lang, support !== undefined, false]));
+    if (!support) expect(t.mails[0]!.after).toEqual(['If this was not you, choose a new password at once and contact the people who run this service.']);
+  }
+});
+
 it('shows the backup codes in the language of the person', async () => {
   const t = await open();
   for (const [lang, email, title] of [['de', OWNER, 'Deine Ersatzcodes'], ['pl', MEMBER, 'Twoje kody zapasowe']] as const) {

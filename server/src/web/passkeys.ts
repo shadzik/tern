@@ -113,7 +113,7 @@ export function passkeysFor(ctx: AppContext): Passkeys | undefined {
       const { t, lang } = tr(res);
       const { subject, text } = t.passkeys.mail[what];
       const button = { label: t.passkeys.mail.button, href: `${ctx.cfg.publicBaseUrl}/account/passkeys` };
-      ctx.mail?.send(to, { lang, subject, paragraphs: [text(name)], button, after: [t.twoFactor.mail.notYou] }).catch((err: unknown) => ctx.log.error('email about a passkey not sent', { err: String(err) }));
+      ctx.mail?.send(to, { lang, subject, paragraphs: [text(name)], button, after: [t.twoFactor.mail.notYou(ctx.extensions.contacts.support)] }).catch((err: unknown) => ctx.log.error('email about a passkey not sent', { err: String(err) }));
     };
 
     const listPage = (req: Request, res: Response, problem?: string, status = 200) => {

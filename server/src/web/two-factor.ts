@@ -80,7 +80,7 @@ export function twoFactorPages(r: Router, ctx: AppContext): Confirmation {
     const { t, lang, number } = tr(res);
     const { subject, text } = t.twoFactor.mail[what];
     const paragraphs = [typeof text === 'function' ? text(number(twoFactorOf(db, p.id)?.backupCodes ?? 0)) : text];
-    const more = what === 'guessed' ? { button: { label: t.password.mail.button, href: `${ctx.cfg.publicBaseUrl}/password` } } : { after: [t.twoFactor.mail.notYou] };
+    const more = what === 'guessed' ? { button: { label: t.password.mail.button, href: `${ctx.cfg.publicBaseUrl}/password` } } : { after: [t.twoFactor.mail.notYou(ctx.extensions.contacts.support)] };
     ctx.mail?.send(p.email, { lang, subject, paragraphs, ...more }).catch((err: unknown) => ctx.log.error('email about the two-factor login not sent', { userId: p.id, err: String(err) }));
   };
 
@@ -104,6 +104,7 @@ export function twoFactorPages(r: Router, ctx: AppContext): Confirmation {
   const codePage = (res: Response, next: string, backup: boolean, problem?: Problem) => {
     const { t: all } = tr(res);
     const t = all.twoFactor.signIn;
+    const { support } = ctx.extensions.contacts;
     const other = `/login/code?${backup ? '' : 'with=backup&'}next=${encodeURIComponent(next)}`;
     unstored(res);
     page(
@@ -116,7 +117,7 @@ export function twoFactorPages(r: Router, ctx: AppContext): Confirmation {
           : html`<input id="code" type="text" name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" autofocus required>`}
         <button type="submit">${all.signIn.title}</button></form>
       <p class="small"><a href="${other}">${backup ? t.useApp : t.useBackup}</a></p>
-      ${backup ? html`<p class="muted small">${t.nothingLeft}</p>` : ''}
+      ${backup ? html`<p class="muted small">${t.nothingLeft(support ? html`<a href="mailto:${support}">${support}</a>` : undefined)}</p>` : ''}
       <p class="muted small"><a href="/login?next=${encodeURIComponent(next)}">${t.back}</a></p>`,
       problem ? STATUS[problem] : 200,
       undefined,

@@ -46,6 +46,15 @@ const alertIn = async (r: Response) => [r.status, /role="alert">([^<]+)/.exec(aw
 const sessionOf = (r: Response) => r.headers.getSetCookie().map((c) => c.split(';')[0]!).find((c) => /^tern_session=./.test(c)) ?? '';
 
 describe('inviting', () => {
+  it('tells strangers where to report misuse, if there is an address for it', async () => {
+    const t = await open({ extensions: [{ name: 'desk', contacts: { support: 'help@example.test', abuse: 'abuse@example.test' } }] });
+    for (const lang of ['en', 'de', 'pl']) await t.invite(`${lang}@example.test`, 'member', `${t.ownerCookie}; tern_lang=${lang}`);
+    expect(t.mails.map((m) => [m.lang, m.after!.join().includes(' abuse@example.test'), m.after!.join().includes('help@')])).toEqual([['en', true, false], ['de', true, false], ['pl', true, false]]);
+    const without = await open();
+    await without.invite();
+    expect(without.mails[0]!.after).toEqual(['The link works for 7 days, and only for this email address. If you do not know the sender, ignore this email.']);
+  });
+
   it('leads somebody new from the email into the workspace', async () => {
     const t = await open();
     const path = await t.link();

@@ -103,7 +103,7 @@ export const en = {
     goneText: 'Everything that belonged only to you is gone.',
     mail: {
       subject: 'Your Tern account is deleted',
-      paragraphs: ['Your account and everything that belonged only to you have been deleted. There is nothing left to do.', 'If this was not you, contact the people who run this service.'],
+      paragraphs: (support: string | undefined) => ['Your account and everything that belonged only to you have been deleted. There is nothing left to do.', `If this was not you, ${support ? `write to ${support}` : 'contact the people who run this service'}.`],
     },
   },
 
@@ -301,7 +301,7 @@ export const en = {
       backupIntro: 'Enter one of the backup codes that you saved when you set up the two-factor login.',
       backupCode: 'Backup code',
       useApp: 'Use the app instead',
-      nothingLeft: 'You have neither the app nor a backup code? The server admin can turn off the two-factor login for you.',
+      nothingLeft: (support: Raw | undefined) => html`You have neither the app nor a backup code? The server admin can turn off the two-factor login for you.${support ? html` Write to ${support}, from the email address of your account.` : ''}`,
       back: 'Back to sign-in',
       lateTitle: 'That took too long',
       late: 'After the password, you have ten minutes to enter the code. Please sign in again.',
@@ -315,7 +315,7 @@ export const en = {
         subject: 'Someone may know your Tern password',
         text: 'Your password was entered correctly, but then several codes were wrong. If this was not you, someone knows your password. The two-factor login has kept them out. Choose a new password now.',
       },
-      notYou: 'If this was not you, choose a new password at once and contact the people who run this service.',
+      notYou: (support: string | undefined) => `If this was not you, choose a new password at once and ${support ? `write to ${support}` : 'contact the people who run this service'}.`,
     },
   },
 
@@ -380,7 +380,7 @@ export const en = {
       subject: 'You are invited to a workspace on Tern',
       text: (who: string, workspace: string | null) => `${who} invites you to ${workspace ? `the workspace "${workspace}"` : 'a workspace'} on Tern. That is where you plan social media posts together.`,
       button: 'View invitation',
-      after: ['The link works for 7 days, and only for this email address. If you do not know the sender, ignore this email.'],
+      after: (abuse: string | undefined) => [`The link works for 7 days, and only for this email address. If you do not know the sender, ignore this email.${abuse ? ` You can report misuse to ${abuse}.` : ''}`],
     },
   },
 
@@ -518,7 +518,7 @@ export const en = {
     name: 'Name',
     rename: 'Rename',
     noName: 'Give the workspace a name.',
-    tooMany: (n: number) => `You already own ${n} workspaces. Delete one that you no longer need, or ask the people who run this service.`,
+    tooMany: (n: number, support: string | undefined) => `You already own ${n} workspaces. Delete one that you no longer need, or ${support ? `write to ${support}` : 'ask the people who run this service'}.`,
     tooManyToday: 'You have created many workspaces today. Try again tomorrow.',
 
     remove: {

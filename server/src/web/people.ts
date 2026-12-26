@@ -132,7 +132,7 @@ export function peoplePages(r: Router, ctx: AppContext, membership: (req: Reques
     const { t, lang } = tr(res);
     const { subject, text, button, after } = t.invitation.mail;
     const href = `${ctx.cfg.publicBaseUrl}/invitation?token=${invitationToken(ctx, i)}`;
-    const sending = mail!.send(i.email, { lang, subject, paragraphs: [text(i.invitedBy, nameForEmail(i.workspaceName))], button: { label: button, href }, after }).then(
+    const sending = mail!.send(i.email, { lang, subject, paragraphs: [text(i.invitedBy, nameForEmail(i.workspaceName))], button: { label: button, href }, after: after(ctx.extensions.contacts.abuse) }).then(
       () => true,
       (err: unknown) => {
         ctx.log.error('invitation not sent', { invitationId: i.id, err: String(err) });

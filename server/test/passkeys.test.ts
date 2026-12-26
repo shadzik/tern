@@ -65,7 +65,7 @@ async function open(o: Parameters<typeof startTern>[0] = {}) {
 
 describe('adding a passkey', () => {
   it('asks for the password, and signs in from then on', async () => {
-    const t = await open();
+    const t = await open({ extensions: [{ name: 'desk', contacts: { support: 'help@example.test' } }] });
     const cookie = await t.login();
     expect(await t.text('/account', cookie)).toMatch(/<h2>Passkeys<\/h2>[^]*class="btn" href="\/account\/passkeys">Add a passkey/);
     const page = await t.createPage(cookie);
@@ -88,8 +88,8 @@ describe('adding a passkey', () => {
     const list = await t.text('/account/passkeys?msg=passkey_added', cookie);
     expect(list).toMatch(/Passkey added\.[^]*<strong>Apple Passwords<\/strong>[^]*Added on [^<]*Not used yet\./);
     expect(await t.text('/account', cookie)).toMatch(/pill ok">1 passkey<[^]*class="btn secondary" href="\/account\/passkeys">Manage passkeys/);
-    expect(t.mails.map((m) => [m.to, m.subject, m.paragraphs.join(), m.button?.href, m.after?.length])).toEqual([
-      [OWNER, 'A passkey was added', 'From now on, the passkey “Apple Passwords” signs you in to Tern without a password.', `${t.site}/account/passkeys`, 1],
+    expect(t.mails.map((m) => [m.to, m.subject, m.paragraphs.join(), m.button?.href, m.after?.join()])).toEqual([
+      [OWNER, 'A passkey was added', 'From now on, the passkey “Apple Passwords” signs you in to Tern without a password.', `${t.site}/account/passkeys`, 'If this was not you, choose a new password at once and write to help@example.test.'],
     ]);
 
     t.wait(3 * 24 * 60 * MINUTE);

@@ -251,6 +251,20 @@ describe('where somebody signed in from', () => {
 });
 
 describe('deleting an account', () => {
+  it('names the address for help in the email, if there is one', async () => {
+    const t = await open({ extensions: [{ name: 'desk', contacts: { support: 'help@example.test' } }] });
+    for (const lang of ['en', 'de', 'pl']) {
+      const { id } = await createUser(t.db, `${lang}@example.test`, PASSWORD);
+      expect((await t.remove(`${await t.login(`${lang}@example.test`)}; tern_lang=${lang}`)).status).toBe(303);
+      expect(getUserById(t.db, id)).toBeUndefined();
+    }
+    expect(t.mails.map((m) => [m.lang, m.paragraphs.at(-1)])).toEqual([
+      ['en', 'If this was not you, write to help@example.test.'],
+      ['de', 'Wenn du das nicht warst, schreib an help@example.test.'],
+      ['pl', 'Jeśli to nie Ty, napisz na adres help@example.test.'],
+    ]);
+  });
+
   it('leaves nothing behind, neither in the database nor on the disk', async () => {
     const t = await open();
     const solo = await createUser(t.db, 'solo.person@example.test', PASSWORD, 'Solo Person');
@@ -297,7 +311,7 @@ describe('deleting an account', () => {
 
     for (const c of [cookie, elsewhere]) expect((await t.get('/app', c)).headers.get('location')).toMatch(/^\/login/);
     expect((await t.post('/login', { email: 'solo.person@example.test', password: PASSWORD })).status).toBe(401);
-    expect(t.mails).toMatchObject([{ to: 'solo.person@example.test', lang: 'en', subject: 'Your Tern account is deleted' }]);
+    expect(t.mails).toMatchObject([{ to: 'solo.person@example.test', lang: 'en', subject: 'Your Tern account is deleted', paragraphs: [expect.any(String), 'If this was not you, contact the people who run this service.'] }]);
     // The address can be used again, for a new and empty account.
     const again = await createUser(t.db, 'solo.person@example.test', PASSWORD);
     expect((await t.exported(await t.login('solo.person@example.test'))).data.workspaces).toEqual([]);

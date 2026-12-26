@@ -92,7 +92,7 @@ describe('creating a workspace', () => {
   });
 
   it('has limits', async () => {
-    const t = await open();
+    const t = await open({ extensions: [{ name: 'desk', contacts: { support: 'help@example.test' } }] });
     const cookie = await t.login(MEMBER);
     for (let i = 0; i < 20; i++) expect((await t.create(cookie, `W${i}`)).status).toBe(303);
     expect(await t.problemOf(await t.create(cookie, 'One more'))).toEqual([429, 'You have created many workspaces today']);
@@ -102,6 +102,10 @@ describe('creating a workspace', () => {
     for (let i = 0; i < 3; i++) setMembership(t.db, createWorkspace(t.db, `M${i}`, t.member.id).id, t.owner.id, 'member');
     expect(await t.problemOf(await t.create(owner, 'One more'))).toEqual([422, `You already own ${MAX_OWNED} workspaces`]);
     expect(t.names()).not.toContain('One more');
+    for (const lang of ['en', 'de', 'pl']) {
+      const page = await (await t.create(`${owner}; tern_lang=${lang}`, 'One more')).text();
+      expect([lang, /role="alert">[^<]* help@example\.test\./.test(page)]).toEqual([lang, true]);
+    }
     await t.remove(owner, t.b);
     expect((await t.create(owner, 'One more')).status).toBe(303);
   });

@@ -156,6 +156,26 @@ describe('sending', () => {
     expect(without).not.toContain('List-Unsubscribe');
   });
 
+  it('sends replies to another address, if there is one', async () => {
+    const server = await mailServer();
+    const env = settings({ SMTP_HOST: '127.0.0.1', SMTP_PORT: server.port, MAIL_FROM: 'Tern <tern@example.test>' });
+    await createMailer(env, { replyTo: 'help@example.test' })!.send('someone@example.test', LETTER);
+    await createMailer(env)!.send('someone@example.test', LETTER);
+    expect(server.messages.map((m) => [read(m).header('From'), read(m).header('Reply-To')])).toEqual([['Tern <tern@example.test>', 'help@example.test'], ['Tern <tern@example.test>', undefined]]);
+  });
+
+  it('sends replies to where an extension offers help', async () => {
+    const server = await mailServer();
+    const env = { SMTP_HOST: '127.0.0.1', SMTP_PORT: server.port, MAIL_FROM: 'tern@example.test' };
+    // The first one that names an address for something is asked.
+    const extensions = [{ name: 'reports', contacts: { abuse: 'abuse@example.test' } }, { name: 'desk', contacts: { support: 'help@example.test', abuse: 'other@example.test' } }];
+    const t = await startTern({ env, extensions });
+    expect(t.ctx.extensions.contacts).toEqual({ support: 'help@example.test', abuse: 'abuse@example.test' });
+    await t.ctx.mail!.send('someone@example.test', LETTER);
+    await (await startTern({ env })).ctx.mail!.send('someone@example.test', LETTER);
+    expect(server.messages.map((m) => read(m).header('Reply-To'))).toEqual(['help@example.test', undefined]);
+  });
+
   it('brings text files along', async () => {
     const server = await mailServer();
     const mailer = createMailer(settings({ SMTP_HOST: '127.0.0.1', SMTP_PORT: server.port, MAIL_FROM: 'a@example.test' }))!;
@@ -177,7 +197,7 @@ describe('sending', () => {
     const server = await mailServer({ silent: true });
     const env = settings({ SMTP_HOST: '127.0.0.1', SMTP_PORT: server.port, MAIL_FROM: 'a@example.test' });
     expect(smtpOptions(env.mail!).socketTimeout).toBe(600_000);
-    const failure = await createMailer(env, 200)!.send('x@example.test', LETTER).catch((err: Error) => err.message);
+    const failure = await createMailer(env, { patienceMs: 200 })!.send('x@example.test', LETTER).catch((err: Error) => err.message);
     expect(failure).toMatch(/^The mail server took the connection but then did not answer for \d+ minutes/);
     expect(server.messages).toHaveLength(1);
   });

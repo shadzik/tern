@@ -73,7 +73,7 @@ export function workspacePages(r: Router, ctx: AppContext, membership: (req: Req
     try {
       open(created.keep(key, addWorkspace(db, name, s.user.id).id));
     } catch (err) {
-      if (err instanceof WorkspaceError && err.problem === 'tooMany') return newPage(res, name, t.tooMany(MAX_OWNED), 422);
+      if (err instanceof WorkspaceError && err.problem === 'tooMany') return newPage(res, name, t.tooMany(MAX_OWNED, ctx.extensions.contacts.support), 422);
       throw err;
     }
   });

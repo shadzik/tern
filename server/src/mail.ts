@@ -93,8 +93,8 @@ export function smtpOptions(m: NonNullable<Config['mail']>, patienceMs = PATIENC
   };
 }
 
-/** Undefined if no mail server is set up. */
-export function createMailer(cfg: Config, patienceMs = PATIENCE_MS): Mailer | undefined {
+/** Undefined if no mail server is set up. Without `replyTo`, replies go to the sender. */
+export function createMailer(cfg: Config, { patienceMs = PATIENCE_MS, replyTo }: { patienceMs?: number; replyTo?: string | undefined } = {}): Mailer | undefined {
   const { mail } = cfg;
   if (!mail) return undefined;
   const transport: Transporter = nodemailer.createTransport(smtpOptions(mail, patienceMs));
@@ -106,6 +106,7 @@ export function createMailer(cfg: Config, patienceMs = PATIENCE_MS): Mailer | un
     async send(to, letter) {
       await transport.sendMail({
         from: mail.from,
+        ...(replyTo ? { replyTo: { name: '', address: replyTo } } : {}),
         // As an object, so that nothing in it is read as a second address.
         to: { name: '', address: to },
         subject: letter.subject,

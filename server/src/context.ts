@@ -76,7 +76,7 @@ export function createContext(
     metaOAuth: new MetaOAuth(cfg, graph),
     media: new MediaStore(cfg, db, keys, log, opts.downloadImpl, (file) => extensions.beforeUpload(file)),
     productTypes: new ProductTypeCache(),
-    mail: opts.mail ?? createMailer(cfg),
+    mail: opts.mail ?? createMailer(cfg, { replyTo: extensions.contacts.support }),
     extensions,
   } as AppContext;
   ctx.images = cfg.images ? new ImageMaker(ctx, cfg.images) : undefined;
